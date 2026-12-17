@@ -16,6 +16,27 @@ struct PersistedState: Codable {
     /// O peso do perfil acompanha a última pesagem (e com ela as metas).
     var autoWeightFromLog = true
 
+    // Treino
+    var workouts: [Workout] = []
+    var routines: [String: Routine] = [:]
+    var customExercises: [String: Exercise] = [:]
+    /// Treino em andamento: salvo para não se perder se o app fechar.
+    var activeWorkout: Workout?
+    /// Grava os treinos concluídos no Apple Saúde.
+    var workoutsToHealth = true
+
+    // Suplementação
+    var supplements: [String: Supplement] = [:]
+    var supplementLog: SupplementLog = [:]
+
+    var appMode: AppMode = .dieta
+
+    // Backup automático numa pasta escolhida (ex.: iCloud Drive)
+    var backupBookmark: Data?
+    var backupFolderName: String?
+    var autoBackup = true
+    var lastBackupAt: Date?
+
     init() {}
 
     // Campos que faltarem num arquivo antigo ficam com o valor padrão (nada se perde ao atualizar o app).
@@ -30,8 +51,22 @@ struct PersistedState: Codable {
         healthSync = try c.decodeIfPresent(Bool.self, forKey: .healthSync) ?? false
         lastHealthSync = try c.decodeIfPresent(Date.self, forKey: .lastHealthSync)
         autoWeightFromLog = try c.decodeIfPresent(Bool.self, forKey: .autoWeightFromLog) ?? true
+        workouts = try c.decodeIfPresent([Workout].self, forKey: .workouts) ?? []
+        routines = try c.decodeIfPresent([String: Routine].self, forKey: .routines) ?? [:]
+        customExercises = try c.decodeIfPresent([String: Exercise].self, forKey: .customExercises) ?? [:]
+        activeWorkout = try c.decodeIfPresent(Workout.self, forKey: .activeWorkout)
+        workoutsToHealth = try c.decodeIfPresent(Bool.self, forKey: .workoutsToHealth) ?? true
+        supplements = try c.decodeIfPresent([String: Supplement].self, forKey: .supplements) ?? [:]
+        supplementLog = try c.decodeIfPresent(SupplementLog.self, forKey: .supplementLog) ?? [:]
+        appMode = try c.decodeIfPresent(AppMode.self, forKey: .appMode) ?? .dieta
+        backupBookmark = try c.decodeIfPresent(Data.self, forKey: .backupBookmark)
+        backupFolderName = try c.decodeIfPresent(String.self, forKey: .backupFolderName)
+        autoBackup = try c.decodeIfPresent(Bool.self, forKey: .autoBackup) ?? true
+        lastBackupAt = try c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
     }
 }
+
+enum AppMode: String, Codable { case dieta, treino }
 
 @MainActor
 @Observable
@@ -56,20 +91,24 @@ final class AppStore {
         return dir.appendingPathComponent("heavyfactor-state.json")
     }
 
-    private static let encoder: JSONEncoder = {
+    static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         return e
     }()
 
-    private static let decoder: JSONDecoder = {
+    static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
         return d
     }()
 
+    /// Avisado a cada alteração (o backup automático usa para agendar a cópia).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private func mutate(_ change: (inout PersistedState) -> Void) {
         change(&state)
+        onChange?()
         let snapshot = state
         let url = fileURL
         Task.detached(priority: .utility) {
@@ -216,4 +255,134 @@ final class AppStore {
     }
 
     func resetAll() { mutate { $0 = PersistedState() } }
+
+    // MARK: - Backup
+
+    /// Conteúdo do backup: tudo menos o acesso à pasta (que só vale neste aparelho).
+    func backupData() throws -> Data {
+        var s = state
+        s.backupBookmark = nil
+        return try AppStore.encoder.encode(s)
+    }
+
+    /// Restaura um backup mantendo a pasta de backup deste aparelho.
+    func restore(from data: Data) throws {
+        var s = try AppStore.decoder.decode(PersistedState.self, from: data)
+        s.backupBookmark = state.backupBookmark
+        s.backupFolderName = state.backupFolderName
+        s.lastBackupAt = state.lastBackupAt
+        mutate { $0 = s }
+    }
+
+    func setBackupFolder(bookmark: Data?, name: String?) {
+        mutate {
+            $0.backupBookmark = bookmark
+            $0.backupFolderName = name
+        }
+    }
+
+    func setAutoBackup(_ on: Bool) { mutate { $0.autoBackup = on } }
+
+    /// Sem disparar outro backup (evita ciclo).
+    func markBackedUp() {
+        state.lastBackupAt = .now
+        let snapshot = state
+        let url = fileURL
+        Task.detached(priority: .utility) {
+            if let data = try? AppStore.encoder.encode(snapshot) { try? data.write(to: url, options: .atomic) }
+        }
+    }
+
+    /// Alteração genérica de configurações simples.
+    func update(_ change: (inout PersistedState) -> Void) { mutate(change) }
+
+    func setMode(_ m: AppMode) { mutate { $0.appMode = m } }
+
+    // MARK: - Treino
+
+    var exercisesById: [String: Exercise] {
+        var out = Dictionary(uniqueKeysWithValues: TrainingLibrary.exercises.map { ($0.id, $0) })
+        for (id, e) in state.customExercises { out[id] = e }
+        return out
+    }
+
+    var allExercises: [Exercise] { TrainingLibrary.exercises + state.customExercises.values }
+
+    var finishedWorkouts: [Workout] {
+        state.workouts.filter { $0.endedAt != nil }.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    var sortedRoutines: [Routine] { state.routines.values.sorted { ($0.folder ?? "", $0.name) < ($1.folder ?? "", $1.name) } }
+
+    func addCustomExercise(_ e: Exercise) { mutate { $0.customExercises[e.id] = e } }
+
+    func saveRoutine(_ r: Routine) { mutate { $0.routines[r.id] = r } }
+
+    func deleteRoutine(_ id: String) { mutate { $0.routines[id] = nil } }
+
+    func addProgram(_ p: Program) {
+        mutate { s in
+            for day in p.routines {
+                var r = Routine(name: day.name, exercises: day.exercises, folder: p.name)
+                r.exercises = r.exercises.map { var x = $0; x.uid = UUID().uuidString; return x }
+                s.routines[r.id] = r
+            }
+        }
+    }
+
+    func startWorkout(_ w: Workout) { mutate { $0.activeWorkout = w } }
+
+    func updateActiveWorkout(_ change: (inout Workout) -> Void) {
+        guard var w = state.activeWorkout else { return }
+        change(&w)
+        mutate { $0.activeWorkout = w }
+    }
+
+    /// Conclui o treino: remove séries vazias e exercícios sem nada feito.
+    func finishWorkout() -> Workout? {
+        guard var w = state.activeWorkout else { return nil }
+        w.endedAt = ISODate.string(.now)
+        w.exercises = w.exercises.compactMap { e in
+            var e = e
+            e.sets = e.sets.filter(\.done)
+            return e.sets.isEmpty ? nil : e
+        }
+        mutate {
+            $0.activeWorkout = nil
+            if !w.exercises.isEmpty { $0.workouts.append(w) }
+            // Marca o dia como de treino (ciclo de carboidrato da dieta).
+            $0.trainingDays.insert(w.day)
+        }
+        return w.exercises.isEmpty ? nil : w
+    }
+
+    func discardWorkout() { mutate { $0.activeWorkout = nil } }
+
+    func deleteWorkout(_ id: String) { mutate { $0.workouts.removeAll { $0.id == id } } }
+
+    // MARK: - Suplementação
+
+    var activeSupplements: [Supplement] {
+        state.supplements.values.filter { $0.archived != true }.sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
+    }
+
+    func saveSupplement(_ s: Supplement) { mutate { $0.supplements[s.id] = s } }
+
+    func deleteSupplement(_ id: String) {
+        mutate { s in
+            if s.supplementLog.values.contains(where: { ($0[id] ?? 0) > 0 }) {
+                s.supplements[id]?.archived = true // mantém o histórico
+            } else {
+                s.supplements[id] = nil
+            }
+        }
+    }
+
+    func setTaken(_ id: String, doses: Int, on day: String) {
+        mutate { s in
+            var dayLog = s.supplementLog[day] ?? [:]
+            dayLog[id] = doses > 0 ? doses : nil
+            s.supplementLog[day] = dayLog.isEmpty ? nil : dayLog
+        }
+    }
 }

@@ -21,6 +21,7 @@ struct DashboardView: View {
                         statsGrid(t, p)
                         weightCard
                         proteinCard(t, p)
+                        supplementsCard
                     }
                 }
                 .padding(Layout.margin)
@@ -28,6 +29,7 @@ struct DashboardView: View {
             .screenBackground()
             .navigationTitle("Hoje")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { ModeMenu() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showWeight = true } label: { Label("Pesar", systemImage: "scalemass") }
                 }
@@ -144,6 +146,29 @@ struct DashboardView: View {
             }
         }
         .glassCard()
+    }
+
+    private var supplementsCard: some View {
+        let todays = store.activeSupplements.filter { $0.scheduledDoses(on: today) > 0 }
+        let planned = todays.reduce(0) { $0 + $1.scheduledDoses(on: today) }
+        let taken = todays.reduce(0) { $0 + min($1.scheduledDoses(on: today), store.state.supplementLog[today]?[$1.id] ?? 0) }
+        return NavigationLink { SupplementsView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "pills").font(.title2).foregroundStyle(.green).frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Suplementação").font(.headline)
+                    Text(planned == 0 ? "Monte seu protocolo (creatina, vitamina D…)" : "\(taken) de \(planned) doses hoje")
+                        .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+                }
+                Spacer(minLength: 8)
+                if planned > 0 {
+                    Ring(progress: Double(taken) / Double(planned), color: .green, lineWidth: 6).frame(width: 40, height: 40)
+                }
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .glassCard()
+        }
+        .buttonStyle(.plain)
     }
 
     private func proteinCard(_ t: Targets, _ p: Profile) -> some View {

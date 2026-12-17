@@ -27,7 +27,7 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>O HeavyFactor lê seu peso, altura, % de gordura, sexo, data de nascimento e passos do Apple Saúde para calcular calorias e macros automaticamente.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>O HeavyFactor grava no Apple Saúde as pesagens que você registra no app.</string>
+	<string>O HeavyFactor grava no Apple Saúde as pesagens e os treinos de musculação (com as calorias gastas) que você registra no app.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Para escolher a foto de uma tabela nutricional.</string>
 	<key>UILaunchScreen</key>

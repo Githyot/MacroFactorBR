@@ -42,7 +42,7 @@ targets:
         NSCameraUsageDescription: O HeavyFactor usa a câmera para ler códigos de barras e tabelas nutricionais.
         NSPhotoLibraryUsageDescription: Para escolher a foto de uma tabela nutricional.
         NSHealthShareUsageDescription: O HeavyFactor lê seu peso, altura, % de gordura, sexo, data de nascimento e passos do Apple Saúde para calcular calorias e macros automaticamente.
-        NSHealthUpdateUsageDescription: O HeavyFactor grava no Apple Saúde as pesagens que você registra no app.
+        NSHealthUpdateUsageDescription: O HeavyFactor grava no Apple Saúde as pesagens e os treinos de musculação (com as calorias gastas) que você registra no app.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: br.heavyfactor.app

@@ -1,0 +1,146 @@
+import HeavyFactorCore
+import SwiftUI
+
+/// Escolha de exercícios: busca, filtro por músculo (chips de vidro) e seleção múltipla.
+struct ExercisePickerView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var onPick: ([String]) -> Void
+
+    @State private var query = ""
+    @State private var muscle: Muscle?
+    @State private var selected: [String] = []
+    @State private var creating = false
+
+    var body: some View {
+        List {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    GlassEffectContainer(spacing: 6) {
+                        HStack(spacing: 6) {
+                            chip("Todos", nil)
+                            ForEach(Muscle.allCases, id: \.self) { chip($0.label, $0) }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                ForEach(TrainingLibrary.search(store.allExercises, query: query, muscle: muscle)) { e in
+                    Button {
+                        if let i = selected.firstIndex(of: e.id) { selected.remove(at: i) } else { selected.append(e.id) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            ExerciseThumb(exercise: e, size: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(e.name).fitting(2, scale: 0.85)
+                                Text("\(e.primary.label) · \(e.equipment.label)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            if let i = selected.firstIndex(of: e.id) {
+                                Text("\(i + 1)").font(.caption.bold()).foregroundStyle(.white)
+                                    .frame(width: 24, height: 24).background(Circle().fill(Color.accentColor))
+                            }
+                        }
+                    }
+                    .tint(.primary)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .searchable(text: $query, prompt: "Buscar exercício")
+        .navigationTitle("Exercícios")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(selected.isEmpty ? "Adicionar" : "Adicionar (\(selected.count))", systemImage: "checkmark") {
+                    onPick(selected)
+                    dismiss()
+                }
+                .disabled(selected.isEmpty)
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Button("Criar exercício", systemImage: "plus") { creating = true }
+            }
+        }
+        .sheet(isPresented: $creating) {
+            NavigationStack { CustomExerciseForm { selected.append($0.id) } }
+        }
+    }
+
+    private func chip(_ title: String, _ m: Muscle?) -> some View {
+        Button(title) { withAnimation(.smooth) { muscle = m } }
+            .font(.subheadline)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .buttonStyle(.plain)
+            .glassEffect(muscle == m ? .regular.tint(Color.accentColor.opacity(0.35)).interactive() : .regular.interactive(), in: .capsule)
+    }
+}
+
+struct CustomExerciseForm: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var onCreate: (Exercise) -> Void
+    @State private var e = Exercise(name: "", primary: .peito, equipment: .halter)
+
+    var body: some View {
+        Form {
+            TextField("Nome", text: $e.name)
+            Picker("Músculo principal", selection: $e.primary) {
+                ForEach(Muscle.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            Picker("Equipamento", selection: $e.equipment) {
+                ForEach(Equipment.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            Picker("Medida", selection: $e.kind) {
+                Text("Carga × repetições").tag(ExerciseKind.weight_reps)
+                Text("Só repetições").tag(ExerciseKind.bodyweight_reps)
+                Text("Tempo").tag(ExerciseKind.duration)
+            }
+        }
+        .navigationTitle("Novo exercício")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Salvar", systemImage: "checkmark") {
+                    store.addCustomExercise(e)
+                    onCreate(e)
+                    dismiss()
+                }
+                .disabled(e.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+    }
+}
+
+/// Miniatura animada: alterna os 2 quadros do Free Exercise DB (como um GIF).
+struct ExerciseThumb: View {
+    var exercise: Exercise
+    var size: CGFloat
+    var animated = false
+
+    var body: some View {
+        Group {
+            if let frames = exercise.frames, frames.count == 2 {
+                TimelineView(.periodic(from: .now, by: animated ? 0.8 : 3600)) { ctx in
+                    let i = animated ? Int(ctx.date.timeIntervalSinceReferenceDate / 0.8) % 2 : 0
+                    AsyncImage(url: URL(string: frames[i])) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: {
+                        Image(systemName: "dumbbell").foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Image(systemName: "dumbbell").foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Color.white)
+        .clipShape(.rect(cornerRadius: size * 0.22))
+    }
+}

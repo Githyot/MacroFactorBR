@@ -1,0 +1,241 @@
+import HeavyFactorCore
+import SwiftUI
+
+/// Aba "Treino": começar treino vazio, rotinas (agrupadas por pasta) e programas prontos.
+struct TrainingHomeView: View {
+    @Environment(AppStore.self) private var store
+    @State private var editing: Routine?
+    @State private var showPrograms = false
+    @State private var confirmReplace: Workout?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.gap) {
+                    quickStart
+                    let groups = Dictionary(grouping: store.sortedRoutines) { $0.folder ?? "Minhas rotinas" }
+                    if groups.isEmpty {
+                        emptyState
+                    }
+                    ForEach(groups.keys.sorted(), id: \.self) { folder in
+                        SectionTitle(title: folder, trailing: "\(groups[folder]!.count)")
+                        AdaptiveGrid(minColumnWidth: 160) {
+                            ForEach(groups[folder]!) { routineCard($0) }
+                        }
+                    }
+                }
+                .padding(Layout.margin)
+            }
+            .screenBackground()
+            .navigationTitle("Treino")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { ModeMenu() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Nova rotina", systemImage: "plus") { editing = Routine(name: "") }
+                        Button("Programas prontos", systemImage: "books.vertical") { showPrograms = true }
+                    } label: { Label("Adicionar", systemImage: "plus") }
+                }
+            }
+            .sheet(item: $editing) { r in
+                NavigationStack { RoutineEditorView(routine: r) }
+            }
+            .sheet(isPresented: $showPrograms) {
+                NavigationStack { ProgramsView() }
+            }
+            .confirmationDialog("Já existe um treino em andamento. Descartar e começar outro?",
+                                isPresented: Binding(get: { confirmReplace != nil }, set: { if !$0 { confirmReplace = nil } }),
+                                titleVisibility: .visible) {
+                Button("Descartar e começar", role: .destructive) {
+                    if let w = confirmReplace { store.startWorkout(w) }
+                    confirmReplace = nil
+                }
+            }
+        }
+    }
+
+    private var quickStart: some View {
+        Button {
+            start(Workout(name: "Treino livre"))
+        } label: {
+            Label("Começar treino vazio", systemImage: "play.fill")
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 50)
+        }
+        .buttonStyle(.glassProminent)
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Monte sua primeira rotina").font(.headline)
+            Text("Crie uma rotina com seus exercícios ou comece por um programa pronto de hipertrofia (full body, superior/inferior, PPL…).")
+                .font(.subheadline).foregroundStyle(.secondary)
+            Grid(horizontalSpacing: Layout.gap) {
+                GridRow {
+                    Button("Nova rotina", systemImage: "plus") { editing = Routine(name: "") }
+                        .buttonStyle(.glass).frame(maxWidth: .infinity)
+                    Button("Programas", systemImage: "books.vertical") { showPrograms = true }
+                        .buttonStyle(.glass).frame(maxWidth: .infinity)
+                }
+            }
+            .fitting(1, scale: 0.7)
+        }
+        .glassCard()
+    }
+
+    private func routineCard(_ r: Routine) -> some View {
+        let names = r.exercises.prefix(4).compactMap { store.exercisesById[$0.exerciseId]?.name }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text(r.name.isEmpty ? "Sem nome" : r.name).font(.headline).fitting(2, scale: 0.8)
+                Spacer(minLength: 4)
+                Menu {
+                    Button("Editar", systemImage: "pencil") { editing = r }
+                    Button("Apagar", systemImage: "trash", role: .destructive) { store.deleteRoutine(r.id) }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 32, height: 32).contentShape(.rect)
+                }
+            }
+            Text(names.joined(separator: ", ") + (r.exercises.count > 4 ? "…" : ""))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
+            Button {
+                start(TrainingMath.workout(from: r, history: store.state.workouts))
+            } label: {
+                Label("Começar", systemImage: "play.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(r.exercises.isEmpty)
+        }
+        .glassCard(padding: 14)
+    }
+
+    private func start(_ w: Workout) {
+        if store.state.activeWorkout != nil { confirmReplace = w } else { store.startWorkout(w) }
+    }
+}
+
+/// Seletor de modo (Dieta | Treino), no canto de cima das telas principais.
+struct ModeMenu: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        Menu {
+            Picker("Modo", selection: Binding(get: { store.state.appMode }, set: { store.setMode($0) })) {
+                Label("Dieta", systemImage: "fork.knife").tag(AppMode.dieta)
+                Label("Treino", systemImage: "dumbbell").tag(AppMode.treino)
+            }
+        } label: {
+            Label(store.state.appMode == .dieta ? "Dieta" : "Treino",
+                  systemImage: store.state.appMode == .dieta ? "fork.knife" : "dumbbell")
+                .labelStyle(.titleAndIcon)
+        }
+    }
+}
+
+/// Programas prontos: adiciona as rotinas numa pasta com o nome do programa.
+struct ProgramsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var added: Set<String> = []
+
+    var body: some View {
+        List(TrainingLibrary.programs) { p in
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(p.name).font(.headline)
+                    Text("\(p.daysPerWeek) dias por semana · \(p.levelLabel)").font(.caption).foregroundStyle(.secondary)
+                    Text(p.description).font(.subheadline)
+                    Text(p.routines.map(\.name).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                }
+                Button(added.contains(p.id) ? "Adicionado" : "Adicionar às minhas rotinas",
+                       systemImage: added.contains(p.id) ? "checkmark" : "plus") {
+                    store.addProgram(p)
+                    added.insert(p.id)
+                }
+                .disabled(added.contains(p.id))
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Programas")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("OK", systemImage: "checkmark") { dismiss() } }
+        }
+    }
+}
+
+/// Editor de rotina: nome, pasta e exercícios com séries, faixa de repetições e descanso.
+struct RoutineEditorView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var routine: Routine
+    @State private var picking = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Nome da rotina (ex.: Peito e tríceps)", text: $routine.name)
+                TextField("Pasta (opcional)", text: Binding($routine.folder, default: ""))
+            }
+            Section("Exercícios") {
+                ForEach($routine.exercises) { $re in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(store.exercisesById[re.exerciseId]?.name ?? re.exerciseId).font(.headline).fitting(2, scale: 0.8)
+                        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                            GridRow {
+                                Text("Séries").foregroundStyle(.secondary)
+                                Stepper("\(re.sets)", value: $re.sets, in: 1...10)
+                            }
+                            GridRow {
+                                Text("Reps").foregroundStyle(.secondary)
+                                Stepper("\(re.repRange[0])–\(re.repRange[1])", onIncrement: {
+                                    re.repRange = [min(re.repRange[0] + 1, 30), min(re.repRange[1] + 1, 40)]
+                                }, onDecrement: {
+                                    re.repRange = [max(re.repRange[0] - 1, 1), max(re.repRange[1] - 1, 2)]
+                                })
+                            }
+                            GridRow {
+                                Text("Descanso").foregroundStyle(.secondary)
+                                Stepper(restLabel(re.restSec), value: $re.restSec, in: 0...600, step: 15)
+                            }
+                        }
+                        .font(.subheadline)
+                        .fitting(1, scale: 0.7)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .onDelete { routine.exercises.remove(atOffsets: $0) }
+                .onMove { routine.exercises.move(fromOffsets: $0, toOffset: $1) }
+                Button("Adicionar exercício", systemImage: "plus") { picking = true }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle(routine.name.isEmpty ? "Nova rotina" : routine.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Salvar", systemImage: "checkmark") {
+                    store.saveRoutine(routine)
+                    dismiss()
+                }
+                .disabled(routine.name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            ToolbarItem(placement: .bottomBar) { EditButton() }
+        }
+        .sheet(isPresented: $picking) {
+            NavigationStack {
+                ExercisePickerView { ids in
+                    routine.exercises += ids.map { RoutineExercise(exerciseId: $0) }
+                }
+            }
+        }
+    }
+}
+
+func restLabel(_ sec: Int) -> String {
+    sec == 0 ? "sem descanso" : sec % 60 == 0 ? "\(sec / 60) min" : sec > 60 ? "\(sec / 60) min \(sec % 60) s" : "\(sec) s"
+}

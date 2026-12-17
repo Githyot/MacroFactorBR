@@ -1,0 +1,520 @@
+import HeavyFactorCore
+import SwiftUI
+import UserNotifications
+
+/// Treino em andamento (tela cheia): grade de séries por exercício, descanso e conclusão.
+struct ActiveWorkoutView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
+    @Environment(\.dismiss) private var dismiss
+    @State private var picking = false
+    @State private var restEnd: Date?
+    @State private var restTotal = 0
+    @State private var confirmDiscard = false
+    @State private var summary: Workout?
+    @State private var plateTarget: Double?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let w = store.state.activeWorkout {
+                    content(w)
+                } else if let summary {
+                    WorkoutSummaryView(workout: summary) { dismiss() }
+                } else {
+                    Color.clear.onAppear { dismiss() }
+                }
+            }
+            .screenBackground()
+        }
+    }
+
+    private func content(_ w: Workout) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.gap) {
+                header(w)
+                ForEach(Array(w.exercises.enumerated()), id: \.element.id) { i, e in
+                    ExerciseSetsCard(index: i, item: e, workout: w, onSetDone: startRest, onPlates: { plateTarget = $0 })
+                }
+                Button("Adicionar exercício", systemImage: "plus") { picking = true }
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity)
+                Button("Descartar treino", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+                    .buttonStyle(.glass)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 80)
+            }
+            .padding(Layout.margin)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            if let restEnd {
+                RestTimerBar(end: restEnd, total: restTotal) { self.restEnd = $0 }
+                    .padding(.horizontal, Layout.margin)
+                    .padding(.bottom, 8)
+            }
+        }
+        .navigationTitle(w.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Minimizar", systemImage: "chevron.down") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Concluir", systemImage: "checkmark") { finish() }
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .sheet(isPresented: $picking) {
+            NavigationStack {
+                ExercisePickerView { ids in
+                    store.updateActiveWorkout { w in
+                        for id in ids {
+                            let prev = TrainingMath.previousSets(store.state.workouts, exerciseId: id).filter { $0.type != .warmup }
+                            let sets = (0..<max(3, min(prev.count, 6))).map { i in
+                                WorkoutSet(weightKg: i < prev.count ? prev[i].weightKg : prev.last?.weightKg)
+                            }
+                            w.exercises.append(WorkoutExercise(exerciseId: id, sets: sets))
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(item: Binding(get: { plateTarget.map { PlateTarget(kg: $0) } }, set: { plateTarget = $0?.kg })) { t in
+            PlateCalculatorView(targetKg: t.kg).presentationDetents([.medium])
+        }
+        .confirmationDialog("Descartar este treino? Nada será salvo.", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Descartar", role: .destructive) {
+                store.discardWorkout()
+                cancelRestNotification()
+                dismiss()
+            }
+        }
+    }
+
+    private func header(_ w: Workout) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let elapsed = Int(ctx.date.timeIntervalSince(w.startDate))
+            Grid(horizontalSpacing: Layout.gap) {
+                GridRow {
+                    stat("Duração", String(format: "%d:%02d:%02d", elapsed / 3600, elapsed / 60 % 60, elapsed % 60))
+                    stat("Volume", "\(formatNumber(w.volume)) kg")
+                    stat("Séries", "\(w.completedSets)")
+                }
+            }
+            .glassCard(padding: 14)
+        }
+    }
+
+    private func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline).monospacedDigit()
+        }
+        .fitting(1, scale: 0.6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func startRest(_ seconds: Int) {
+        guard seconds > 0 else { return }
+        restTotal = seconds
+        restEnd = .now.addingTimeInterval(TimeInterval(seconds))
+        scheduleRestNotification(seconds)
+    }
+
+    private func finish() {
+        cancelRestNotification()
+        restEnd = nil
+        guard let done = store.finishWorkout() else {
+            dismiss()
+            return
+        }
+        summary = done
+        if store.state.workoutsToHealth, store.state.healthSync {
+            let kcal = TrainingMath.estimateKcal(durationMin: done.durationMin(), bodyWeightKg: store.profile?.weightKg ?? 75)
+            Task { try? await health.saveWorkout(done, kcal: kcal) }
+        }
+    }
+}
+
+private struct PlateTarget: Identifiable {
+    var kg: Double
+    var id: Double { kg }
+}
+
+// MARK: - Cartão de exercício com a grade de séries
+
+struct ExerciseSetsCard: View {
+    @Environment(AppStore.self) private var store
+    var index: Int
+    var item: WorkoutExercise
+    var workout: Workout
+    var onSetDone: (Int) -> Void
+    var onPlates: (Double) -> Void
+
+    private var exercise: Exercise? { store.exercisesById[item.exerciseId] }
+
+    var body: some View {
+        let previous = TrainingMath.previousSets(store.state.workouts, exerciseId: item.exerciseId, before: workout.startedAt)
+        let kind = exercise?.kind ?? .weight_reps
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if let exercise {
+                    NavigationLink { ExerciseDetailView(exercise: exercise) } label: {
+                        HStack(spacing: 10) {
+                            ExerciseThumb(exercise: exercise, size: 40)
+                            Text(exercise.name).font(.headline).foregroundStyle(Color.accentColor).fitting(2, scale: 0.8)
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                menu
+            }
+            if item.supersetId != nil {
+                Label("Superset com o próximo", systemImage: "link").font(.caption).foregroundStyle(.purple)
+            }
+            if let ex = exercise, let s = TrainingMath.suggestNext(ex, last: previous, repRange: item.range) {
+                Label(s.reason, systemImage: "lightbulb").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Image(systemName: "timer").foregroundStyle(.secondary)
+                Text("Descanso: \(restLabel(item.restSec))").font(.caption).foregroundStyle(.secondary)
+            }
+
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                GridRow {
+                    Text("Série")
+                    Text("Anterior")
+                    Text(kind == .duration ? "seg" : kind == .bodyweight_reps ? "+kg" : "kg")
+                    Text(kind == .duration ? "" : "Reps")
+                    Image(systemName: "checkmark")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+                ForEach(Array(item.sets.enumerated()), id: \.offset) { si, set in
+                    SetRow(exerciseIndex: index, setIndex: si, set: set, kind: kind,
+                           number: item.sets.prefix(si + 1).filter { $0.type == .normal }.count,
+                           previous: si < previous.count ? previous[si] : nil,
+                           onDone: { onSetDone(item.restSec) })
+                }
+            }
+
+            Button("Adicionar série", systemImage: "plus") {
+                store.updateActiveWorkout { w in
+                    let last = w.exercises[index].sets.last
+                    w.exercises[index].sets.append(WorkoutSet(weightKg: last?.weightKg, reps: last?.reps))
+                }
+            }
+            .buttonStyle(.glass)
+            .frame(maxWidth: .infinity)
+        }
+        .glassCard(padding: 14)
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Calculadora de anilhas", systemImage: "circle.grid.2x1") {
+                onPlates(item.sets.last(where: { ($0.weightKg ?? 0) > 0 })?.weightKg ?? 60)
+            }
+            Menu("Descanso", systemImage: "timer") {
+                ForEach([0, 60, 90, 120, 150, 180, 240], id: \.self) { s in
+                    Button(restLabel(s)) { store.updateActiveWorkout { $0.exercises[index].restSec = s } }
+                }
+            }
+            Button(item.supersetId == nil ? "Superset com o próximo" : "Desfazer superset", systemImage: "link") {
+                store.updateActiveWorkout { w in
+                    if w.exercises[index].supersetId != nil {
+                        let id = w.exercises[index].supersetId
+                        for j in w.exercises.indices where w.exercises[j].supersetId == id { w.exercises[j].supersetId = nil }
+                    } else if index + 1 < w.exercises.count {
+                        let id = w.exercises[index + 1].supersetId ?? UUID().uuidString
+                        w.exercises[index].supersetId = id
+                        w.exercises[index + 1].supersetId = id
+                    }
+                }
+            }
+            Button("Mover para cima", systemImage: "arrow.up") { move(-1) }.disabled(index == 0)
+            Button("Mover para baixo", systemImage: "arrow.down") { move(1) }
+            Button("Remover exercício", systemImage: "trash", role: .destructive) {
+                store.updateActiveWorkout { $0.exercises.remove(at: index) }
+            }
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 36, height: 36).contentShape(.rect)
+        }
+    }
+
+    private func move(_ d: Int) {
+        store.updateActiveWorkout { w in
+            let j = index + d
+            guard j >= 0, j < w.exercises.count else { return }
+            w.exercises.swapAt(index, j)
+        }
+    }
+}
+
+/// Uma linha da grade: tipo/número, anterior, carga, repetições e o ✓.
+struct SetRow: View {
+    @Environment(AppStore.self) private var store
+    var exerciseIndex: Int
+    var setIndex: Int
+    var set: WorkoutSet
+    var kind: ExerciseKind
+    var number: Int
+    var previous: WorkoutSet?
+    var onDone: () -> Void
+
+    @State private var weightText = ""
+    @State private var repsText = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        GridRow {
+            Menu {
+                ForEach(SetType.allCases, id: \.self) { t in
+                    Button(t.label) { update { $0.type = t } }
+                }
+                Button("Apagar série", systemImage: "trash", role: .destructive) {
+                    store.updateActiveWorkout { w in
+                        guard w.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+                        w.exercises[exerciseIndex].sets.remove(at: setIndex)
+                    }
+                }
+            } label: {
+                Text(set.type.badge ?? "\(number)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(set.type == .warmup ? .orange : set.type == .failure ? .red : set.type == .drop ? .purple : .primary)
+                    .frame(minWidth: 30, minHeight: 34)
+            }
+
+            Text(previousText)
+                .font(.caption).foregroundStyle(.secondary)
+                .fitting(1, scale: 0.6)
+                .frame(maxWidth: .infinity)
+                .onTapGesture {
+                    guard let previous else { return }
+                    update {
+                        $0.weightKg = previous.weightKg
+                        $0.reps = previous.reps
+                        $0.durationSec = previous.durationSec
+                    }
+                    sync()
+                }
+
+            field($weightText, placeholder: kind == .duration ? "0" : formatNumber(previous?.weightKg ?? 0, digits: 1)) { text in
+                let v = Double(text.replacingOccurrences(of: ",", with: "."))
+                update { if kind == .duration { $0.durationSec = v.map { Int($0) } } else { $0.weightKg = v } }
+            }
+
+            if kind == .duration {
+                Color.clear.frame(width: 1, height: 1)
+            } else {
+                field($repsText, placeholder: previous?.reps.map(String.init) ?? "0", decimal: false) { text in
+                    update { $0.reps = Int(text) }
+                }
+            }
+
+            Button {
+                let nowDone = !set.done
+                update { s in
+                    s.done = nowDone
+                    // ✓ sem número digitado usa o anterior, como no Hevy.
+                    if nowDone, s.reps == nil, kind != .duration { s.reps = previous?.reps }
+                    if nowDone, s.weightKg == nil, kind == .weight_reps { s.weightKg = previous?.weightKg }
+                }
+                if nowDone {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onDone()
+                }
+                sync()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(set.done ? .white : .secondary)
+                    .frame(width: 36, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(set.done ? Color.green : Color.secondary.opacity(0.15)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 2)
+        .background(set.done ? Color.green.opacity(0.12) : .clear, in: .rect(cornerRadius: 8))
+        .onAppear(perform: sync)
+        // Mudou por fora (✓, anterior, série apagada): atualiza o texto se não estiver digitando.
+        .onChange(of: set) { _, _ in if !focused { sync() } }
+    }
+
+    private var previousText: String {
+        guard let p = previous else { return "–" }
+        if kind == .duration { return "\(p.durationSec ?? 0) s" }
+        if kind == .bodyweight_reps { return "\(p.reps ?? 0) reps" }
+        return "\(formatNumber(p.weightKg ?? 0, digits: 2)) × \(p.reps ?? 0)"
+    }
+
+    private func sync() {
+        if kind == .duration {
+            weightText = set.durationSec.map(String.init) ?? ""
+        } else {
+            weightText = set.weightKg.map { formatNumber($0, digits: 2).replacingOccurrences(of: ".", with: "") } ?? ""
+        }
+        repsText = set.reps.map(String.init) ?? ""
+    }
+
+    private func update(_ change: @escaping (inout WorkoutSet) -> Void) {
+        store.updateActiveWorkout { w in
+            guard w.exercises.indices.contains(exerciseIndex),
+                  w.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
+            change(&w.exercises[exerciseIndex].sets[setIndex])
+        }
+    }
+
+    private func field(_ text: Binding<String>, placeholder: String, decimal: Bool = true, onCommit: @escaping (String) -> Void) -> some View {
+        TextField(placeholder, text: text)
+            .keyboardType(decimal ? .decimalPad : .numberPad)
+            .focused($focused)
+            .multilineTextAlignment(.center)
+            .font(.subheadline.monospacedDigit())
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 34)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
+            .onChange(of: text.wrappedValue) { _, new in onCommit(new) }
+    }
+}
+
+// MARK: - Descanso
+
+struct RestTimerBar: View {
+    var end: Date
+    var total: Int
+    var onChange: (Date?) -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let left = max(0, Int(end.timeIntervalSince(ctx.date).rounded(.up)))
+            HStack(spacing: Layout.gap) {
+                Button("−15") { onChange(end.addingTimeInterval(-15)) }.buttonStyle(.glass)
+                VStack(spacing: 4) {
+                    Text(String(format: "%d:%02d", left / 60, left % 60)).font(.title2.bold()).monospacedDigit()
+                    ProgressView(value: Double(left), total: Double(max(total, 1))).tint(.accentColor)
+                }
+                .frame(maxWidth: .infinity)
+                Button("+15") { onChange(end.addingTimeInterval(15)) }.buttonStyle(.glass)
+                Button("Pular") {
+                    cancelRestNotification()
+                    onChange(nil)
+                }
+                .buttonStyle(.glassProminent)
+            }
+            .padding(12)
+            .glassEffect(.regular, in: .rect(cornerRadius: Layout.corner))
+            .onChange(of: left) { _, l in
+                if l == 0 {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    onChange(nil)
+                }
+            }
+        }
+    }
+}
+
+/// Aviso de fim do descanso mesmo com o app em segundo plano.
+func scheduleRestNotification(_ seconds: Int) {
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+        guard granted else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Descanso terminou"
+        content.body = "Hora da próxima série."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)
+        center.removePendingNotificationRequests(withIdentifiers: ["rest"])
+        center.add(UNNotificationRequest(identifier: "rest", content: content, trigger: trigger))
+    }
+}
+
+func cancelRestNotification() {
+    UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["rest"])
+}
+
+// MARK: - Anilhas
+
+struct PlateCalculatorView: View {
+    @State var targetKg: Double
+    @State private var barKg = 20.0
+
+    var body: some View {
+        let result = TrainingMath.platesPerSide(targetKg, barKg: barKg)
+        NavigationStack {
+            Form {
+                Stepper("Carga total: \(formatNumber(targetKg, digits: 2)) kg", value: $targetKg, in: 0...400, step: 2.5)
+                Picker("Barra", selection: $barKg) {
+                    Text("20 kg").tag(20.0)
+                    Text("15 kg").tag(15.0)
+                    Text("10 kg").tag(10.0)
+                }
+                .pickerStyle(.segmented)
+                Section("Anilhas em cada lado") {
+                    if result.plates.isEmpty {
+                        Text("Só a barra.")
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)], spacing: 8) {
+                            ForEach(Array(result.plates.enumerated()), id: \.offset) { _, p in
+                                Text(formatNumber(p, digits: 2))
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .glassEffect(.regular.tint(.accentColor.opacity(0.2)), in: .capsule)
+                            }
+                        }
+                    }
+                    if result.remainderKg > 0 {
+                        Text("Faltam \(formatNumber(result.remainderKg, digits: 2)) kg que não fecham com as anilhas comuns.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle("Anilhas")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+
+// MARK: - Resumo
+
+struct WorkoutSummaryView: View {
+    @Environment(AppStore.self) private var store
+    var workout: Workout
+    var onClose: () -> Void
+
+    var body: some View {
+        let records = TrainingMath.newRecords(workout, history: store.state.workouts)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.gap) {
+                Text("Treino concluído!").font(.largeTitle.bold())
+                Text(workout.name).font(.title3).foregroundStyle(.secondary)
+                AdaptiveGrid(minColumnWidth: 140) {
+                    StatTile(title: "Duração", value: "\(workout.durationMin()) min", symbol: "clock")
+                    StatTile(title: "Volume", value: "\(formatNumber(workout.volume)) kg", symbol: "scalemass")
+                    StatTile(title: "Séries", value: "\(workout.completedSets)", symbol: "list.number")
+                    StatTile(title: "Recordes", value: "\(records.count)", symbol: "trophy", color: .yellow)
+                }
+                if !records.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionTitle(title: "Novos recordes")
+                        ForEach(records, id: \.self) { r in
+                            Label {
+                                Text("\(store.exercisesById[r.exerciseId]?.name ?? "") · \(r.kind.rawValue): \(formatNumber(r.value, digits: 1)) (antes \(formatNumber(r.previous, digits: 1)))")
+                                    .font(.subheadline)
+                            } icon: { Image(systemName: "trophy.fill").foregroundStyle(.yellow) }
+                        }
+                    }
+                    .glassCard()
+                }
+                if store.state.workoutsToHealth, store.state.healthSync {
+                    Label("Salvo no Apple Saúde", systemImage: "heart.fill").font(.footnote).foregroundStyle(.pink)
+                }
+                Button("Fechar", action: onClose)
+                    .buttonStyle(.glassProminent)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(Layout.margin)
+        }
+    }
+}

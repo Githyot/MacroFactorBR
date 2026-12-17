@@ -5,6 +5,7 @@ import SwiftUI
 struct HeavyFactorApp: App {
     @State private var store = AppStore()
     @State private var health = HealthService()
+    @State private var backup = BackupService()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -12,28 +13,48 @@ struct HeavyFactorApp: App {
             RootView()
                 .environment(store)
                 .environment(health)
+                .environment(backup)
                 .task {
+                    store.onChange = { [weak store, weak backup] in
+                        guard let store, let backup else { return }
+                        backup.scheduleBackup(store)
+                    }
                     health.startObserving(store)
                     await health.sync(into: store)
                 }
                 .onChange(of: scenePhase) { _, phase in
                     // Ao voltar para o app, busca pesagens novas (balança, Saúde, outro app).
                     if phase == .active { Task { await health.sync(into: store) } }
+                    // Ao sair do app, salva o backup do dia na pasta escolhida.
+                    if phase == .background, store.state.autoBackup {
+                        Task { await backup.backupNow(store) }
+                    }
                 }
         }
     }
 }
 
-enum AppTab: Hashable { case dashboard, diary, add, strategy, profile }
+enum AppTab: Hashable { case dashboard, diary, add, strategy, profile, trainingHome, training, athlete }
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @State private var tab: AppTab = .dashboard
     @State private var diaryDate = DayKey.today
+    @State private var showWorkout = false
 
     var body: some View {
         if store.profile == nil {
             OnboardingView()
+        } else if store.state.appMode == .treino {
+            TabView(selection: $tab) {
+                Tab("Início", systemImage: "house", value: .trainingHome) { WorkoutHistoryView() }
+                Tab("Treino", systemImage: "dumbbell", value: .training) { TrainingHomeView() }
+                Tab("Atleta", systemImage: "figure.strengthtraining.traditional", value: .athlete) { AthleteView() }
+                Tab("Perfil", systemImage: "person.crop.circle", value: .profile) { ProfileView() }
+            }
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .modifier(ActiveWorkoutAccessory(show: $showWorkout))
+            .onAppear { if ![.trainingHome, .training, .athlete, .profile].contains(tab) { tab = .training } }
         } else {
             TabView(selection: $tab) {
                 Tab("Painel", systemImage: "square.grid.2x2", value: .dashboard) {
@@ -53,6 +74,48 @@ struct RootView: View {
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .modifier(ActiveWorkoutAccessory(show: $showWorkout))
+            .onAppear { if ![.dashboard, .diary, .add, .strategy, .profile].contains(tab) { tab = .dashboard } }
+        }
+    }
+}
+
+/// Treino em andamento fica numa barra de vidro acima das abas (como no Hevy), nos dois modos.
+struct ActiveWorkoutAccessory: ViewModifier {
+    @Environment(AppStore.self) private var store
+    @Binding var show: Bool
+
+    func body(content: Content) -> some View {
+        Group {
+            if let w = store.state.activeWorkout {
+                content.tabViewBottomAccessory {
+                    Button { show = true } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "dumbbell.fill").foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(w.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                    let s = Int(ctx.date.timeIntervalSince(w.startDate))
+                                    Text(String(format: "%d:%02d:%02d · %d séries", s / 3600, s / 60 % 60, s % 60, w.completedSets))
+                                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            Text("Continuar").font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.horizontal, 14)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                content
+            }
+        }
+        .fullScreenCover(isPresented: $show) { ActiveWorkoutView() }
+        // Começou um treino: abre a tela do treino.
+        .onChange(of: store.state.activeWorkout?.id) { old, new in
+            if new != nil, old != new { show = true }
         }
     }
 }

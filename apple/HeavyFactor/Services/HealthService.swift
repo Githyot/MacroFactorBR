@@ -26,7 +26,9 @@ final class HealthService {
          HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex)]
     }
 
-    private var shareTypes: Set<HKSampleType> { [bodyMass] }
+    private let activeEnergy = HKQuantityType(.activeEnergyBurned)
+
+    private var shareTypes: Set<HKSampleType> { [bodyMass, HKObjectType.workoutType(), activeEnergy] }
 
     /// Mostra a folha de permissão do Saúde (só aparece uma vez; depois o usuário muda em Ajustes › Saúde).
     func requestAuthorization() async -> Bool {
@@ -93,6 +95,31 @@ final class HealthService {
                 if let error { cont.resume(throwing: error) } else { cont.resume(returning: count) }
             }
         }
+    }
+
+    // MARK: - Treinos
+
+    /// Grava o treino de musculação concluído no Saúde (aparece em Fitness e conta nas calorias ativas).
+    func saveWorkout(_ w: Workout, kcal: Int) async throws {
+        guard isAvailable, let end = w.endDate else { return }
+        if store.authorizationStatus(for: HKObjectType.workoutType()) == .notDetermined {
+            _ = await requestAuthorization()
+        }
+        guard store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else { return }
+        let config = HKWorkoutConfiguration()
+        config.activityType = .traditionalStrengthTraining
+        config.locationType = .indoor
+        let builder = HKWorkoutBuilder(healthStore: store, configuration: config, device: .local())
+        try await builder.beginCollection(at: w.startDate)
+        if kcal > 0, store.authorizationStatus(for: activeEnergy) == .sharingAuthorized {
+            let sample = HKQuantitySample(type: activeEnergy,
+                                          quantity: HKQuantity(unit: .kilocalorie(), doubleValue: Double(kcal)),
+                                          start: w.startDate, end: end)
+            try await builder.addSamples([sample])
+        }
+        try await builder.addMetadata([HKMetadataKeyIndoorWorkout: true])
+        try await builder.endCollection(at: end)
+        _ = try await builder.finishWorkout()
     }
 
     // MARK: - Perfil

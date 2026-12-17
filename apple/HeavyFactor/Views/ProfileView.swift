@@ -1,13 +1,19 @@
 import HeavyFactorCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Perfil: dados do corpo, conexão com o Apple Saúde e histórico de pesagens.
 struct ProfileView: View {
     @Environment(AppStore.self) private var store
     @Environment(HealthService.self) private var health
+    @Environment(BackupService.self) private var backup
     @State private var showWeight = false
     @State private var editing = false
     @State private var confirmReset = false
+    /// Um só seletor de arquivos (dois .fileImporter na mesma tela não funcionam juntos).
+    @State private var showImporter = false
+    @State private var importType: UTType = .json
+    @State private var restoreCandidate: URL?
 
     var body: some View {
         NavigationStack {
@@ -24,6 +30,17 @@ struct ProfileView: View {
                 }
 
                 healthSection
+
+                Section {
+                    NavigationLink { SupplementsView() } label: { Label("Suplementação", systemImage: "pills") }
+                    if store.state.healthSync {
+                        Toggle(isOn: Binding(get: { store.state.workoutsToHealth }, set: { v in store.update { $0.workoutsToHealth = v } })) {
+                            Label("Gravar treinos no Saúde", systemImage: "figure.strengthtraining.traditional")
+                        }
+                    }
+                }
+
+                backupSection
 
                 Section {
                     Button("Registrar peso", systemImage: "plus") { showWeight = true }
@@ -57,10 +74,28 @@ struct ProfileView: View {
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("Perfil")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { ModeMenu() } }
             .sheet(isPresented: $showWeight) { WeightLogSheet() }
             .sheet(isPresented: $editing) {
                 NavigationStack { ProfileForm(isOnboarding: false) }
             }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [importType]) { result in
+                guard case let .success(url) = result else { return }
+                if importType == .folder {
+                    Task { await backup.choose(folder: url, store: store) }
+                } else {
+                    restoreCandidate = url
+                }
+            }
+            .confirmationDialog("Restaurar este backup? Os dados atuais deste iPhone serão substituídos.",
+                                isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
+                                titleVisibility: .visible) {
+                Button("Restaurar", role: .destructive) {
+                    if let url = restoreCandidate { Task { await backup.restore(url, store: store) } }
+                    restoreCandidate = nil
+                }
+            }
+            .task { await backup.listBackups(store) }
             .confirmationDialog("Apagar perfil, diário, alimentos e pesagens deste aparelho?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Apagar tudo", role: .destructive) { store.resetAll() }
             }
@@ -96,6 +131,50 @@ struct ProfileView: View {
             Text("Integrações")
         } footer: {
             Text("Com o Saúde ligado, o app lê seu peso (inclusive de balanças inteligentes), grava as pesagens feitas aqui e recalcula calorias e macros sozinho. O peso do perfil segue o peso de tendência, que ignora oscilações de água e sal.")
+        }
+    }
+
+    private var backupSection: some View {
+        Section {
+            if let folder = store.state.backupFolderName {
+                LabeledContent("Pasta", value: folder)
+                Toggle("Backup automático", isOn: Binding(get: { store.state.autoBackup }, set: { store.setAutoBackup($0) }))
+                Button {
+                    Task {
+                        await backup.backupNow(store)
+                        await backup.listBackups(store)
+                    }
+                } label: {
+                    HStack {
+                        Label("Fazer backup agora", systemImage: "arrow.up.doc")
+                        Spacer()
+                        if backup.isWorking { ProgressView() }
+                    }
+                }
+                if let last = store.state.lastBackupAt {
+                    LabeledContent("Último backup", value: last.formatted(.relative(presentation: .named).locale(Locale(identifier: "pt_BR"))))
+                }
+                if !backup.backups.isEmpty {
+                    Menu {
+                        ForEach(backup.backups, id: \.self) { url in
+                            Button(BackupFiles.day(fromName: url.lastPathComponent).map { DayKey.date($0).formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "pt_BR"))) } ?? url.lastPathComponent) {
+                                restoreCandidate = url
+                            }
+                        }
+                    } label: {
+                        Label("Restaurar um backup da pasta", systemImage: "clock.arrow.circlepath")
+                    }
+                }
+                Button("Trocar pasta", systemImage: "folder") { importType = .folder; showImporter = true }
+            } else {
+                Button("Escolher pasta no iCloud Drive", systemImage: "icloud.and.arrow.up") { importType = .folder; showImporter = true }
+            }
+            Button("Restaurar de um arquivo…", systemImage: "doc.badge.arrow.up") { importType = .json; showImporter = true }
+            if let err = backup.lastError { Text(err).font(.footnote).foregroundStyle(.red) }
+        } header: {
+            Text("Backup")
+        } footer: {
+            Text("Escolha uma pasta no iCloud Drive (ex.: iCloud Drive › HeavyFactor). O app salva um arquivo por dia sozinho, a cada mudança e ao sair do app, e guarda os 30 mais recentes. Em outro iPhone, instale o app e use \"Restaurar\" com a mesma pasta.")
         }
     }
 
