@@ -5,7 +5,23 @@ on:
     paths: ['apple/**', '.github/workflows/ios-swift.yml']
   pull_request:
     paths: ['apple/**', '.github/workflows/ios-swift.yml']
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da release que recebe o .ipa (vazio = só compila)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-swift-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   core-tests:
@@ -23,6 +39,8 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && env.TAG || github.sha }}
       - name: Escolher o Xcode 26 mais novo
         run: |
           XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
@@ -50,3 +68,11 @@ jobs:
         with:
           name: HeavyFactor-unsigned-ipa
           path: apple/HeavyFactor-unsigned.ipa
+      - name: Anexar o .ipa à release
+        if: env.TAG != ''
+        working-directory: apple
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp HeavyFactor-unsigned.ipa "HeavyFactor-iPhone-${TAG}-sem-assinatura.ipa"
+          gh release upload "$TAG" "HeavyFactor-iPhone-${TAG}-sem-assinatura.ipa" --clobber --repo "$GITHUB_REPOSITORY"
