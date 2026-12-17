@@ -1,0 +1,179 @@
+import Foundation
+import HealthKit
+import HeavyFactorCore
+import Observation
+
+/// Conexão com o Apple Saúde: lê e grava o peso, lê altura, % de gordura, sexo e data de nascimento,
+/// e avisa o app quando uma nova pesagem chega (balança inteligente, outro app ou o próprio Saúde).
+@MainActor
+@Observable
+final class HealthService {
+    private let store = HKHealthStore()
+    private var observer: HKObserverQuery?
+
+    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+    var isSyncing = false
+    var lastError: String?
+    var stepsToday: Int?
+
+    private let bodyMass = HKQuantityType(.bodyMass)
+    private let height = HKQuantityType(.height)
+    private let bodyFat = HKQuantityType(.bodyFatPercentage)
+    private let steps = HKQuantityType(.stepCount)
+
+    private var readTypes: Set<HKObjectType> {
+        [bodyMass, height, bodyFat, steps,
+         HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex)]
+    }
+
+    private var shareTypes: Set<HKSampleType> { [bodyMass] }
+
+    /// Mostra a folha de permissão do Saúde (só aparece uma vez; depois o usuário muda em Ajustes › Saúde).
+    func requestAuthorization() async -> Bool {
+        guard isAvailable else {
+            lastError = "O Apple Saúde não está disponível neste aparelho."
+            return false
+        }
+        do {
+            try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
+            lastError = nil
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    var canWriteWeight: Bool { store.authorizationStatus(for: bodyMass) == .sharingAuthorized }
+
+    // MARK: - Peso
+
+    /// Pesagens dos últimos `days` dias, uma por dia (a última do dia vale).
+    func readWeights(days: Int = 365) async throws -> [WeightEntry] {
+        let start = Calendar.current.date(byAdding: .day, value: -days, to: .now)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: bodyMass, predicate: predicate)],
+            sortDescriptors: [SortDescriptor(\.startDate, order: .forward)]
+        )
+        let samples = try await descriptor.result(for: store)
+        var byDay: [String: WeightEntry] = [:]
+        for s in samples {
+            let kg = s.quantity.doubleValue(for: .gramUnit(with: .kilo))
+            let day = DayKey.from(s.startDate)
+            byDay[day] = WeightEntry(date: day, kg: (kg * 10).rounded() / 10, source: .health)
+        }
+        return byDay.values.sorted { $0.date < $1.date }
+    }
+
+    /// Grava a pesagem feita no app, substituindo a que o app gravou no mesmo dia.
+    func saveWeight(_ kg: Double, on day: String) async throws {
+        try await deleteOwnWeights(on: day)
+        var date = DayKey.date(day)
+        if day == DayKey.today { date = .now }
+        let sample = HKQuantitySample(
+            type: bodyMass,
+            quantity: HKQuantity(unit: .gramUnit(with: .kilo), doubleValue: kg),
+            start: date, end: date,
+            metadata: [HKMetadataKeyWasUserEntered: true]
+        )
+        try await store.save(sample)
+    }
+
+    /// Apaga só as pesagens que o próprio app gravou naquele dia (nunca as da balança ou de outros apps).
+    func deleteOwnWeights(on day: String) async throws {
+        let start = Calendar.current.startOfDay(for: DayKey.date(day))
+        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForSamples(withStart: start, end: end),
+            HKQuery.predicateForObjects(from: HKSource.default()),
+        ])
+        _ = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Int, Error>) in
+            store.deleteObjects(of: bodyMass, predicate: predicate) { _, count, error in
+                if let error { cont.resume(throwing: error) } else { cont.resume(returning: count) }
+            }
+        }
+    }
+
+    // MARK: - Perfil
+
+    struct BodyInfo {
+        var birthDate: Date?
+        var sex: Sex?
+        var heightCm: Double?
+        var weightKg: Double?
+        var bodyFatPct: Double?
+    }
+
+    /// Dados para preencher o perfil automaticamente.
+    func readBodyInfo() async -> BodyInfo {
+        var info = BodyInfo()
+        if let dob = try? store.dateOfBirthComponents(), let d = Calendar.current.date(from: dob) { info.birthDate = d }
+        if let sex = try? store.biologicalSex().biologicalSex {
+            info.sex = sex == .male ? .male : sex == .female ? .female : nil
+        }
+        if let h = await latest(height) { info.heightCm = (h.doubleValue(for: .meterUnit(with: .centi)) * 10).rounded() / 10 }
+        if let w = await latest(bodyMass) { info.weightKg = (w.doubleValue(for: .gramUnit(with: .kilo)) * 10).rounded() / 10 }
+        if let f = await latest(bodyFat) { info.bodyFatPct = (f.doubleValue(for: .percent()) * 1000).rounded() / 10 }
+        return info
+    }
+
+    private func latest(_ type: HKQuantityType) async -> HKQuantity? {
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: type)],
+            sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)],
+            limit: 1
+        )
+        return try? await descriptor.result(for: store).first?.quantity
+    }
+
+    func readStepsToday() async {
+        let start = Calendar.current.startOfDay(for: .now)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
+        let descriptor = HKStatisticsQueryDescriptor(
+            predicate: .quantitySample(type: steps, predicate: predicate),
+            options: .cumulativeSum
+        )
+        if let sum = try? await descriptor.result(for: store)?.sumQuantity() {
+            stepsToday = Int(sum.doubleValue(for: .count()))
+        }
+    }
+
+    // MARK: - Sincronização
+
+    /// Lê as pesagens do Saúde, junta com as do app e recalcula as metas.
+    func sync(into app: AppStore) async {
+        guard isAvailable, app.state.healthSync, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        do {
+            let weights = try await readWeights()
+            app.mergeHealthWeights(weights)
+            app.markHealthSynced()
+            await readStepsToday()
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Fica de olho em novas pesagens, inclusive com o app em segundo plano.
+    func startObserving(_ app: AppStore) {
+        guard isAvailable, observer == nil, app.state.healthSync else { return }
+        let query = HKObserverQuery(sampleType: bodyMass, predicate: nil) { [weak self] _, completion, _ in
+            Task { @MainActor in
+                await self?.sync(into: app)
+                completion()
+            }
+        }
+        observer = query
+        store.execute(query)
+        store.enableBackgroundDelivery(for: bodyMass, frequency: .immediate) { _, _ in }
+    }
+
+    func stopObserving() {
+        if let observer { store.stop(observer) }
+        observer = nil
+        store.disableBackgroundDelivery(for: bodyMass) { _, _ in }
+    }
+}

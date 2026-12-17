@@ -1,0 +1,67 @@
+# Projeto do app de iPhone em Swift. O HeavyFactor.xcodeproj é gerado a partir deste arquivo:
+#   brew install xcodegen && cd apple && xcodegen generate
+name: HeavyFactor
+options:
+  bundleIdPrefix: br.heavyfactor
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+packages:
+  HeavyFactorCore:
+    path: HeavyFactorCore
+targets:
+  HeavyFactor:
+    type: application
+    platform: iOS
+    sources:
+      - path: HeavyFactor
+    dependencies:
+      - package: HeavyFactorCore
+      - sdk: HealthKit.framework
+    entitlements:
+      path: HeavyFactor/HeavyFactor.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
+    info:
+      path: HeavyFactor/Info.plist
+      properties:
+        CFBundleDisplayName: HeavyFactor
+        CFBundleDevelopmentRegion: pt-BR
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiredDeviceCapabilities: [healthkit]
+        NSCameraUsageDescription: O HeavyFactor usa a câmera para ler códigos de barras e tabelas nutricionais.
+        NSPhotoLibraryUsageDescription: Para escolher a foto de uma tabela nutricional.
+        NSHealthShareUsageDescription: O HeavyFactor lê seu peso, altura, % de gordura, sexo, data de nascimento e passos do Apple Saúde para calcular calorias e macros automaticamente.
+        NSHealthUpdateUsageDescription: O HeavyFactor grava no Apple Saúde as pesagens que você registra no app.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.heavyfactor.app
+        PRODUCT_NAME: HeavyFactor
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+schemes:
+  HeavyFactor:
+    build:
+      targets:
+        HeavyFactor: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - package: HeavyFactorCore/HeavyFactorCoreTests
+    archive:
+      config: Release

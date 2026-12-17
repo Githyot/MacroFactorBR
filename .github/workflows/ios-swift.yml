@@ -1,0 +1,52 @@
+name: iPhone (Swift)
+
+on:
+  push:
+    paths: ['apple/**', '.github/workflows/ios-swift.yml']
+  pull_request:
+    paths: ['apple/**', '.github/workflows/ios-swift.yml']
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    name: Testes da lógica (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: apple/HeavyFactorCore
+        run: swift test
+
+  build:
+    name: Compilar o app (Xcode 26)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Escolher o Xcode 26 mais novo
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Usando $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Compilar para o simulador
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -project HeavyFactor.xcodeproj -scheme HeavyFactor \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -200
+      - name: Gerar .ipa sem assinatura (para Sideloadly/AltStore)
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -project HeavyFactor.xcodeproj -scheme HeavyFactor -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -50
+          mkdir -p Payload
+          cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
+          zip -qr HeavyFactor-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HeavyFactor-unsigned-ipa
+          path: apple/HeavyFactor-unsigned.ipa

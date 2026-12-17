@@ -1,0 +1,107 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// Rascunho de alimento vindo do código de barras ou da foto da tabela, antes de salvar.
+public struct FoodDraft: Equatable, Sendable {
+    public var name: String
+    public var brand: String?
+    public var barcode: String?
+    public var per100g: Nutrients
+    public var servingGrams: Double?
+    public var servingDescription: String?
+
+    public init(name: String = "", brand: String? = nil, barcode: String? = nil, per100g: Nutrients = [:],
+                servingGrams: Double? = nil, servingDescription: String? = nil) {
+        self.name = name
+        self.brand = brand
+        self.barcode = barcode
+        self.per100g = per100g
+        self.servingGrams = servingGrams
+        self.servingDescription = servingDescription
+    }
+}
+
+/// Open Food Facts: base aberta com muitos produtos brasileiros.
+public enum OpenFoodFacts {
+    // A OFF guarda tudo em gramas por 100 g; convertemos para a unidade do app.
+    static let map: [(String, NutrientKey, Double)] = [
+        ("energy-kcal_100g", .kcal, 1),
+        ("proteins_100g", .protein, 1),
+        ("carbohydrates_100g", .carbs, 1),
+        ("sugars_100g", .sugars, 1),
+        ("added-sugars_100g", .addedSugars, 1),
+        ("fat_100g", .fat, 1),
+        ("saturated-fat_100g", .saturatedFat, 1),
+        ("trans-fat_100g", .transFat, 1),
+        ("fiber_100g", .fiber, 1),
+        ("sodium_100g", .sodium, 1000),
+        ("calcium_100g", .calcium, 1000),
+        ("iron_100g", .iron, 1000),
+        ("potassium_100g", .potassium, 1000),
+        ("magnesium_100g", .magnesium, 1000),
+        ("zinc_100g", .zinc, 1000),
+        ("vitamin-a_100g", .vitaminA, 1_000_000),
+        ("vitamin-c_100g", .vitaminC, 1000),
+        ("vitamin-d_100g", .vitaminD, 1_000_000),
+        ("vitamin-b12_100g", .vitaminB12, 1_000_000),
+        ("cholesterol_100g", .cholesterol, 1000),
+    ]
+
+    static func number(_ v: Any?) -> Double? {
+        if let d = v as? Double { return d.isFinite ? d : nil }
+        if let i = v as? Int { return Double(i) }
+        if let n = v as? NSNumber { return n.doubleValue }
+        if let s = v as? String { return parseDecimal(s) }
+        return nil
+    }
+
+    /// Converte o JSON de um produto. Sem proteína/carboidrato/gordura devolve nil (melhor fotografar a tabela).
+    public static func draft(fromProduct p: [String: Any], barcode: String?) -> FoodDraft? {
+        let n = p["nutriments"] as? [String: Any] ?? [:]
+        var per100g: Nutrients = [:]
+        for (offKey, key, factor) in map {
+            if let v = number(n[offKey]) { per100g[key] = (v * factor * 1000).rounded() / 1000 }
+        }
+        if per100g[.kcal] == nil {
+            if let kj = number(n["energy_100g"]) ?? number(n["energy-kj_100g"]) {
+                per100g[.kcal] = (kj / 4.184).rounded()
+            } else if per100g[.protein] != nil || per100g[.carbs] != nil {
+                per100g[.kcal] = per100g.atwaterKcal.rounded()
+            }
+        }
+        guard per100g[.protein] != nil || per100g[.carbs] != nil || per100g[.fat] != nil else { return nil }
+        let name = ((p["product_name_pt"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? p["product_name"] as? String ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        let brand = (p["brands"] as? String)?.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) }
+        let serving = p["serving_size"] as? String
+        return FoodDraft(
+            name: name.isEmpty ? "Produto sem nome" : name,
+            brand: brand?.isEmpty == false ? brand : nil,
+            barcode: barcode ?? p["code"] as? String,
+            per100g: per100g,
+            servingGrams: number(p["serving_quantity"]),
+            servingDescription: serving?.isEmpty == false ? serving : nil
+        )
+    }
+
+    public static func draft(fromResponse data: Data, barcode: String?) -> FoodDraft? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              number(json["status"]) == 1, let product = json["product"] as? [String: Any] else { return nil }
+        return draft(fromProduct: product, barcode: barcode)
+    }
+
+    static let fields = "code,product_name,product_name_pt,brands,serving_size,serving_quantity,nutriments"
+
+    public static func fetch(barcode: String, session: URLSession = .shared) async throws -> FoodDraft? {
+        let code = barcode.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? barcode
+        guard let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(code).json?fields=\(fields)") else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("HeavyFactor-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 15
+        let (data, response) = try await session.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return nil }
+        return draft(fromResponse: data, barcode: barcode)
+    }
+}

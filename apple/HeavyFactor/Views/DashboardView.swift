@@ -1,0 +1,172 @@
+import Charts
+import HeavyFactorCore
+import SwiftUI
+
+/// Painel: anel de calorias, grade de macros, peso de tendência e Apple Saúde.
+struct DashboardView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
+    var openDiary: () -> Void
+    @State private var showWeight = false
+
+    private var today: String { DayKey.today }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Layout.gap) {
+                    if let t = store.targets, let p = store.profile {
+                        caloriesCard(t)
+                        macrosGrid(t)
+                        statsGrid(t, p)
+                        weightCard
+                        proteinCard(t, p)
+                    }
+                }
+                .padding(Layout.margin)
+            }
+            .screenBackground()
+            .navigationTitle("Hoje")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showWeight = true } label: { Label("Pesar", systemImage: "scalemass") }
+                }
+            }
+            .sheet(isPresented: $showWeight) { WeightLogSheet() }
+            .refreshable { await health.sync(into: store) }
+        }
+    }
+
+    private func caloriesCard(_ t: Targets) -> some View {
+        let eaten = store.totals(on: today)[.kcal] ?? 0
+        let goal = Double(store.dayTargets(on: today)?.kcal ?? t.kcal)
+        let left = goal - eaten
+        return Button(action: openDiary) {
+            HStack(spacing: Layout.margin) {
+                ZStack {
+                    Ring(progress: goal > 0 ? eaten / goal : 0, color: MacroColor.kcal)
+                    VStack(spacing: 0) {
+                        Text(formatNumber(abs(left))).font(.title.weight(.bold)).monospacedDigit().fitting(1, scale: 0.5)
+                        Text(left >= 0 ? "restantes" : "acima").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(22)
+                }
+                .frame(width: 140, height: 140)
+
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Meta").foregroundStyle(.secondary)
+                        Text(formatNumber(goal)).bold().monospacedDigit()
+                    }
+                    GridRow {
+                        Text("Comido").foregroundStyle(.secondary)
+                        Text(formatNumber(eaten)).bold().monospacedDigit()
+                    }
+                    GridRow {
+                        Text("Gasto").foregroundStyle(.secondary)
+                        Text(formatNumber(Double(t.tdee))).bold().monospacedDigit()
+                    }
+                }
+                .font(.subheadline)
+                .fitting(1, scale: 0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .glassCard(tint: MacroColor.kcal)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func macrosGrid(_ t: Targets) -> some View {
+        let n = store.totals(on: today)
+        let carbsGoal = Double(store.dayTargets(on: today)?.carbs ?? t.carbs)
+        return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
+            GridRow {
+                MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t.protein), color: MacroColor.protein)
+                MacroCell(label: "Carboidrato", value: n[.carbs] ?? 0, goal: carbsGoal, color: MacroColor.carbs)
+                MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t.fat), color: MacroColor.fat)
+            }
+        }
+        .glassCard()
+    }
+
+    private func statsGrid(_ t: Targets, _ p: Profile) -> some View {
+        AdaptiveGrid {
+            StatTile(
+                title: "Gasto diário",
+                value: "\(formatNumber(Double(t.tdee))) kcal",
+                detail: t.tdeeSource == .adaptive ? "Calculado pelo seu histórico" : "Estimado pela fórmula",
+                symbol: "flame", color: MacroColor.kcal
+            )
+            StatTile(
+                title: "Peso de tendência",
+                value: store.trendWeight.map { "\(formatNumber($0, digits: 1)) kg" } ?? "–",
+                detail: store.state.healthSync ? "Sincronizado com o Saúde" : "Registre no app ou ligue o Saúde",
+                symbol: "scalemass", color: MacroColor.weight
+            )
+            StatTile(
+                title: "Objetivo",
+                value: p.goal.label,
+                detail: "\(formatNumber(TargetsMath.targetWeeklyChangeKg(p) * 1000)) g por semana",
+                symbol: "target", color: MacroColor.carbs
+            )
+            StatTile(
+                title: "Passos hoje",
+                value: health.stepsToday.map { formatNumber(Double($0)) } ?? "–",
+                detail: "Apple Saúde",
+                symbol: "figure.walk", color: MacroColor.fat
+            )
+        }
+    }
+
+    private var weightCard: some View {
+        let points = store.sortedWeights.suffix(60)
+        let trend = WeightMath.trend(store.state.weights).suffix(60)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Peso", trailing: points.last.map { "\(formatNumber($0.kg, digits: 1)) kg" })
+            if points.count >= 2 {
+                Chart {
+                    ForEach(points) { w in
+                        PointMark(x: .value("Dia", DayKey.date(w.date)), y: .value("kg", w.kg))
+                            .foregroundStyle(MacroColor.weight.opacity(0.35))
+                            .symbolSize(18)
+                    }
+                    ForEach(trend) { w in
+                        LineMark(x: .value("Dia", DayKey.date(w.date)), y: .value("Tendência", w.kg))
+                            .foregroundStyle(MacroColor.weight)
+                            .interpolationMethod(.catmullRom)
+                    }
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 160)
+            } else {
+                Text("Registre pelo menos duas pesagens (ou ligue o Apple Saúde no Perfil) para ver a tendência.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .glassCard()
+    }
+
+    private func proteinCard(_ t: Targets, _ p: Profile) -> some View {
+        let range = Targets.proteinPerMealRange(weightKg: p.weightKg)
+        let foods = store.foodsById
+        let todays = store.entries(on: today)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Proteína por refeição", trailing: "\(range.lowerBound)–\(range.upperBound) g")
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                ForEach(Meal.allCases) { meal in
+                    let protein = Diary.totals(todays.filter { $0.meal == meal }, foods: foods)[.protein] ?? 0
+                    GridRow {
+                        Image(systemName: meal.symbol).foregroundStyle(.secondary).frame(width: 22)
+                        Text(meal.label).fitting()
+                        ProgressBar(value: protein, goal: Double(range.lowerBound), color: MacroColor.protein, height: 6)
+                            .gridColumnAlignment(.leading)
+                        Text("\(Int(protein.rounded())) g").monospacedDigit().foregroundStyle(.secondary)
+                            .frame(minWidth: 44, alignment: .trailing)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+        .glassCard()
+    }
+}
