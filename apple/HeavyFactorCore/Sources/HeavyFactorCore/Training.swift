@@ -514,12 +514,19 @@ public enum TrainingMath {
     }
 
     /// Monta o treino a partir da rotina, já com as cargas da última vez.
-    public static func workout(from routine: Routine, history: [Workout], now: Date = .now) -> Workout {
+    public static func workout(from routine: Routine, history: [Workout], exercises: [String: Exercise] = [:],
+                               now: Date = .now) -> Workout {
         var w = Workout(name: routine.name, routineId: routine.id, startedAt: now)
         w.exercises = routine.exercises.map { re in
             let prev = previousSets(history, exerciseId: re.exerciseId).filter { $0.type != .warmup }
+            // Com o exercício conhecido, todas as séries já vêm com a carga da meta (dupla progressão).
+            let planned = exercises[re.exerciseId].flatMap { ex -> Double? in
+                guard ex.kind == .weight_reps else { return nil }
+                let r = re.repRange.count == 2 ? (re.repRange[0], re.repRange[1]) : (8, 12)
+                return plan(ex, history: history, setCount: re.sets, repRange: r).weightKg
+            }
             let sets = (0..<max(1, re.sets)).map { i in
-                WorkoutSet(weightKg: i < prev.count ? prev[i].weightKg : prev.last?.weightKg)
+                WorkoutSet(weightKg: planned ?? (i < prev.count ? prev[i].weightKg : prev.last?.weightKg))
             }
             return WorkoutExercise(exerciseId: re.exerciseId, sets: sets, restSec: re.restSec,
                                    supersetId: re.supersetId, repRange: re.repRange)

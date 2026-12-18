@@ -295,7 +295,7 @@ struct TrainingHomeView: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .topLeading)
             Button {
-                start(TrainingMath.workout(from: r, history: store.state.workouts))
+                start(TrainingMath.workout(from: r, history: store.state.workouts, exercises: store.exercisesById))
             } label: {
                 Label("Começar", systemImage: "play.fill").frame(maxWidth: .infinity)
             }

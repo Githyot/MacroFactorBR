@@ -206,9 +206,24 @@ struct ExerciseSetsCard: View {
 
     private var exercise: Exercise? { store.exercisesById[item.exerciseId] }
 
+    /// Meta desta sessão pela dupla progressão (carga e reps de cada série).
+    private var plan: ProgressionPlan? {
+        guard let ex = exercise, ex.kind == .weight_reps else { return nil }
+        let n = item.sets.filter { $0.type != .warmup }.count
+        return TrainingMath.plan(ex, history: store.state.workouts, setCount: n, repRange: item.range, before: workout.startedAt)
+    }
+
+    /// Meta da série `si` (as de aquecimento não têm meta).
+    private func target(_ si: Int, _ plan: ProgressionPlan?) -> SetRow.Target? {
+        guard let plan, item.sets.indices.contains(si), item.sets[si].type != .warmup else { return nil }
+        let k = item.sets.prefix(si).filter { $0.type != .warmup }.count
+        return SetRow.Target(weightKg: plan.weightKg, reps: k < plan.reps.count ? plan.reps[k] : plan.reps.last)
+    }
+
     var body: some View {
         let previous = TrainingMath.previousSets(store.state.workouts, exerciseId: item.exerciseId, before: workout.startedAt)
         let kind = exercise?.kind ?? .weight_reps
+        let currentPlan = plan
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if let exercise {
@@ -225,8 +240,8 @@ struct ExerciseSetsCard: View {
             if item.supersetId != nil {
                 Label("Superset com o próximo", systemImage: "link").font(.caption).foregroundStyle(.purple)
             }
-            if let ex = exercise, let s = TrainingMath.suggestNext(ex, last: previous, repRange: item.range) {
-                Label(s.reason, systemImage: "lightbulb").font(.caption).foregroundStyle(.secondary)
+            if let currentPlan {
+                PlanCard(plan: currentPlan)
             }
             // Toque para mudar o descanso deste exercício (como no Hevy).
             Menu {
@@ -266,6 +281,7 @@ struct ExerciseSetsCard: View {
                     SetRow(exerciseIndex: index, setIndex: si, set: set, kind: kind,
                            number: item.sets.prefix(si + 1).filter { $0.type == .normal }.count,
                            previous: si < previous.count ? previous[si] : nil,
+                           target: target(si, currentPlan),
                            onDone: {
                                onSetDone(item.restSec)
                                checkRecord(si)
@@ -358,7 +374,13 @@ struct SetRow: View {
     var kind: ExerciseKind
     var number: Int
     var previous: WorkoutSet?
+    var target: Target? = nil
     var onDone: () -> Void
+
+    struct Target {
+        var weightKg: Double?
+        var reps: Int?
+    }
 
     @State private var weightText = ""
     @State private var repsText = ""
@@ -410,7 +432,7 @@ struct SetRow: View {
                     sync()
                 }
 
-            field($weightText, placeholder: kind == .duration ? "0" : formatNumber(previous?.weightKg ?? 0, digits: 1)) { text in
+            field($weightText, placeholder: kind == .duration ? "0" : formatNumber(target?.weightKg ?? previous?.weightKg ?? 0, digits: 1)) { text in
                 let v = Double(text.replacingOccurrences(of: ",", with: "."))
                 update { if kind == .duration { $0.durationSec = v.map { Int($0) } } else { $0.weightKg = v } }
             }
@@ -418,7 +440,7 @@ struct SetRow: View {
             if kind == .duration {
                 Color.clear.frame(width: 1, height: 1)
             } else {
-                field($repsText, placeholder: previous?.reps.map(String.init) ?? "0", decimal: false) { text in
+                field($repsText, placeholder: (target?.reps ?? previous?.reps).map(String.init) ?? "0", decimal: false) { text in
                     update { $0.reps = Int(text) }
                 }
             }
@@ -427,9 +449,9 @@ struct SetRow: View {
                 let nowDone = !set.done
                 update { s in
                     s.done = nowDone
-                    // ✓ sem número digitado usa o anterior, como no Hevy.
-                    if nowDone, s.reps == nil, kind != .duration { s.reps = previous?.reps }
-                    if nowDone, s.weightKg == nil, kind == .weight_reps { s.weightKg = previous?.weightKg }
+                    // ✓ sem número digitado usa a meta (ou o anterior), como no Hevy.
+                    if nowDone, s.reps == nil, kind != .duration { s.reps = target?.reps ?? previous?.reps }
+                    if nowDone, s.weightKg == nil, kind == .weight_reps { s.weightKg = target?.weightKg ?? previous?.weightKg }
                 }
                 if nowDone {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -624,6 +646,63 @@ struct WorkoutSummaryView: View {
                     .frame(maxWidth: .infinity)
             }
             .padding(Layout.margin)
+        }
+    }
+}
+
+/// Meta do exercício nesta sessão: carga, reps de cada série, faixa e RPE, com o porquê.
+struct PlanCard: View {
+    var plan: ProgressionPlan
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.snappy) { expanded.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: icon).foregroundStyle(color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Meta: \(plan.summary)").font(.subheadline.bold()).foregroundStyle(.primary)
+                        Text("Faixa \(plan.range.0)–\(plan.range.1) · \(plan.rpe)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if !plan.notes.isEmpty {
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).font(.caption)
+                    }
+                    Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            if expanded {
+                Text(plan.reason).font(.caption).fixedSize(horizontal: false, vertical: true)
+                ForEach(plan.notes, id: \.self) { n in
+                    Label(n, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(10)
+        .background(color.opacity(0.12), in: .rect(cornerRadius: 12))
+    }
+
+    private var icon: String {
+        switch plan.action {
+        case .increase: "arrow.up.circle.fill"
+        case .decrease: "arrow.down.circle.fill"
+        case .keep: "target"
+        case .first: "sparkles"
+        }
+    }
+
+    private var color: Color {
+        switch plan.action {
+        case .increase: .green
+        case .decrease: .orange
+        case .keep: .accentColor
+        case .first: .purple
         }
     }
 }
