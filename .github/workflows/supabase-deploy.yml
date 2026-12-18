@@ -37,9 +37,9 @@ jobs:
         run: scripts/supabase-migrate.sh
       - name: Chave da IA
         if: env.ANTHROPIC_API_KEY != ''
-        run: supabase secrets set ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" --project-ref "$PROJECT_REF"
+        run: supabase secrets set ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" --project-ref "$PROJECT_REF" --yes
       - name: Funções
         run: |
           for fn in mcp ai delete-account; do
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --use-api
+            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --use-api --yes
           done
