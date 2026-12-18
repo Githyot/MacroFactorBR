@@ -18,7 +18,8 @@ let package = Package(
         ),
         .testTarget(
             name: "HeavyFactorCoreTests",
-            dependencies: ["HeavyFactorCore"]
+            dependencies: ["HeavyFactorCore"],
+            exclude: ["Fixtures"]
         ),
     ]
 )

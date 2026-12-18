@@ -256,10 +256,11 @@ public enum Expenditure {
     /// Estima o gasto dia a dia.
     /// - Parameters:
     ///   - startTdee: gasto inicial (fórmula); a série começa nele e anda aos poucos na direção do observado.
+    ///   - seed: gasto já calculado por outro app (MacroFactor importado); nesses dias vale o valor dele e o cálculo segue dali.
     public static func estimate(weights: [WeightEntry], intakeByDate: [String: Double], today: String,
-                                startTdee: Double) -> ExpenditureEstimate {
+                                startTdee: Double, seed: [String: Int] = [:]) -> ExpenditureEstimate {
         let end = CivilDay.number(today)
-        let dataDays = weights.map { CivilDay.number($0.date) } + intakeByDate.keys.map(CivilDay.number)
+        let dataDays = weights.map { CivilDay.number($0.date) } + intakeByDate.keys.map(CivilDay.number) + seed.keys.map(CivilDay.number)
         // Até 2 anos de histórico para não pesar no aparelho.
         let start = max(min(dataDays.min() ?? end, end), end - 730)
         let trend = dailyTrend(weights, from: start - windowDays, to: end)
@@ -277,7 +278,11 @@ public enum Expenditure {
             let loggedWeek = ((d - 6)...d).filter { intake[$0] != nil }.count
             let weighIns = window.filter { weighDays.contains($0) }.count
             var updated = false
-            if logged.count >= minLoggedInWindow, loggedWeek >= minLoggedInWeek, weighIns >= minWeighIns {
+            if let seeded = seed[CivilDay.key(d)] {
+                e = Double(seeded)
+                updated = true
+                updatedDays += 1
+            } else if logged.count >= minLoggedInWindow, loggedWeek >= minLoggedInWeek, weighIns >= minWeighIns {
                 let pts = window.compactMap { day in trend[day].map { (Double(day), $0) } }
                 let avg = logged.reduce(0.0) { $0 + intake[$1]! } / Double(logged.count)
                 let observed = avg - slope(pts) * density
