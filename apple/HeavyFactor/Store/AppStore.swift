@@ -568,6 +568,13 @@ final class AppStore {
 
     func deleteRoutine(_ id: String) { mutate { $0.routines[id] = nil } }
 
+    /// Renomeia uma pasta de rotinas (nil = "Minhas rotinas", as sem pasta).
+    func renameRoutineFolder(_ old: String?, to new: String) {
+        mutate { s in
+            for (id, r) in s.routines where r.folder == old { s.routines[id]?.folder = new }
+        }
+    }
+
     func addProgram(_ p: Program) {
         mutate { s in
             for day in p.routines {

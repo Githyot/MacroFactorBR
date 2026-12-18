@@ -12,6 +12,10 @@ struct TrainingHomeView: View {
     @State private var reorderingRoutines = false
     /// Pastas recolhidas (guardadas no aparelho).
     @AppStorage("collapsedRoutineFolders") private var collapsedRaw = ""
+    /// Pastas que seguem em sequência (próxima rotina primeiro; a feita desce para o fim).
+    @AppStorage("cycleRoutineFolders") private var cycleRaw = ""
+    @State private var renamingFolder: String?
+    @State private var folderName = ""
 
     var body: some View {
         NavigationStack {
@@ -30,7 +34,7 @@ struct TrainingHomeView: View {
                         folderSection("Favoritas", favorites, icon: "star.fill")
                     }
                     ForEach(groups.keys.sorted(), id: \.self) { folder in
-                        folderSection(folder, groups[folder]!, icon: "folder")
+                        folderSection(folder, arranged(folder, groups[folder]!), icon: "folder")
                     }
                     if !hidden.isEmpty {
                         Button {
@@ -64,6 +68,14 @@ struct TrainingHomeView: View {
                         Button("Programas prontos", systemImage: "books.vertical") { showPrograms = true }
                         Button("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") { showHevy = true }
                     } label: { Label("Adicionar", systemImage: "plus") }
+                }
+            }
+            .alert("Renomear pasta", isPresented: Binding(get: { renamingFolder != nil }, set: { if !$0 { renamingFolder = nil } })) {
+                TextField("Nome da pasta", text: $folderName)
+                Button("Cancelar", role: .cancel) { renamingFolder = nil }
+                Button("Salvar") {
+                    if let old = renamingFolder { renameFolder(old, to: folderName) }
+                    renamingFolder = nil
                 }
             }
             .sheet(item: $editing) { r in
@@ -132,6 +144,37 @@ struct TrainingHomeView: View {
         collapsedRaw = c.sorted().joined(separator: "\n")
     }
 
+    private var cycleFolders: Set<String> { Set(cycleRaw.split(separator: "\n").map(String.init)) }
+
+    private func setCycle(_ name: String, _ on: Bool) {
+        var c = cycleFolders
+        if on { c.insert(name) } else { c.remove(name) }
+        cycleRaw = c.sorted().joined(separator: "\n")
+    }
+
+    /// Numa pasta em sequência, começa pela próxima rotina; as que estão fora do ciclo ficam no fim.
+    private func arranged(_ folder: String, _ routines: [Routine]) -> [Routine] {
+        guard cycleFolders.contains(folder) else { return routines }
+        let inCycle = routines.filter { $0.outOfCycle != true }
+        return RoutineCycle.rotated(inCycle, history: store.state.workouts) + routines.filter { $0.outOfCycle == true }
+    }
+
+    private func nextInCycle(_ r: Routine) -> Bool {
+        guard r.favorite != true, r.hidden != true, r.outOfCycle != true else { return false }
+        let folder = r.folder ?? "Minhas rotinas"
+        guard cycleFolders.contains(folder) else { return false }
+        let siblings = store.sortedRoutines.filter { ($0.folder ?? "Minhas rotinas") == folder && $0.hidden != true && $0.favorite != true }
+        return arranged(folder, siblings).first?.id == r.id
+    }
+
+    private func renameFolder(_ old: String, to new: String) {
+        let name = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != old else { return }
+        withAnimation(.snappy) { store.renameRoutineFolder(old == "Minhas rotinas" ? nil : old, to: name) }
+        if cycleFolders.contains(old) { setCycle(old, false); setCycle(name, true) }
+        if collapsed.contains(old) { toggleFolder(old); toggleFolder(name) }
+    }
+
     /// Pasta que recolhe ao tocar no título.
     @ViewBuilder
     private func folderSection(_ name: String, _ routines: [Routine], icon: String) -> some View {
@@ -151,6 +194,25 @@ struct TrainingHomeView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if icon == "folder" {
+                Menu {
+                    Button("Renomear pasta", systemImage: "pencil") { folderName = name; renamingFolder = name }
+                    Toggle(isOn: Binding(get: { cycleFolders.contains(name) }, set: { on in withAnimation(.snappy) { setCycle(name, on) } })) {
+                        Label("Seguir em sequência", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    if cycleFolders.contains(name) {
+                        Text("A próxima rotina fica em primeiro. Ao concluir, ela desce para o fim. A ordem vem de \"Reordenar rotinas\".")
+                    }
+                } label: {
+                    Image(systemName: cycleFolders.contains(name) ? "arrow.triangle.2.circlepath.circle.fill" : "ellipsis.circle")
+                        .font(.title3)
+                        .frame(width: 36, height: 36)
+                        .contentShape(.rect)
+                }
+                .padding(.trailing, 56)
+            }
+        }
         .padding(.top, 6)
         .accessibilityHint(isCollapsed ? "Mostra as rotinas" : "Recolhe as rotinas")
         if !isCollapsed {
@@ -177,7 +239,14 @@ struct TrainingHomeView: View {
                 if r.favorite == true {
                     Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow).padding(.top, 3)
                 }
-                Text(r.name.isEmpty ? "Sem nome" : r.name).font(.headline).fitting(2, scale: 0.8)
+                VStack(alignment: .leading, spacing: 4) {
+                    if nextInCycle(r) {
+                        Label("Próximo", systemImage: "arrow.forward.circle.fill")
+                            .font(.caption.bold())
+                            .foregroundStyle(.tint)
+                    }
+                    Text(r.name.isEmpty ? "Sem nome" : r.name).font(.headline).fitting(2, scale: 0.8)
+                }
                 Spacer(minLength: 4)
                 Menu {
                     if r.hidden != true {
@@ -191,6 +260,17 @@ struct TrainingHomeView: View {
                         Button("Mostrar na lista", systemImage: "eye") { setFlag(r, hidden: false) }
                     } else {
                         Button("Esconder", systemImage: "eye.slash") { setFlag(r, hidden: true) }
+                    }
+                    if cycleFolders.contains(r.folder ?? "Minhas rotinas"), r.hidden != true, r.favorite != true {
+                        if r.outOfCycle == true {
+                            Button("Pôr na sequência", systemImage: "arrow.triangle.2.circlepath") {
+                                var c = r; c.outOfCycle = nil; withAnimation(.snappy) { store.saveRoutine(c) }
+                            }
+                        } else {
+                            Button("Tirar da sequência", systemImage: "minus.circle") {
+                                var c = r; c.outOfCycle = true; withAnimation(.snappy) { store.saveRoutine(c) }
+                            }
+                        }
                     }
                     Button("Editar", systemImage: "pencil") { editing = r }
                     Button("Apagar", systemImage: "trash", role: .destructive) { store.deleteRoutine(r.id) }

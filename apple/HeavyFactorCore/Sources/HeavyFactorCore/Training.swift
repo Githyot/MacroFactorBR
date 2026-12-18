@@ -219,6 +219,8 @@ public struct Routine: Codable, Hashable, Identifiable, Sendable {
     public var hidden: Bool?
     /// Posição escolhida em "Reordenar rotinas" (sem valor = ordem alfabética, depois das ordenadas).
     public var order: Int?
+    /// Fica fora do ciclo da pasta (ex.: Cardio dentro da pasta A1/B1/A2/B2).
+    public var outOfCycle: Bool?
 
     public init(id: String = UUID().uuidString, name: String, exercises: [RoutineExercise] = [], folder: String? = nil) {
         self.id = id
@@ -500,5 +502,28 @@ public enum TrainingMath {
                                    supersetId: re.supersetId, repRange: re.repRange)
         }
         return w
+    }
+}
+
+
+/// Ciclo de rotinas: numa pasta em sequência (A1 → B1 → A2 → B2 → A1…), a próxima rotina vem primeiro
+/// e a que acabou de ser feita desce para o fim da fila.
+public enum RoutineCycle {
+    /// Gira `routines` (já na ordem escolhida) para começar pela rotina seguinte à última feita.
+    /// Treinos sem `routineId` (importados do Hevy) casam pelo nome.
+    public static func rotated(_ routines: [Routine], history: [Workout]) -> [Routine] {
+        guard routines.count > 1, let last = lastDoneIndex(routines, history: history) else { return routines }
+        let start = (last + 1) % routines.count
+        return Array(routines[start...] + routines[..<start])
+    }
+
+    static func lastDoneIndex(_ routines: [Routine], history: [Workout]) -> Int? {
+        let byId = Dictionary(routines.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let byName = Dictionary(routines.enumerated().map { ($1.name.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+        for w in history.sorted(by: { $0.startDate > $1.startDate }) {
+            if let id = w.routineId, let i = byId[id] { return i }
+            if let i = byName[w.name.lowercased()] { return i }
+        }
+        return nil
     }
 }
