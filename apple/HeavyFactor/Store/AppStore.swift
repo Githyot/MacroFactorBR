@@ -11,6 +11,8 @@ struct PersistedState: Codable {
     var favorites: [String] = []
     /// Pratos salvos (combos de vários alimentos registrados de uma vez).
     var savedMeals: [String: SavedMeal] = [:]
+    /// Passos por dia vindos do Atalhos (quando o app não fala direto com o Saúde).
+    var stepsLog: [String: Int] = [:]
     var trainingDays: Set<String> = []
     /// Ler e gravar o peso no Apple Saúde.
     var healthSync = false
@@ -73,6 +75,7 @@ struct PersistedState: Codable {
         weights = get([WeightEntry].self, .weights) ?? []
         favorites = get([String].self, .favorites) ?? []
         savedMeals = get([String: SavedMeal].self, .savedMeals) ?? [:]
+        stepsLog = get([String: Int].self, .stepsLog) ?? [:]
         // O app Expo guarda os dias de treino como objeto {"2026-12-17": true}.
         if let list = try? c.decodeIfPresent(Set<String>.self, forKey: .trainingDays) {
             trainingDays = list
@@ -468,6 +471,9 @@ final class AppStore {
     func removeEntry(_ id: String) { mutate { $0.entries.removeAll { $0.id == id } } }
 
     // MARK: Pratos salvos
+
+    /// Passos do dia (substitui: o Atalhos manda o total do dia).
+    func logSteps(_ steps: Int, on day: String) { mutate { $0.stepsLog[day] = max(0, steps) } }
 
     func saveMeal(_ m: SavedMeal) { mutate { $0.savedMeals[m.id] = m } }
 

@@ -55,11 +55,36 @@ struct LogBodyFatIntent: AppIntent {
     }
 }
 
+struct LogStepsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Registrar passos"
+    static let description = IntentDescription("Registra o total de passos do dia. Use com \"Encontrar Amostras de Saúde\" (Passos, agrupado por dia) para copiar do Apple Saúde.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Passos", inclusiveRange: (0, 200_000))
+    var steps: Double
+
+    @Parameter(title: "Data")
+    var date: Date?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Registrar \(\.$steps) passos em \(\.$date)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let value = Int(steps.rounded())
+        AppStore.shared.logSteps(value, on: DayKey.from(date ?? .now))
+        return .result(dialog: "Passos registrados: \(formatNumber(Double(value)))")
+    }
+}
+
 struct HeavyFactorShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LogWeightIntent(), phrases: ["Registrar peso no \(.applicationName)"],
                     shortTitle: "Registrar peso", systemImageName: "scalemass")
         AppShortcut(intent: LogBodyFatIntent(), phrases: ["Registrar gordura no \(.applicationName)"],
                     shortTitle: "Registrar gordura", systemImageName: "percent")
+        AppShortcut(intent: LogStepsIntent(), phrases: ["Registrar passos no \(.applicationName)"],
+                    shortTitle: "Registrar passos", systemImageName: "figure.walk")
     }
 }

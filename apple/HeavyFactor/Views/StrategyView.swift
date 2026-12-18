@@ -616,7 +616,8 @@ struct BodyDataView: View {
     private func export() async {
         exporting = true
         defer { exporting = false }
-        let steps = store.state.healthSync ? await health.readSteps() : [:]
+        let fromHealth = store.state.healthSync ? await health.readSteps() : [:]
+        let steps = store.state.stepsLog.merging(fromHealth) { _, h in h }
         let data = store.exportSpreadsheet(steps: steps)
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("HeavyFactor-\(DayKey.today.replacingOccurrences(of: "-", with: "")).xlsx")

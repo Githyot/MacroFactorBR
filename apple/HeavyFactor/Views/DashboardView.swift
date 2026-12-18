@@ -9,6 +9,7 @@ struct DashboardView: View {
     var openDiary: () -> Void
     @State private var showWeight = false
     @State private var showCheckIn = false
+    @State private var showStepsHelp = false
 
     private var today: String { DayKey.today }
 
@@ -139,12 +140,25 @@ struct DashboardView: View {
                 detail: weeklyGoalText(p),
                 symbol: "target", color: MacroColor.carbs
             )
-            StatTile(
-                title: "Passos hoje",
-                value: health.stepsToday.map { formatNumber(Double($0)) } ?? "–",
-                detail: "Apple Saúde",
-                symbol: "figure.walk", color: MacroColor.fat
-            )
+            // Passos: do Saúde direto ou do Atalhos; sem nenhum, tocar ensina a automação.
+            let fromShortcut = store.state.stepsLog[DayKey.today]
+            Button { showStepsHelp = true } label: {
+                StatTile(
+                    title: "Passos hoje",
+                    value: (health.stepsToday ?? fromShortcut).map { formatNumber(Double($0)) } ?? "–",
+                    detail: health.stepsToday != nil ? "Apple Saúde" : fromShortcut != nil ? "Pelo Atalhos" : "Toque para trazer do Saúde",
+                    symbol: "figure.walk", color: MacroColor.fat
+                )
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showStepsHelp) {
+                NavigationStack {
+                    ShortcutsHelpView(focus: .steps)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { showStepsHelp = false } }
+                        }
+                }
+            }
         }
     }
 
