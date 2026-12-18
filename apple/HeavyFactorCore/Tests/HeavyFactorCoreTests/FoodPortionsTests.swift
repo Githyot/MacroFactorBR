@@ -22,6 +22,15 @@ import Testing
         f.servingGrams = 160; f.servingDescription = "pote"
         #expect(FoodPortions.portions(for: f).first == FoodPortion("pote", 160))
         #expect(food("Leite, de vaca, integral").per100g[.kcal] == 59)
+        let fanta = Food(name: "Fanta Laranja", source: .openfoodfacts, per100g: [.kcal: 45, .carbs: 11],
+                         servingGrams: 350, servingDescription: "lata (350 ml)")
+        #expect(FoodPortions.isLiquid(fanta))
+        #expect(FoodPortions.portions(for: fanta).suffix(2) == [.milliliter, .gram])
+        #expect(!FoodPortions.isLiquid(food("Ovo, de galinha, inteiro, cozido/10minutos")))
+        #expect(FoodPortions.isLiquid(food("Leite, de vaca, integral")))
+        var d = DiaryEntry(date: "2026-12-18", meal: .lunch, foodId: "x", grams: 200)
+        d.portion = "ml"; d.quantity = 200
+        #expect(d.amountLabel == "200 ml")
         // Todo alimento da TACO tem pelo menos grama.
         #expect(FoodDatabase.builtIn.allSatisfy { !FoodPortions.portions(for: $0).isEmpty })
     }

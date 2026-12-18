@@ -131,10 +131,14 @@ extension Binding where Value == String {
 struct PortionSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    var food: Food
+    private let original: Food
+    /// O alimento como está agora no app (muda se a pessoa informar o açúcar aqui).
+    private var food: Food { store.foodsById[original.id] ?? original }
     var date: String
     @State var meal: Meal
     var existing: DiaryEntry?
+    @State private var askingSugar = false
+    @State private var sugarText = ""
     var onDone: () -> Void = {}
 
     @State private var text: String
@@ -143,7 +147,7 @@ struct PortionSheet: View {
     private let portions: [FoodPortion]
 
     init(food: Food, date: String, meal: Meal, existing: DiaryEntry? = nil, onDone: @escaping () -> Void = {}) {
-        self.food = food
+        self.original = food
         self.date = date
         _meal = State(initialValue: meal)
         self.existing = existing
@@ -168,6 +172,13 @@ struct PortionSheet: View {
     }
 
     private var quantity: Double? { QuantityParser.parse(text) }
+
+    /// "g", "ml" ou "lata • 350 ml" (bebidas em ml).
+    private var unitLabel: String {
+        if portion == .gram || portion.name == "ml" { return portion.name }
+        let u = FoodPortions.isLiquid(food) ? "ml" : "g"
+        return "\(portion.name) • \(formatNumber(portion.grams, digits: 1)) \(u)"
+    }
     private var grams: Double { (quantity ?? 0) * portion.grams }
 
     var body: some View {
@@ -206,7 +217,10 @@ struct PortionSheet: View {
         let kcal = max(1, n[.kcal] ?? 0)
         func pct(_ g: Double?, _ kcalPerG: Double) -> Int { Int(((g ?? 0) * kcalPerG / kcal * 100).rounded()) }
         return VStack(alignment: .leading, spacing: 10) {
-            if let b = food.brand { Text(b).font(.subheadline).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(food.name).font(.title3.weight(.semibold)).fitting(2, scale: 0.8)
+                if let b = food.brand { Text(b).font(.subheadline).foregroundStyle(.secondary) }
+            }
             Grid(horizontalSpacing: 8) {
                 GridRow {
                     VStack(alignment: .leading, spacing: 0) {
@@ -284,8 +298,12 @@ struct PortionSheet: View {
             Text("Carboidratos").font(.title3.bold())
             bar("Carboidratos", n[.carbs], goal: g?.carbs, unit: "g", color: MacroColor.carbs)
             bar("Fibra", n[.fiber], goal: NutrientKey.fiber.dailyReference, unit: "g", color: MacroColor.carbs)
-            if let c = n[.carbs] { row("Líquidos (sem fibra)", max(0, c - (n[.fiber] ?? 0)), unit: "g") }
-            if n[.sugars] != nil { row("Açúcares", n[.sugars], unit: "g") }
+            if let c = n[.carbs] { row("Carbo líquido (sem fibra)", max(0, c - (n[.fiber] ?? 0)), unit: "g") }
+            if n[.sugars] != nil || n[.addedSugars] != nil {
+                row("Açúcares", n[.sugars] ?? n[.addedSugars], unit: "g")
+            } else if (n[.carbs] ?? 0) > 0 {
+                sugarMissingRow
+            }
             if n[.addedSugars] != nil { row("Açúcares adicionados", n[.addedSugars], unit: "g") }
         }
         VStack(alignment: .leading, spacing: 14) {
@@ -338,6 +356,43 @@ struct PortionSheet: View {
         }
     }
 
+    /// O cadastro não trouxe o açúcar: dá para informar aqui (refrigerante, suco, doce…).
+    private var sugarMissingRow: some View {
+        HStack {
+            Text("Açúcares")
+            Spacer()
+            if store.state.customFoods[food.id] != nil {
+                Menu("Não informado") {
+                    Button("Todo o carboidrato é açúcar") {
+                        let c = (food.per100g[.carbs] ?? 0) - (food.per100g[.fiber] ?? 0)
+                        setSugar(max(0, c))
+                    }
+                    Button("Digitar por 100 \(FoodPortions.isLiquid(food) ? "ml" : "g")…") {
+                        sugarText = ""
+                        askingSugar = true
+                    }
+                }
+                .font(.subheadline)
+            } else {
+                Text("não informado na TACO").foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+        .alert("Açúcar por 100 \(FoodPortions.isLiquid(food) ? "ml" : "g")", isPresented: $askingSugar) {
+            TextField("Ex.: 10,6", text: $sugarText).keyboardType(.decimalPad)
+            Button("Salvar") { if let v = QuantityParser.parse(sugarText), v >= 0 { setSugar(v) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Está na tabela da embalagem, em \"Açúcares totais\".")
+        }
+    }
+
+    private func setSugar(_ per100: Double) {
+        var f = food
+        f.per100g[.sugars] = (per100 * 10).rounded() / 10
+        store.saveFood(f)
+    }
+
     private func row(_ title: String, _ value: Double?, unit: String) -> some View {
         HStack {
             Text(title)
@@ -376,7 +431,7 @@ struct PortionSheet: View {
                         .font(.title3.monospacedDigit())
                         .submitLabel(.done)
                     Spacer(minLength: 6)
-                    Text(portion == .gram ? "g" : "\(portion.name) • \(formatNumber(portion.grams, digits: 1)) g")
+                    Text(unitLabel)
                         .font(.subheadline).foregroundStyle(.secondary).fitting(1, scale: 0.7)
                 }
                 .padding(.horizontal, 14)

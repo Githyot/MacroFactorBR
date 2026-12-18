@@ -13,6 +13,7 @@ public struct FoodPortion: Codable, Hashable, Sendable, Identifiable {
 
     public static let gram = FoodPortion("g", 1)
     public static let ounce = FoodPortion("oz", 28.35)
+    public static let milliliter = FoodPortion("ml", 1)
 
 }
 
@@ -228,6 +229,23 @@ public enum FoodPortions {
         }
         var seen = Set<String>()
         out = out.filter { seen.insert($0.name).inserted && $0.grams > 0 }
+        // Bebidas: ml (1 ml ≈ 1 g) no lugar de onça.
+        if isLiquid(food, portions: out) { return out + [.milliliter, .gram] }
         return out + [.gram, .ounce]
+    }
+
+    /// Bebida (refrigerante, suco, leite…): alguma medida ou o rótulo fala em ml/litro.
+    public static func isLiquid(_ food: Food) -> Bool {
+        let base = food.servingGrams.map { [FoodPortion(food.servingDescription ?? "", $0)] } ?? []
+        return isLiquid(food, portions: base + (rules.first { r in
+            let n = fold(food.name)
+            return r.all.allSatisfy(n.contains) && !r.none.contains(where: n.contains)
+        }?.portions ?? byCategory(food.category)))
+    }
+
+    static func isLiquid(_ food: Food, portions: [FoodPortion]) -> Bool {
+        let text = fold(([food.servingDescription ?? ""] + portions.map(\.name)).joined(separator: " "))
+        return text.range(of: #"\d\s*ml\b|\bml\b|\blitro|\d\s*l\b"#, options: .regularExpression) != nil
+            || (food.category.map { fold($0).hasPrefix("bebidas") } ?? false)
     }
 }

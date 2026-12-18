@@ -86,6 +86,7 @@ public struct DiaryEntry: Codable, Identifiable, Hashable, Sendable {
 
     /// "2 unidade (100 g)" ou "100 g".
     public var amountLabel: String {
+        if portion == "ml" { return "\(formatNumber(grams)) ml" }
         if let portion, let quantity, portion != "g" {
             return "\(formatNumber(quantity, digits: 2)) \(portion) (\(formatNumber(grams)) g)"
         }
