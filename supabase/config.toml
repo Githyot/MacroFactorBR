@@ -2,7 +2,8 @@
 project_id = "heavyfactor"
 
 [auth]
-site_url = "heavyfactor://"
+# Página de autorização do conector do Claude fica no GitHub Pages; o app usa código por e-mail.
+site_url = "https://githyot.github.io/MacroFactorBR"
 additional_redirect_urls = ["heavyfactor://**", "http://localhost:8081/**"]
 
 [auth.email]
@@ -13,3 +14,14 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+# Conector do Claude: o token OAuth é validado dentro da função (ver supabase/functions/mcp/index.ts).
+[functions.mcp]
+verify_jwt = false
+
+# Login do conector do Claude (OAuth 2.1 do Supabase Auth). A página de autorização fica no
+# GitHub Pages: Site URL + este caminho = https://githyot.github.io/MacroFactorBR/oauth/consent
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = true

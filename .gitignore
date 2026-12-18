@@ -64,3 +64,4 @@ yarn-error.*
 # Sistema
 .DS_Store
 Thumbs.db
+deno.lock

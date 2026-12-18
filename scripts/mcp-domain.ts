@@ -1,0 +1,14 @@
+// Ponto de entrada do pacote de lógica usado pelo conector do Claude (supabase/functions/mcp).
+// A função do Supabase roda em Deno e não resolve os imports sem extensão do app, então este
+// arquivo é empacotado com esbuild em supabase/functions/mcp/domain.generated.js:
+//   npm run mcp:build
+// Assim o conector calcula metas, totais e recordes exatamente como o app.
+
+export { TACO_FOODS } from '../src/data/taco';
+export { estimateAdaptiveTdee, trendWeights } from '../src/domain/adaptiveTdee';
+export { dayTotals, searchFoods, MEALS } from '../src/domain/foods';
+export { DAILY_REFERENCE, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
+export { recipeToFood } from '../src/domain/recipes';
+export { ACTIVITY_FACTORS, computeTargets, dayTargets, explainTargets, GOALS, proteinPerMealRange, TRAINING_LEVELS } from '../src/domain/targets';
+export { EQUIPMENT_LABEL, EXERCISES, MUSCLE_LABEL, searchExercises } from '../src/domain/workout/exercises';
+export { completedSets, estimate1RM, isWorkingSet, personalRecords, setsPerMuscle, workoutDurationMin, workoutVolume, WEEKLY_SETS_RANGE } from '../src/domain/workout/training';

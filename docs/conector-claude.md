@@ -1,0 +1,95 @@
+# Conector do HeavyFactor para o Claude
+
+Igual ao conector do Hevy: depois de conectado, você conversa com o Claude sobre a sua dieta e os seus
+treinos e ele lê e grava direto na sua conta do HeavyFactor.
+
+O que o Claude consegue fazer:
+
+| Ferramenta | O que faz |
+| --- | --- |
+| `get_overview` | Perfil, objetivo, metas do dia (kcal e macros), gasto adaptativo, o que já comeu hoje, último peso e último treino |
+| `get_diary` | Refeições de um dia ou período, alimento por alimento |
+| `get_nutrition_summary` | Médias de calorias, macros e micronutrientes, dias em que bateu a proteína |
+| `get_weight_history` | Pesagens com o peso de tendência e a variação semanal |
+| `get_workouts` | Treinos com séries, cargas, volume e séries por grupo muscular |
+| `get_exercise_history` | Evolução de um exercício: melhor série, 1RM estimado, recordes |
+| `get_routines`, `get_supplements` | Rotinas de treino e protocolo de suplementação |
+| `search_foods`, `search_exercises` | Busca na TACO, nos seus alimentos e na biblioteca de exercícios |
+| `log_foods` | Registra uma refeição (e cadastra o alimento se ele não existir) |
+| `delete_diary_entries` | Apaga lançamentos do diário |
+| `log_weight` | Registra uma pesagem |
+| `update_goals` | Muda objetivo, proteína por kg, atividade e outros parâmetros das metas |
+| `save_routine`, `create_custom_exercise` | Cria ou edita rotinas e exercícios |
+
+## Como funciona
+
+```
+Claude ──(MCP + OAuth)──▶ Supabase Edge Function "mcp" ──▶ tabela user_state (o mesmo JSON que o app sincroniza)
+   │                                                              ▲
+   └─ login: Supabase Auth (OAuth 2.1) ─▶ página de autorização   │ o app envia e busca as mudanças
+                                          no GitHub Pages          │
+                                                         app Android / web / desktop / iPhone
+```
+
+- **Servidor**: `supabase/functions/mcp`. Usa a mesma lógica do app (metas, gasto adaptativo, busca de
+  alimentos, recordes), empacotada em `domain.generated.js` por `npm run mcp:build`. Rode de novo esse
+  comando sempre que mudar algo em `src/domain` ou `src/data`, e publique a função.
+- **Login**: o próprio Supabase Auth faz o papel de servidor OAuth. O Claude se registra sozinho
+  (registro dinâmico de cliente) e manda você para a página `pages/oauth/consent.html`, onde você entra
+  com o código do e-mail (mesma conta do app) e clica em Permitir.
+- **Segurança**: o token que o Claude recebe é da sua conta; o servidor lê e grava `user_state` com esse
+  token, então a RLS garante que ele só vê os seus dados. Você pode desconectar quando quiser na mesma
+  página (`https://githyot.github.io/MacroFactorBR/oauth/consent`) ou removendo o conector no Claude.
+- **Gravações**: o Claude altera o estado na nuvem e marca `updatedAt`. O app busca a versão nova ao
+  abrir e ao voltar para a tela. Se você mexer no app sem internet ao mesmo tempo, vale a versão mais
+  nova, como na sincronização normal.
+
+## Configuração (uma vez)
+
+### 1. Supabase
+
+Se ainda não fez, siga "Configurando o servidor (Supabase)" no README (projeto, `db push`, login por e-mail
+com `{{ .Token }}` no template). Depois:
+
+```bash
+npx supabase functions deploy mcp
+```
+
+No painel do Supabase:
+
+1. **Authentication › OAuth Server**: ligue o servidor OAuth 2.1, coloque `/oauth/consent` em
+   *Authorization path* e ligue *Dynamic client registration*.
+2. **Authentication › URL Configuration**: em *Site URL* coloque `https://githyot.github.io/MacroFactorBR`.
+   Em *Redirect URLs* mantenha `heavyfactor://**` (o app usa código por e-mail, então nada muda para ele).
+3. **Project Settings › JWT Keys**: se o projeto ainda usa a chave antiga (HS256), migre para chaves
+   assimétricas (ES256 ou RS256), como o Supabase recomenda para o servidor OAuth.
+
+### 2. GitHub Pages (página de autorização)
+
+1. No repositório: **Settings › Pages › Source = GitHub Actions**.
+2. **Settings › Secrets and variables › Actions › Variables**: crie `SUPABASE_URL`
+   (`https://<ref>.supabase.co`) e `SUPABASE_ANON_KEY` (a mesma chave `anon` do `.env`).
+3. **Actions › Página do conector › Run workflow**. A página fica em
+   `https://githyot.github.io/MacroFactorBR/oauth/consent`.
+
+### 3. App
+
+Entre na sua conta no app (Perfil › Conta e dados) para os dados subirem para a nuvem. A mesma tela mostra o
+endereço do conector.
+
+### 4. Claude
+
+**Configurações › Conectores › Adicionar conector personalizado**:
+
+- Nome: `HeavyFactor`
+- URL: `https://<ref>.supabase.co/functions/v1/mcp`
+
+Clique em **Conectar**, entre com o código do e-mail e permita. Depois é só pedir, por exemplo:
+"como está minha proteína nas últimas 2 semanas?", "registra no almoço 150 g de arroz e 200 g de frango",
+"monta um PPL de 6 dias e salva as rotinas".
+
+## Testes
+
+```bash
+npm run mcp:test   # testes do servidor (Deno)
+```
