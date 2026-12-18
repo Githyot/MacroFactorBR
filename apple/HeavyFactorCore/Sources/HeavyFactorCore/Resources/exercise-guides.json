@@ -1,0 +1,2672 @@
+{
+ "guides": {
+  "abdominal-infra": {
+   "pt": {
+    "setup": [
+     "Deitado no chão ou banco, mãos ao lado do corpo ou segurando o banco."
+    ],
+    "steps": [
+     "Suba as pernas e **tire o quadril do chão** no topo.",
+     "Desça devagar sem arquear a lombar."
+    ],
+    "mistakes": [
+     "Lombar descolando na descida."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Lying on the floor or a bench, hands at your sides or gripping the bench."
+    ],
+    "steps": [
+     "Raise the legs and **lift the hips** at the top.",
+     "Lower slowly without arching the lower back."
+    ],
+    "mistakes": [
+     "Lower back arching on the way down."
+    ]
+   }
+  },
+  "abdominal-maquina": {
+   "pt": {
+    "setup": [
+     "Costas apoiadas (o encosto acompanha); pés presos."
+    ],
+    "steps": [
+     "Enrole a coluna levando as costelas ao quadril.",
+     "Volte sem arquear para trás."
+    ],
+    "mistakes": [
+     "Puxar com os braços ou empurrar com as pernas."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Back supported (the pad moves with you); feet hooked."
+    ],
+    "steps": [
+     "Curl the spine bringing ribs to pelvis.",
+     "Return without arching back."
+    ],
+    "mistakes": [
+     "Pulling with the arms or pushing with the legs."
+    ]
+   }
+  },
+  "abdominal-polia": {
+   "pt": {
+    "setup": [
+     "De joelhos de frente para a polia alta, corda ao lado da cabeça."
+    ],
+    "steps": [
+     "**Enrole a coluna**, levando as costelas ao quadril. O quadril fica fixo.",
+     "Volte devagar até alongar o abdômen."
+    ],
+    "mistakes": [
+     "Puxar com os braços.",
+     "Sentar nos calcanhares (vira movimento de quadril)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Kneel facing the high pulley, rope beside your head."
+    ],
+    "steps": [
+     "**Curl the spine**, bringing the ribs to the pelvis. Hips stay fixed.",
+     "Return slowly to an ab stretch."
+    ],
+    "mistakes": [
+     "Pulling with the arms.",
+     "Sitting back on the heels (turns into a hip movement)."
+    ]
+   }
+  },
+  "abdominal-supra": {
+   "pt": {
+    "setup": [
+     "Deitado, joelhos dobrados, pés no chão; mãos no peito ou ao lado da cabeça."
+    ],
+    "steps": [
+     "Enrole a parte de cima do tronco, tirando as escápulas do chão.",
+     "Desça devagar."
+    ],
+    "mistakes": [
+     "Puxar a cabeça com as mãos."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Lying down, knees bent, feet flat; hands on chest or by the head."
+    ],
+    "steps": [
+     "Curl the upper torso, lifting the shoulder blades.",
+     "Lower slowly."
+    ],
+    "mistakes": [
+     "Yanking the head with the hands."
+    ]
+   }
+  },
+  "afundo": {
+   "pt": {
+    "setup": [
+     "Halteres ao lado do corpo; passo longo à frente."
+    ],
+    "steps": [
+     "Desça até o joelho de trás quase tocar o chão.",
+     "Empurre com o pé da frente para voltar."
+    ],
+    "mistakes": [
+     "Joelho da frente caindo para dentro.",
+     "Passo curto demais."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Dumbbells at your sides; take a long step forward."
+    ],
+    "steps": [
+     "Lower until the back knee nearly touches the floor.",
+     "Push through the front foot to come back."
+    ],
+    "mistakes": [
+     "Front knee caving in.",
+     "Step too short."
+    ]
+   }
+  },
+  "agachamento-bulgaro": {
+   "pt": {
+    "setup": [
+     "De costas para o banco, peito do pé de trás apoiado nele; pé da frente a um passo grande do banco."
+    ],
+    "steps": [
+     "Tronco levemente à frente; desça até o joelho de trás quase tocar o chão.",
+     "Empurre pelo calcanhar e meio do pé da frente.",
+     "Faça todas as reps de um lado, depois o outro, e então descanse."
+    ],
+    "mistakes": [
+     "Joelho da frente caindo para dentro.",
+     "Pé da frente perto demais do banco."
+    ],
+    "tip": "Aqueça sem peso. Mais glúteo: desça mais e aproxime o pé da frente 5–10 cm. Para equilibrar, apoie uma mão."
+   },
+   "en": {
+    "setup": [
+     "Back to the bench, top of the rear foot on it; front foot a big step away."
+    ],
+    "steps": [
+     "Torso slightly forward; lower until the back knee nearly touches the floor.",
+     "Drive through the heel and mid-foot of the front leg.",
+     "Do all reps on one side, then the other, then rest."
+    ],
+    "mistakes": [
+     "Front knee caving in.",
+     "Front foot too close to the bench."
+    ],
+    "tip": "Warm up with no weight. More glutes: go deeper and bring the front foot 5–10 cm closer. Hold onto something for balance."
+   }
+  },
+  "agachamento-livre": {
+   "pt": {
+    "setup": [
+     "Barra no trapézio; pés na largura dos ombros, pontas levemente para fora."
+    ],
+    "steps": [
+     "Trave o abdômen, desça sentando entre os calcanhares.",
+     "Desça ao menos até a coxa ficar paralela, coluna neutra.",
+     "Suba empurrando o chão, joelhos alinhados com os pés."
+    ],
+    "mistakes": [
+     "Calcanhar saindo do chão.",
+     "Joelhos caindo para dentro.",
+     "Lombar arredondando no fundo."
+    ],
+    "tip": "Com carga alta, use os pinos de segurança do rack."
+   },
+   "en": {
+    "setup": [
+     "Bar on the upper traps; feet shoulder-width, toes slightly out."
+    ],
+    "steps": [
+     "Brace and sit down between your heels.",
+     "Reach at least parallel with a neutral spine.",
+     "Drive up by pushing the floor, knees tracking the toes."
+    ],
+    "mistakes": [
+     "Heels lifting.",
+     "Knees caving in.",
+     "Butt wink at the bottom."
+    ],
+    "tip": "With heavy loads, set the rack safety pins."
+   }
+  },
+  "barra-fixa": {
+   "pt": {
+    "setup": [
+     "Pegada pronada um pouco mais larga que os ombros."
+    ],
+    "steps": [
+     "Desça os ombros, puxe até o queixo passar a barra.",
+     "Desça até esticar os braços por completo."
+    ],
+    "mistakes": [
+     "Meia repetição.",
+     "Balançar as pernas para subir."
+    ],
+    "tip": "Ainda não consegue? Use a barra assistida ou faça só a descida lenta."
+   },
+   "en": {
+    "setup": [
+     "Overhand grip slightly wider than the shoulders."
+    ],
+    "steps": [
+     "Depress the shoulders and pull until the chin clears the bar.",
+     "Lower to fully straight arms."
+    ],
+    "mistakes": [
+     "Half reps.",
+     "Kipping with the legs."
+    ],
+    "tip": "Can't do one yet? Use the assisted machine or slow negatives."
+   }
+  },
+  "bike-air": {
+   "pt": {
+    "setup": [
+     "Banco na altura do quadril: perna quase esticada embaixo."
+    ],
+    "steps": [
+     "Empurre e puxe os braços enquanto pedala.",
+     "Aquecimento: 5 min leve."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Seat at hip height: leg nearly straight at the bottom."
+    ],
+    "steps": [
+     "Push and pull with the arms while pedaling.",
+     "Warm-up: 5 easy minutes."
+    ]
+   }
+  },
+  "cadeira-abdutora": {
+   "pt": {
+    "setup": [
+     "Costas no encosto (ou tronco à frente para mais glúteo); apoios na parte externa dos joelhos."
+    ],
+    "steps": [
+     "Abra as pernas o máximo e segure 1 s.",
+     "Feche devagar."
+    ],
+    "mistakes": [
+     "Fazer com impulso."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Back on the pad (or lean forward for more glutes); pads on the outer knees."
+    ],
+    "steps": [
+     "Push the legs apart as far as possible, hold 1 s.",
+     "Close slowly."
+    ],
+    "mistakes": [
+     "Using momentum."
+    ]
+   }
+  },
+  "cadeira-adutora": {
+   "pt": {
+    "setup": [
+     "Costas no encosto; apoios na parte interna dos joelhos; comece com abertura confortável."
+    ],
+    "steps": [
+     "Feche as pernas e segure 1 s.",
+     "Abra devagar até sentir alongar."
+    ],
+    "mistakes": [
+     "Soltar o peso na volta."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Back on the pad; pads on the inner knees; start at a comfortable stretch."
+    ],
+    "steps": [
+     "Squeeze the legs together, hold 1 s.",
+     "Open slowly to a stretch."
+    ],
+    "mistakes": [
+     "Letting the weight drop."
+    ]
+   }
+  },
+  "cadeira-extensora": {
+   "pt": {
+    "setup": [
+     "Joelho alinhado com o eixo da máquina; rolo logo acima do tornozelo; quadril colado no banco."
+    ],
+    "steps": [
+     "Estique as pernas e segure **1 s em cima**.",
+     "Desça controlando."
+    ],
+    "mistakes": [
+     "Chutar o peso.",
+     "Tirar o quadril do banco."
+    ],
+    "tip": "Última série até a falha."
+   },
+   "en": {
+    "setup": [
+     "Knee lined up with the machine axis; pad just above the ankle; hips glued to the seat."
+    ],
+    "steps": [
+     "Extend and hold **1 s at the top**.",
+     "Lower under control."
+    ],
+    "mistakes": [
+     "Kicking the weight up.",
+     "Lifting the hips."
+    ],
+    "tip": "Last set to failure."
+   }
+  },
+  "cadeira-flexora": {
+   "pt": {
+    "setup": [
+     "Coxas bem presas, joelho no eixo. Pode ficar encostado: sentado, o posterior já trabalha alongado."
+    ],
+    "steps": [
+     "Dobre até o fim e volte devagar até quase esticar."
+    ],
+    "mistakes": [
+     "Quadril saindo do banco.",
+     "Voltar rápido."
+    ],
+    "tip": "Última série até a falha. Se for o primeiro do dia, faça 1–2 séries de aproximação."
+   },
+   "en": {
+    "setup": [
+     "Thighs locked down, knee on the axis. Leaning back is fine: seated, the hamstrings already work stretched."
+    ],
+    "steps": [
+     "Curl all the way and return slowly to almost straight."
+    ],
+    "mistakes": [
+     "Hips lifting.",
+     "Letting it snap back."
+    ],
+    "tip": "Last set to failure. If it opens the session, do 1–2 ramp-up sets."
+   }
+  },
+  "crossover": {
+   "pt": {
+    "setup": [
+     "Polias na altura dos ombros; um passo à frente, tronco levemente inclinado."
+    ],
+    "steps": [
+     "Cotovelos levemente dobrados e fixos.",
+     "Feche as mãos à frente do peito em arco e segure 1 s.",
+     "Volte até sentir o peito alongar."
+    ],
+    "mistakes": [
+     "Dobrar e esticar os cotovelos (vira supino)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Pulleys at shoulder height; one step forward, torso slightly leaning."
+    ],
+    "steps": [
+     "Elbows slightly bent and fixed.",
+     "Bring the hands together in front of the chest in an arc; hold 1 s.",
+     "Return until the chest stretches."
+    ],
+    "mistakes": [
+     "Bending and straightening the elbows (turns it into a press)."
+    ]
+   }
+  },
+  "crucifixo-inverso": {
+   "pt": {
+    "setup": [
+     "Sentado na ponta do banco, tronco inclinado sobre as coxas."
+    ],
+    "steps": [
+     "Abra os braços em arco até a linha do corpo, cotovelos levemente dobrados.",
+     "Desça devagar."
+    ],
+    "mistakes": [
+     "Levantar o tronco.",
+     "Apertar as escápulas."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Sit at the end of a bench, torso folded over the thighs."
+    ],
+    "steps": [
+     "Raise the arms out in an arc to body line, elbows slightly bent.",
+     "Lower slowly."
+    ],
+    "mistakes": [
+     "Lifting the torso.",
+     "Squeezing the shoulder blades."
+    ]
+   }
+  },
+  "crucifixo-inverso-maquina": {
+   "pt": {
+    "setup": [
+     "Peito no encosto do voador; pegadores na altura dos ombros."
+    ],
+    "steps": [
+     "Braços quase esticados; abra em arco até alinhar com o corpo.",
+     "Volte devagar."
+    ],
+    "mistakes": [
+     "Apertar as escápulas.",
+     "Dobrar os cotovelos para roubar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Chest against the pec-deck pad; handles at shoulder height."
+    ],
+    "steps": [
+     "Arms nearly straight; open in an arc until in line with the body.",
+     "Return slowly."
+    ],
+    "mistakes": [
+     "Squeezing the shoulder blades.",
+     "Bending the elbows to cheat."
+    ]
+   }
+  },
+  "crucifixo-inverso-polia": {
+   "pt": {
+    "setup": [
+     "Polia na altura do ombro, de lado para a máquina; segure com a mão do lado oposto (o cabo cruza à frente)."
+    ],
+    "steps": [
+     "Braço quase esticado; abra num arco até alinhar com o corpo.",
+     "Pense em **empurrar a mão para a parede**."
+    ],
+    "mistakes": [
+     "Apertar as escápulas (tira o trabalho do ombro de trás).",
+     "Girar o tronco."
+    ],
+    "tip": "Carga leve: é um músculo pequeno."
+   },
+   "en": {
+    "setup": [
+     "Pulley at shoulder height, stand sideways; grab it with the far hand (cable crosses in front)."
+    ],
+    "steps": [
+     "Arm nearly straight; sweep out in an arc until in line with the body.",
+     "Think **push your hand to the wall**."
+    ],
+    "mistakes": [
+     "Squeezing the shoulder blades (takes work off the rear delt).",
+     "Rotating the torso."
+    ],
+    "tip": "Go light: it is a small muscle."
+   }
+  },
+  "crucifixo-maquina": {
+   "pt": {
+    "setup": [
+     "Pegadores na **altura do peito**; braços paralelos ao chão.",
+     "Peito aberto, ombros para trás, costas no encosto."
+    ],
+    "steps": [
+     "Cotovelos **levemente dobrados e fixos** a série toda.",
+     "Abra até alongar o peito e feche com **1 s de pausa**.",
+     "Volte devagar, sem deixar o peso bater."
+    ],
+    "mistakes": [
+     "Fechar empurrando com as mãos (vira supino).",
+     "Ombros indo à frente no fim."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Handles at **chest height**; arms parallel to the floor.",
+     "Chest up, shoulders back, back on the pad."
+    ],
+    "steps": [
+     "Elbows **slightly bent and locked in place** the whole set.",
+     "Open to a chest stretch and close with a **1 s squeeze**.",
+     "Return slowly without letting the stack touch."
+    ],
+    "mistakes": [
+     "Pressing with the hands (turns it into a press).",
+     "Shoulders rolling forward at the end."
+    ]
+   }
+  },
+  "desenvolvimento-articulado": {
+   "pt": {
+    "setup": [
+     "Banco com os pegadores na altura dos ombros; costas no encosto."
+    ],
+    "steps": [
+     "Empurre para cima sem travar os cotovelos.",
+     "Desça até os pegadores ficarem na linha do queixo."
+    ],
+    "mistakes": [
+     "Arquear a lombar para empurrar.",
+     "Descer curto."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Seat so the handles are at shoulder height; back on the pad."
+    ],
+    "steps": [
+     "Press up without locking the elbows.",
+     "Lower until the handles reach chin level."
+    ],
+    "mistakes": [
+     "Arching the lower back to press.",
+     "Short range."
+    ]
+   }
+  },
+  "desenvolvimento-halter": {
+   "pt": {
+    "setup": [
+     "Banco a ~80–90°; halteres na altura das orelhas."
+    ],
+    "steps": [
+     "Empurre para cima, levemente à frente, sem bater os halteres.",
+     "Desça até a linha das orelhas."
+    ],
+    "mistakes": [
+     "Arquear a lombar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Bench at ~80–90°; dumbbells at ear level."
+    ],
+    "steps": [
+     "Press up and slightly forward without clanking.",
+     "Lower back to ear level."
+    ],
+    "mistakes": [
+     "Arching the lower back."
+    ]
+   }
+  },
+  "elevacao-frontal": {
+   "pt": {
+    "setup": [
+     "Halteres na frente das coxas, pegada pronada ou neutra."
+    ],
+    "steps": [
+     "Suba à frente até a altura dos ombros, braços quase esticados.",
+     "Desça devagar."
+    ],
+    "mistakes": [
+     "Jogar o tronco para trás.",
+     "Subir acima da cabeça."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Dumbbells in front of the thighs, overhand or neutral grip."
+    ],
+    "steps": [
+     "Raise forward to shoulder height, arms nearly straight.",
+     "Lower slowly."
+    ],
+    "mistakes": [
+     "Leaning back.",
+     "Going overhead."
+    ]
+   }
+  },
+  "elevacao-joelhos-paralela": {
+   "pt": {
+    "setup": [
+     "Antebraços apoiados, costas no encosto."
+    ],
+    "steps": [
+     "Suba os joelhos passando da linha do quadril e **enrole o quadril no topo**.",
+     "Desça controlando, sem balançar."
+    ],
+    "mistakes": [
+     "Balançar as pernas.",
+     "Subir só até a linha do quadril."
+    ],
+    "tip": "Ao fazer 15 fácil, estique mais as pernas."
+   },
+   "en": {
+    "setup": [
+     "Forearms on the pads, back against the backrest."
+    ],
+    "steps": [
+     "Raise the knees past hip level and **curl the pelvis up at the top**.",
+     "Lower under control, no swinging."
+    ],
+    "mistakes": [
+     "Swinging the legs.",
+     "Stopping at hip level."
+    ],
+    "tip": "Once 15 is easy, straighten the legs more."
+   }
+  },
+  "elevacao-lateral": {
+   "pt": {
+    "setup": [
+     "Tronco levemente à frente, cotovelos levemente dobrados."
+    ],
+    "steps": [
+     "Leve os halteres **para fora** (não para cima) até a altura do ombro.",
+     "Desça em 2–3 s."
+    ],
+    "mistakes": [
+     "Balançar o corpo.",
+     "Encolher o trapézio.",
+     "Subir acima do ombro."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Torso slightly forward, elbows slightly bent."
+    ],
+    "steps": [
+     "Move the dumbbells **out** (not up) to shoulder height.",
+     "Lower in 2–3 s."
+    ],
+    "mistakes": [
+     "Swinging the body.",
+     "Shrugging the traps.",
+     "Going above shoulder height."
+    ]
+   }
+  },
+  "elevacao-lateral-polia": {
+   "pt": {
+    "setup": [
+     "Polia baixa; fique de lado para a máquina."
+    ],
+    "steps": [
+     "Leve a mão para fora até a altura do ombro, braço quase esticado.",
+     "Desça devagar."
+    ],
+    "mistakes": [
+     "Encolher o trapézio."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Low pulley; stand sideways to the machine."
+    ],
+    "steps": [
+     "Raise the hand out to shoulder height, arm nearly straight.",
+     "Lower slowly."
+    ],
+    "mistakes": [
+     "Shrugging."
+    ]
+   }
+  },
+  "elevacao-lateral-unilateral-polia": {
+   "pt": {
+    "setup": [
+     "Polia baixa, cabo **por trás do corpo**; tronco levemente inclinado para longe da máquina."
+    ],
+    "steps": [
+     "Braço quase esticado; leve a mão **para fora** até a altura do ombro.",
+     "Desça devagar, sem perder a tensão do cabo."
+    ],
+    "mistakes": [
+     "Encolher o trapézio.",
+     "Puxar com o corpo."
+    ],
+    "tip": "Faça 1 série leve de ajuste antes. Última série até a falha."
+   },
+   "en": {
+    "setup": [
+     "Low pulley, cable **behind your body**; lean slightly away from the machine."
+    ],
+    "steps": [
+     "Arm nearly straight; move the hand **out** to shoulder height.",
+     "Lower slowly, keeping cable tension."
+    ],
+    "mistakes": [
+     "Shrugging the traps.",
+     "Using body English."
+    ],
+    "tip": "Do 1 light feeler set first. Take the last set to failure."
+   }
+  },
+  "elevacao-pelvica": {
+   "pt": {
+    "setup": [
+     "Escápulas apoiadas no banco, barra com proteção sobre o quadril; pés na largura do quadril."
+    ],
+    "steps": [
+     "Suba o quadril até alinhar tronco e coxas; aperte o glúteo 1 s.",
+     "Queixo levemente para baixo; desça controlando."
+    ],
+    "mistakes": [
+     "Arquear a lombar em vez de estender o quadril."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Upper back on a bench, padded bar over the hips; feet hip-width."
+    ],
+    "steps": [
+     "Drive the hips up until torso and thighs line up; squeeze 1 s.",
+     "Chin slightly tucked; lower under control."
+    ],
+    "mistakes": [
+     "Arching the lower back instead of extending the hips."
+    ]
+   }
+  },
+  "eliptico": {
+   "pt": {
+    "setup": [
+     "Pés inteiros nos pedais; postura alta."
+    ],
+    "steps": [
+     "Ritmo leve de 15–20 min depois do treino."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Whole feet on the pedals; tall posture."
+    ],
+    "steps": [
+     "Easy pace for 15–20 min after lifting."
+    ]
+   }
+  },
+  "face-pull": {
+   "pt": {
+    "setup": [
+     "Polia na altura do rosto, corda; pegada com polegares para trás."
+    ],
+    "steps": [
+     "Puxe a corda em direção à testa, abrindo as mãos e girando os ombros para fora.",
+     "Volte devagar."
+    ],
+    "mistakes": [
+     "Puxar com o tronco para trás."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Pulley at face height, rope; thumbs pointing back."
+    ],
+    "steps": [
+     "Pull the rope toward your forehead, spreading the hands and rotating the shoulders out.",
+     "Return slowly."
+    ],
+    "mistakes": [
+     "Leaning back to pull."
+    ]
+   }
+  },
+  "flexao": {
+   "pt": {
+    "setup": [
+     "Mãos um pouco mais largas que os ombros; corpo em linha reta da cabeça aos pés."
+    ],
+    "steps": [
+     "Desça com cotovelos a ~45° até o peito quase tocar o chão.",
+     "Empurre o chão e volte, abdômen e glúteo firmes."
+    ],
+    "mistakes": [
+     "Quadril caindo ou empinado.",
+     "Cotovelos abertos em T."
+    ],
+    "tip": "Fácil demais: pés num banco. Difícil demais: mãos num banco."
+   },
+   "en": {
+    "setup": [
+     "Hands slightly wider than the shoulders; body in a straight line head to heels."
+    ],
+    "steps": [
+     "Lower with elbows at ~45° until the chest nearly touches the floor.",
+     "Push the floor away, abs and glutes tight."
+    ],
+    "mistakes": [
+     "Hips sagging or piking up.",
+     "Elbows flared into a T."
+    ],
+    "tip": "Too easy: feet on a bench. Too hard: hands on a bench."
+   }
+  },
+  "hiperextensao": {
+   "pt": {
+    "setup": [
+     "Apoio logo abaixo do quadril; pés presos."
+    ],
+    "steps": [
+     "Desça com a coluna neutra e suba até alinhar o corpo.",
+     "Aperte o glúteo em cima."
+    ],
+    "mistakes": [
+     "Arquear além da linha do corpo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Pad just below the hips; feet locked."
+    ],
+    "steps": [
+     "Lower with a neutral spine and come up to a straight line.",
+     "Squeeze the glutes at the top."
+    ],
+    "mistakes": [
+     "Arching past neutral."
+    ]
+   }
+  },
+  "leg-press": {
+   "pt": {
+    "setup": [
+     "Pés no meio da plataforma, na largura dos ombros, pontas levemente para fora."
+    ],
+    "steps": [
+     "Desça até os joelhos perto do peito, **sem a lombar descolar** do banco.",
+     "Empurre com o pé inteiro; joelhos alinhados com os pés.",
+     "Não trave os joelhos em cima."
+    ],
+    "mistakes": [
+     "Lombar e quadril saindo do banco embaixo.",
+     "Joelhos caindo para dentro."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Feet mid-platform, shoulder-width, toes slightly out."
+    ],
+    "steps": [
+     "Lower until the knees are near the chest, **without the lower back peeling off** the pad.",
+     "Push through the whole foot; knees track over the toes.",
+     "Don't lock the knees at the top."
+    ],
+    "mistakes": [
+     "Lower back and hips rolling off the seat at the bottom.",
+     "Knees caving in."
+    ]
+   }
+  },
+  "leg-press-horizontal": {
+   "pt": {
+    "setup": [
+     "Encosto ajustado para os joelhos começarem perto de 90°; pés na largura dos ombros."
+    ],
+    "steps": [
+     "Empurre com o pé inteiro sem travar; volte até o quadril começar a sair do banco."
+    ],
+    "mistakes": [
+     "Quadril descolando."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Set the back pad so the knees start near 90°; feet shoulder-width."
+    ],
+    "steps": [
+     "Press through the whole foot without locking; return until the hips start to lift."
+    ],
+    "mistakes": [
+     "Hips lifting off."
+    ]
+   }
+  },
+  "leg-press-pes-altos": {
+   "pt": {
+    "setup": [
+     "Pés na **parte alta** da plataforma, mais afastados (mais glúteo e posterior)."
+    ],
+    "steps": [
+     "Mesmas regras do leg press: lombar colada, joelhos alinhados, sem travar."
+    ],
+    "mistakes": [
+     "Subir a carga no meio das séries."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Feet **high** on the platform and wider (more glutes and hamstrings)."
+    ],
+    "steps": [
+     "Same rules as the leg press: back flat, knees tracking, no lockout."
+    ],
+    "mistakes": [
+     "Adding weight between sets."
+    ]
+   }
+  },
+  "levantamento-terra": {
+   "pt": {
+    "setup": [
+     "Barra sobre o meio do pé; pegada logo fora das pernas.",
+     "Canelas encostam na barra, coluna neutra, peito aberto."
+    ],
+    "steps": [
+     "Trave o abdômen e empurre o chão com as pernas.",
+     "Barra sobe rente ao corpo; termine com o quadril à frente.",
+     "Desça pelo mesmo caminho."
+    ],
+    "mistakes": [
+     "Lombar arredondada.",
+     "Barra longe do corpo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Bar over mid-foot; grip just outside the legs.",
+     "Shins touch the bar, neutral spine, chest up."
+    ],
+    "steps": [
+     "Brace and push the floor away with your legs.",
+     "Bar travels close to the body; finish with hips through.",
+     "Lower along the same path."
+    ],
+    "mistakes": [
+     "Rounded lower back.",
+     "Bar drifting away from the body."
+    ]
+   }
+  },
+  "lombar-maquina": {
+   "pt": {
+    "setup": [
+     "Encosto na altura das escápulas; quadril bem apoiado."
+    ],
+    "steps": [
+     "Estenda o tronco até ficar alinhado com as pernas, sem passar disso.",
+     "Volte devagar, coluna neutra."
+    ],
+    "mistakes": [
+     "Hiperestender (arquear demais) no fim.",
+     "Fazer com impulso."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Pad at shoulder-blade height; hips well supported."
+    ],
+    "steps": [
+     "Extend until the torso lines up with the legs, no further.",
+     "Return slowly with a neutral spine."
+    ],
+    "mistakes": [
+     "Hyperextending at the top.",
+     "Using momentum."
+    ]
+   }
+  },
+  "mesa-flexora": {
+   "pt": {
+    "setup": [
+     "Deitado, joelho logo depois da borda do banco; rolo acima do calcanhar."
+    ],
+    "steps": [
+     "Dobre até o fim sem tirar o quadril do banco.",
+     "Volte devagar."
+    ],
+    "mistakes": [
+     "Quadril empinando."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Lying down, knees just past the pad edge; roller above the heels."
+    ],
+    "steps": [
+     "Curl all the way without lifting the hips.",
+     "Return slowly."
+    ],
+    "mistakes": [
+     "Hips piking up."
+    ]
+   }
+  },
+  "panturrilha-leg": {
+   "pt": {
+    "setup": [
+     "Ponta dos pés na borda da plataforma; **joelhos esticados** (sem travar)."
+    ],
+    "steps": [
+     "Desça o máximo e **segure 2 s embaixo**.",
+     "Suba até a ponta dos pés."
+    ],
+    "mistakes": [
+     "Quicar.",
+     "Dobrar os joelhos."
+    ],
+    "tip": "Última série até a falha."
+   },
+   "en": {
+    "setup": [
+     "Balls of the feet on the platform edge; **knees straight** (not locked)."
+    ],
+    "steps": [
+     "Lower as far as possible and **hold 2 s at the bottom**.",
+     "Rise onto your toes."
+    ],
+    "mistakes": [
+     "Bouncing.",
+     "Bending the knees."
+    ],
+    "tip": "Last set to failure."
+   }
+  },
+  "panturrilha-pe": {
+   "pt": {
+    "setup": [
+     "Ombros sob os apoios; ponta dos pés no degrau; joelhos esticados."
+    ],
+    "steps": [
+     "Desça o máximo, segure 2 s e suba até a ponta dos pés."
+    ],
+    "mistakes": [
+     "Quicar embaixo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Shoulders under the pads; balls of the feet on the step; knees straight."
+    ],
+    "steps": [
+     "Lower fully, hold 2 s, rise onto your toes."
+    ],
+    "mistakes": [
+     "Bouncing at the bottom."
+    ]
+   }
+  },
+  "panturrilha-sentado": {
+   "pt": {
+    "setup": [
+     "Apoio sobre as coxas, perto dos joelhos; ponta dos pés no degrau."
+    ],
+    "steps": [
+     "Desça o máximo, segure 2 s e suba."
+    ],
+    "mistakes": [
+     "Quicar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Pad on the thighs near the knees; balls of the feet on the step."
+    ],
+    "steps": [
+     "Lower fully, hold 2 s and rise."
+    ],
+    "mistakes": [
+     "Bouncing."
+    ]
+   }
+  },
+  "prancha": {
+   "pt": {
+    "setup": [
+     "Antebraços no chão, cotovelos sob os ombros; corpo em linha."
+    ],
+    "steps": [
+     "**Prancha RKC:** aperte glúteo e abdômen ao máximo e puxe os cotovelos em direção aos pés.",
+     "2 × 20–40 s."
+    ],
+    "mistakes": [
+     "Quadril caindo ou empinado.",
+     "Segurar a respiração."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Forearms on the floor, elbows under the shoulders; body in a line."
+    ],
+    "steps": [
+     "**RKC plank:** squeeze glutes and abs as hard as possible and pull the elbows toward your feet.",
+     "2 × 20–40 s."
+    ],
+    "mistakes": [
+     "Hips sagging or piking.",
+     "Holding your breath."
+    ]
+   }
+  },
+  "pulldown": {
+   "pt": {
+    "setup": [
+     "Polia alta, barra reta; um passo atrás, tronco levemente inclinado."
+    ],
+    "steps": [
+     "Braços quase esticados; leve a barra em arco até as coxas.",
+     "Volte devagar até alongar as costas."
+    ],
+    "mistakes": [
+     "Dobrar os cotovelos (vira tríceps)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "High pulley, straight bar; step back, slight forward lean."
+    ],
+    "steps": [
+     "Arms nearly straight; sweep the bar in an arc to your thighs.",
+     "Return slowly to a lat stretch."
+    ],
+    "mistakes": [
+     "Bending the elbows (turns into triceps)."
+    ]
+   }
+  },
+  "puxada-articulada": {
+   "pt": {
+    "setup": [
+     "Coxas presas; pegadores ao alcance com os braços esticados."
+    ],
+    "steps": [
+     "Desça os ombros e puxe os cotovelos para baixo e para trás.",
+     "Segure 1 s embaixo e volte alongando."
+    ],
+    "mistakes": [
+     "Encolher os ombros no começo da puxada."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Thighs locked; handles reachable with straight arms."
+    ],
+    "steps": [
+     "Depress the shoulders and pull the elbows down and back.",
+     "Hold 1 s at the bottom and return to a stretch."
+    ],
+    "mistakes": [
+     "Shrugging at the start of the pull."
+    ]
+   }
+  },
+  "puxada-articulada-unilateral": {
+   "pt": {
+    "setup": [
+     "Coxas presas; um braço de cada vez."
+    ],
+    "steps": [
+     "Comece alongado, desça o ombro e puxe o cotovelo até as costelas.",
+     "Segure 1 s e volte devagar."
+    ],
+    "mistakes": [
+     "Girar o tronco."
+    ],
+    "tip": "Comece pelo lado mais fraco."
+   },
+   "en": {
+    "setup": [
+     "Thighs locked; one arm at a time."
+    ],
+    "steps": [
+     "Start stretched, depress the shoulder, pull the elbow to your ribs.",
+     "Hold 1 s and return slowly."
+    ],
+    "mistakes": [
+     "Twisting the torso."
+    ],
+    "tip": "Start with your weaker side."
+   }
+  },
+  "puxada-frente": {
+   "pt": {
+    "setup": [
+     "Coxas bem presas no apoio.",
+     "Pegada pronada um pouco mais larga que os ombros, **sem o polegar**."
+    ],
+    "steps": [
+     "Primeiro **desça os ombros**, depois puxe.",
+     "Pense em levar os **cotovelos ao bolso de trás**.",
+     "Barra até o queixo ou o alto do peito, não além.",
+     "Em cima, deixe as costas alongarem por completo."
+    ],
+    "mistakes": [
+     "Jogar o tronco para trás para puxar.",
+     "Puxar com o bíceps: se sentir muito, baixe a carga ou use fitas (straps)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Thighs locked under the pad.",
+     "Overhand grip slightly wider than the shoulders, **thumbless**."
+    ],
+    "steps": [
+     "First **pull the shoulders down**, then pull.",
+     "Think of driving the **elbows into your back pockets**.",
+     "Bar to chin or upper chest, no lower.",
+     "At the top, let the back stretch fully."
+    ],
+    "mistakes": [
+     "Leaning back to yank the weight.",
+     "Pulling with the biceps: if you feel them a lot, drop the load or use straps."
+    ]
+   }
+  },
+  "puxada-neutra": {
+   "pt": {
+    "setup": [
+     "Barra de pegada neutra; coxas presas."
+    ],
+    "steps": [
+     "Desça os ombros e puxe os cotovelos rentes ao corpo até o peito.",
+     "Volte devagar até esticar os braços."
+    ],
+    "mistakes": [
+     "Encurtar a volta."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Neutral-grip handle; thighs locked."
+    ],
+    "steps": [
+     "Depress the shoulders and pull the elbows close to the body down to the chest.",
+     "Return slowly to straight arms."
+    ],
+    "mistakes": [
+     "Cutting the stretch short."
+    ]
+   }
+  },
+  "puxada-pegada-aberta": {
+   "pt": {
+    "setup": [
+     "Coxas presas; pegada bem aberta, sem o polegar."
+    ],
+    "steps": [
+     "Desça os ombros e puxe a barra até o alto do peito.",
+     "Volte alongando as costas."
+    ],
+    "mistakes": [
+     "Puxar atrás da nuca.",
+     "Balançar o tronco."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Thighs locked; wide thumbless grip."
+    ],
+    "steps": [
+     "Depress the shoulders and pull the bar to the upper chest.",
+     "Return with a full stretch."
+    ],
+    "mistakes": [
+     "Pulling behind the neck.",
+     "Swinging the torso."
+    ]
+   }
+  },
+  "puxada-supinada": {
+   "pt": {
+    "setup": [
+     "Pegada supinada (palmas para você) na largura dos ombros."
+    ],
+    "steps": [
+     "Desça os ombros e puxe os cotovelos para baixo e para trás.",
+     "Volte alongando as costas."
+    ],
+    "mistakes": [
+     "Transformar em rosca (puxar só com o braço)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Underhand grip, shoulder-width."
+    ],
+    "steps": [
+     "Depress the shoulders and drive the elbows down and back.",
+     "Return to a full stretch."
+    ],
+    "mistakes": [
+     "Turning it into a curl."
+    ]
+   }
+  },
+  "puxada-triangulo": {
+   "pt": {
+    "setup": [
+     "Triângulo na polia alta; coxas presas."
+    ],
+    "steps": [
+     "Desça os ombros, puxe o triângulo até o alto do peito com os cotovelos rentes.",
+     "Volte alongando."
+    ],
+    "mistakes": [
+     "Jogar o tronco para trás."
+    ]
+   },
+   "en": {
+    "setup": [
+     "V-handle on the high pulley; thighs locked."
+    ],
+    "steps": [
+     "Depress the shoulders and pull the handle to the upper chest, elbows tucked.",
+     "Return to a stretch."
+    ],
+    "mistakes": [
+     "Leaning way back."
+    ]
+   }
+  },
+  "puxada-unilateral-polia": {
+   "pt": {
+    "setup": [
+     "Pegador em D; fique **de lado** para a máquina, para o cabo descer pelo lado do corpo."
+    ],
+    "steps": [
+     "Comece com o braço todo esticado e alongado.",
+     "Primeiro desça o ombro, depois puxe o **cotovelo até as costelas**. Segure 1 s.",
+     "Pegada neutra, sem o polegar; tronco parado."
+    ],
+    "mistakes": [
+     "Girar o tronco para ajudar a puxar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "D-handle; stand or kneel **sideways** to the machine so the cable runs down your side."
+    ],
+    "steps": [
+     "Start with the arm fully stretched.",
+     "Depress the shoulder first, then pull the **elbow to your ribs**. Hold 1 s.",
+     "Neutral, thumbless grip; torso still."
+    ],
+    "mistakes": [
+     "Twisting the torso to help the pull."
+    ]
+   }
+  },
+  "remada-articulada": {
+   "pt": {
+    "setup": [
+     "Banco com os pegadores entre o meio e a parte de baixo do peito.",
+     "Alcance com o braço esticado e o ombro levemente à frente."
+    ],
+    "steps": [
+     "Pegada neutra, cotovelos rentes ao corpo. **Peito sempre colado no apoio.**",
+     "Escápula primeiro, depois o cotovelo em direção ao quadril; 1 s de pausa.",
+     "Volte alongando as costas."
+    ],
+    "mistakes": [
+     "Tirar o peito do apoio para puxar com o tronco."
+    ],
+    "tip": "Pode fazer um braço por vez; comece pelo lado mais fraco."
+   },
+   "en": {
+    "setup": [
+     "Seat so the handles sit between mid and lower chest.",
+     "Reach with a straight arm and the shoulder slightly forward."
+    ],
+    "steps": [
+     "Neutral grip, elbows close to the body. **Chest glued to the pad.**",
+     "Shoulder blade first, then elbow toward the hip; 1 s pause.",
+     "Return with a full back stretch."
+    ],
+    "mistakes": [
+     "Peeling the chest off the pad to use the torso."
+    ],
+    "tip": "You can go one arm at a time; start with the weaker side."
+   }
+  },
+  "remada-articulada-unilateral": {
+   "pt": {
+    "setup": [
+     "Peito no apoio; um braço por vez."
+    ],
+    "steps": [
+     "Escápula primeiro, cotovelo em direção ao quadril, 1 s de pausa.",
+     "Volte alongando."
+    ],
+    "mistakes": [
+     "Girar o tronco."
+    ],
+    "tip": "Comece pelo lado mais fraco."
+   },
+   "en": {
+    "setup": [
+     "Chest on the pad; one arm at a time."
+    ],
+    "steps": [
+     "Shoulder blade first, elbow toward the hip, 1 s pause.",
+     "Return to a stretch."
+    ],
+    "mistakes": [
+     "Twisting the torso."
+    ],
+    "tip": "Start with your weaker side."
+   }
+  },
+  "remada-baixa": {
+   "pt": {
+    "setup": [
+     "Pés no apoio, joelhos levemente dobrados; triângulo (pegada neutra)."
+    ],
+    "steps": [
+     "Tronco reto e quase parado; puxe o triângulo até o abdômen.",
+     "Escápulas juntas no fim, 1 s de pausa; volte alongando as costas."
+    ],
+    "mistakes": [
+     "Balançar o tronco para frente e para trás.",
+     "Encolher os ombros."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Feet on the platform, knees slightly bent; V-handle (neutral grip)."
+    ],
+    "steps": [
+     "Torso tall and nearly still; pull the handle to your belly.",
+     "Squeeze the shoulder blades, 1 s pause; return to a stretch."
+    ],
+    "mistakes": [
+     "Rocking the torso back and forth.",
+     "Shrugging."
+    ]
+   }
+  },
+  "remada-curvada": {
+   "pt": {
+    "setup": [
+     "Pegada na largura dos ombros; joelhos levemente dobrados, tronco inclinado ~45°."
+    ],
+    "steps": [
+     "Coluna neutra; puxe a barra até a parte baixa do abdômen.",
+     "Desça controlando, sem perder a posição do tronco."
+    ],
+    "mistakes": [
+     "Levantar o tronco a cada repetição.",
+     "Arredondar a lombar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Shoulder-width grip; knees slightly bent, torso at ~45°."
+    ],
+    "steps": [
+     "Neutral spine; row the bar to your lower belly.",
+     "Lower under control without losing the torso angle."
+    ],
+    "mistakes": [
+     "Standing up with every rep.",
+     "Rounding the lower back."
+    ]
+   }
+  },
+  "remada-maquina": {
+   "pt": {
+    "setup": [
+     "Peito no apoio; pegadores ao alcance com o braço esticado."
+    ],
+    "steps": [
+     "Puxe os cotovelos para trás, rentes ao corpo, e junte as escápulas.",
+     "Volte devagar até alongar."
+    ],
+    "mistakes": [
+     "Tirar o peito do apoio."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Chest on the pad; handles reachable with straight arms."
+    ],
+    "steps": [
+     "Drive the elbows back close to the body and squeeze the shoulder blades.",
+     "Return slowly to a stretch."
+    ],
+    "mistakes": [
+     "Lifting the chest off the pad."
+    ]
+   }
+  },
+  "remada-unilateral": {
+   "pt": {
+    "setup": [
+     "Joelho e mão do mesmo lado no banco; coluna reta, paralela ao chão."
+    ],
+    "steps": [
+     "Puxe o **cotovelo para trás, em direção ao quadril** (\"guardar o halter no bolso\"), não para cima.",
+     "O halter faz um arco até a cintura.",
+     "Embaixo, deixe o ombro descer para alongar."
+    ],
+    "mistakes": [
+     "Girar o tronco para subir o halter.",
+     "Puxar o cotovelo para o alto (vira trapézio e ombro)."
+    ],
+    "tip": "Descanse só depois de fazer os dois lados."
+   },
+   "en": {
+    "setup": [
+     "Same-side knee and hand on the bench; back flat, parallel to the floor."
+    ],
+    "steps": [
+     "Drive the **elbow back toward the hip** (\"put the dumbbell in your pocket\"), not straight up.",
+     "The dumbbell travels in an arc to the waist.",
+     "At the bottom, let the shoulder drop for a stretch."
+    ],
+    "mistakes": [
+     "Rotating the torso to lift the weight.",
+     "Pulling the elbow high (turns into traps and shoulder)."
+    ],
+    "tip": "Rest only after both sides are done."
+   }
+  },
+  "rosca-barra-w": {
+   "pt": {
+    "setup": [
+     "Barra W, pegada na parte angulada interna; em pé, joelhos destravados."
+    ],
+    "steps": [
+     "Cotovelos parados ao lado do corpo; suba até contrair.",
+     "Desça até esticar."
+    ],
+    "mistakes": [
+     "Balançar o tronco."
+    ]
+   },
+   "en": {
+    "setup": [
+     "EZ bar, inner angled grip; standing, soft knees."
+    ],
+    "steps": [
+     "Elbows still at your sides; curl to a full squeeze.",
+     "Lower to straight arms."
+    ],
+    "mistakes": [
+     "Swinging the torso."
+    ]
+   }
+  },
+  "rosca-concentrada": {
+   "pt": {
+    "setup": [
+     "Sentado, cotovelo apoiado na parte interna da coxa."
+    ],
+    "steps": [
+     "Suba girando a palma para cima e contraia 1 s.",
+     "Desça até esticar."
+    ],
+    "mistakes": [
+     "Ajudar com o tronco."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Seated, elbow braced on the inner thigh."
+    ],
+    "steps": [
+     "Curl up turning the palm up, squeeze 1 s.",
+     "Lower to straight."
+    ],
+    "mistakes": [
+     "Helping with the torso."
+    ]
+   }
+  },
+  "rosca-direta": {
+   "pt": {
+    "setup": [
+     "Barra reta, pegada na largura dos ombros."
+    ],
+    "steps": [
+     "Cotovelos parados; suba até contrair e desça até esticar."
+    ],
+    "mistakes": [
+     "Balançar o tronco.",
+     "Punhos dobrando."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Straight bar, shoulder-width grip."
+    ],
+    "steps": [
+     "Elbows still; curl to a squeeze and lower to straight arms."
+    ],
+    "mistakes": [
+     "Swinging.",
+     "Wrists curling."
+    ]
+   }
+  },
+  "rosca-inclinada": {
+   "pt": {
+    "setup": [
+     "Banco a 45–60°, costas apoiadas, braços pendurados **atrás do corpo**."
+    ],
+    "steps": [
+     "Suba girando a palma para cima.",
+     "Desça até esticar por completo."
+    ],
+    "mistakes": [
+     "Tirar as costas do banco.",
+     "Levar os cotovelos à frente."
+    ],
+    "tip": "Use menos carga que na rosca comum."
+   },
+   "en": {
+    "setup": [
+     "Bench at 45–60°, back supported, arms hanging **behind the body**."
+    ],
+    "steps": [
+     "Curl up turning the palm up.",
+     "Lower to a full stretch."
+    ],
+    "mistakes": [
+     "Lifting the back off the bench.",
+     "Bringing the elbows forward."
+    ],
+    "tip": "Use less weight than on a regular curl."
+   }
+  },
+  "rosca-inversa": {
+   "pt": {
+    "setup": [
+     "Pegada pronada (palmas para baixo), na largura dos ombros."
+    ],
+    "steps": [
+     "Cotovelos parados; suba até a altura do peito.",
+     "Desça devagar."
+    ],
+    "mistakes": [
+     "Punhos caindo."
+    ],
+    "tip": "Trabalha antebraço: 2 × 12–15, 1x por semana."
+   },
+   "en": {
+    "setup": [
+     "Overhand grip (palms down), shoulder width."
+    ],
+    "steps": [
+     "Elbows still; curl to chest height.",
+     "Lower slowly."
+    ],
+    "mistakes": [
+     "Wrists dropping."
+    ],
+    "tip": "Forearm work: 2 × 12–15, once a week."
+   }
+  },
+  "rosca-martelo": {
+   "pt": {
+    "setup": [
+     "Pegada neutra (palmas uma para a outra)."
+    ],
+    "steps": [
+     "Suba sem girar o punho, cotovelos parados.",
+     "Desça até esticar."
+    ],
+    "mistakes": [
+     "Balançar o tronco."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Neutral grip (palms facing each other)."
+    ],
+    "steps": [
+     "Curl without rotating the wrist, elbows still.",
+     "Lower to straight."
+    ],
+    "mistakes": [
+     "Swinging."
+    ]
+   }
+  },
+  "rosca-polia": {
+   "pt": {
+    "setup": [
+     "**Barra reta ou W** (não a corda), palmas para cima."
+    ],
+    "steps": [
+     "Cotovelos colados ao corpo, sem balançar o tronco.",
+     "Estique o braço por completo embaixo."
+    ],
+    "mistakes": [
+     "Balançar o corpo.",
+     "Cotovelos indo à frente."
+    ],
+    "tip": "Não suba a carga no meio. Última série até a falha."
+   },
+   "en": {
+    "setup": [
+     "**Straight or EZ bar** (not the rope), palms up."
+    ],
+    "steps": [
+     "Elbows pinned to your sides, no torso swing.",
+     "Fully straighten the arm at the bottom."
+    ],
+    "mistakes": [
+     "Swinging.",
+     "Elbows drifting forward."
+    ],
+    "tip": "Don't raise the load mid-exercise. Last set to failure."
+   }
+  },
+  "rosca-punho": {
+   "pt": {
+    "setup": [
+     "Antebraços apoiados nas coxas ou num banco, palmas para cima."
+    ],
+    "steps": [
+     "Deixe a barra rolar até os dedos e suba fechando o punho.",
+     "Movimento só do punho."
+    ],
+    "mistakes": [
+     "Usar o braço todo."
+    ],
+    "tip": "2 × 12–15, 1x por semana."
+   },
+   "en": {
+    "setup": [
+     "Forearms on your thighs or a bench, palms up."
+    ],
+    "steps": [
+     "Let the bar roll to your fingers, then curl the wrist up.",
+     "Only the wrist moves."
+    ],
+    "mistakes": [
+     "Using the whole arm."
+    ],
+    "tip": "2 × 12–15, once a week."
+   }
+  },
+  "rosca-scott": {
+   "pt": {
+    "setup": [
+     "Axilas encaixadas no topo do apoio; braços apoiados por inteiro."
+    ],
+    "steps": [
+     "Desça até quase esticar, sem bater no fim.",
+     "Suba sem tirar os braços do apoio."
+    ],
+    "mistakes": [
+     "Descer rápido e quicar embaixo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Armpits snug on top of the pad; arms fully supported."
+    ],
+    "steps": [
+     "Lower to almost straight without bouncing.",
+     "Curl up without lifting off the pad."
+    ],
+    "mistakes": [
+     "Dropping fast and bouncing at the bottom."
+    ]
+   }
+  },
+  "rosca-spider": {
+   "pt": {
+    "setup": [
+     "Peito apoiado no banco inclinado; braços pendurados na vertical."
+    ],
+    "steps": [
+     "Suba até contrair forte e desça até esticar.",
+     "Cotovelos parados."
+    ],
+    "mistakes": [
+     "Balançar os braços."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Chest on an incline bench; arms hanging straight down."
+    ],
+    "steps": [
+     "Curl to a hard squeeze and lower to straight.",
+     "Elbows still."
+    ],
+    "mistakes": [
+     "Swinging the arms."
+    ]
+   }
+  },
+  "stiff": {
+   "pt": {
+    "setup": [
+     "Barra na frente das coxas; pés na largura do quadril."
+    ],
+    "steps": [
+     "Joelhos **quase esticados** e fixos; **quadril para trás**.",
+     "Desça com a barra rente às pernas até o posterior esticar.",
+     "Suba empurrando o quadril à frente, coluna neutra o tempo todo."
+    ],
+    "mistakes": [
+     "Arredondar a lombar para descer mais.",
+     "Afastar a barra das pernas."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Bar in front of the thighs; feet hip-width."
+    ],
+    "steps": [
+     "Knees **almost straight** and fixed; **hips back**.",
+     "Lower with the bar close to the legs until the hamstrings stretch.",
+     "Drive the hips forward to stand, spine neutral throughout."
+    ],
+    "mistakes": [
+     "Rounding the lower back to go deeper.",
+     "Letting the bar drift away from the legs."
+    ]
+   }
+  },
+  "supino-articulado": {
+   "pt": {
+    "setup": [
+     "Pegadores na linha do meio do peito."
+    ],
+    "steps": [
+     "Escápulas para trás e para baixo; cotovelos a ~45°.",
+     "Empurre até quase esticar e volte alongando o peito."
+    ],
+    "mistakes": [
+     "Um lado compensando o outro: mantenha o ritmo igual nos dois braços."
+    ],
+    "tip": "Unilateral ajuda a equilibrar um lado mais fraco: comece por ele."
+   },
+   "en": {
+    "setup": [
+     "Handles in line with mid-chest."
+    ],
+    "steps": [
+     "Shoulder blades back and down; elbows at ~45°.",
+     "Press until almost straight and return with a chest stretch."
+    ],
+    "mistakes": [
+     "One side compensating for the other: keep the same tempo on both arms."
+    ],
+    "tip": "Single-arm work helps fix a weaker side: start with it."
+   }
+  },
+  "supino-declinado-articulado": {
+   "pt": {
+    "setup": [
+     "Pegadores na linha da **parte de baixo do peito**.",
+     "Peito aberto, escápulas encaixadas."
+    ],
+    "steps": [
+     "Empurre em direção aos pés, em arco, sem travar os cotovelos.",
+     "Volte devagar até alongar o peito."
+    ],
+    "mistakes": [
+     "Encolher os ombros na volta."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Handles in line with the **lower chest**.",
+     "Chest up, shoulder blades set."
+    ],
+    "steps": [
+     "Press down toward your feet in an arc, without locking the elbows.",
+     "Return slowly until the chest stretches."
+    ],
+    "mistakes": [
+     "Shrugging on the way back."
+    ]
+   }
+  },
+  "supino-elastico": {
+   "pt": {
+    "setup": [
+     "Elástico preso atrás de você na altura do peito, ou passando pelas costas."
+    ],
+    "steps": [
+     "Empurre à frente até quase esticar e volte controlando a tensão."
+    ],
+    "mistakes": [
+     "Deixar o elástico puxar rápido na volta."
+    ],
+    "tip": "Afaste-se do ponto de apoio para aumentar a tensão."
+   },
+   "en": {
+    "setup": [
+     "Band anchored behind you at chest height, or wrapped around your back."
+    ],
+    "steps": [
+     "Press forward until almost straight and return controlling the tension."
+    ],
+    "mistakes": [
+     "Letting the band snap back."
+    ],
+    "tip": "Step away from the anchor to add tension."
+   }
+  },
+  "supino-inclinado-articulado": {
+   "pt": {
+    "setup": [
+     "Pegadores na altura do **alto do peito**; escápulas encaixadas no banco."
+    ],
+    "steps": [
+     "Empurre em arco para cima, sem travar os cotovelos.",
+     "Volte devagar até alongar o peito."
+    ],
+    "mistakes": [
+     "Encolher os ombros na volta."
+    ],
+    "tip": "Pode fazer um braço por vez para igualar os lados."
+   },
+   "en": {
+    "setup": [
+     "Handles at **upper-chest** height; shoulder blades set on the pad."
+    ],
+    "steps": [
+     "Press up in an arc without locking the elbows.",
+     "Return slowly until the chest stretches."
+    ],
+    "mistakes": [
+     "Shrugging the shoulders on the way back."
+    ],
+    "tip": "You can train one arm at a time to even out the sides."
+   }
+  },
+  "supino-inclinado-halter": {
+   "pt": {
+    "setup": [
+     "Banco a **30–45°**. Leve os halteres apoiados nas coxas e deite junto com eles."
+    ],
+    "steps": [
+     "Halteres na linha do alto do peito, cotovelos a ~45°.",
+     "Desça até alongar o peito e suba aproximando os halteres."
+    ],
+    "mistakes": [
+     "Banco a 60° ou mais (vira exercício de ombro).",
+     "Descer rápido e perder o controle embaixo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Bench at **30–45°**. Kick the dumbbells up from your thighs as you lie back."
+    ],
+    "steps": [
+     "Dumbbells over the upper chest, elbows at ~45°.",
+     "Lower to a chest stretch and press up bringing them together."
+    ],
+    "mistakes": [
+     "Bench at 60° or more (turns into a shoulder press).",
+     "Dropping fast at the bottom."
+    ]
+   }
+  },
+  "supino-inclinado-maquina": {
+   "pt": {
+    "setup": [
+     "Pegadores na altura do **alto do peito**.",
+     "Escápulas presas no banco a série toda."
+    ],
+    "steps": [
+     "Empurre para cima e um pouco à frente, sem travar os cotovelos.",
+     "Desça em 2–3 s até alongar a parte de cima do peito."
+    ],
+    "mistakes": [
+     "Banco alto demais: o ombro passa a fazer o trabalho.",
+     "Tirar as costas do encosto para ganhar força."
+    ],
+    "tip": "Se for o primeiro exercício do dia, faça 2 séries de aproximação (~50% × 10 e ~75% × 5)."
+   },
+   "en": {
+    "setup": [
+     "Handles at **upper-chest** height.",
+     "Shoulder blades pinned to the pad for the whole set."
+    ],
+    "steps": [
+     "Press up and slightly forward without locking the elbows.",
+     "Lower in 2–3 s until the upper chest stretches."
+    ],
+    "mistakes": [
+     "Seat too high: the shoulders take over.",
+     "Lifting the back off the pad to gain leverage."
+    ],
+    "tip": "If it is the first exercise of the day, do 2 ramp-up sets (~50% × 10 and ~75% × 5)."
+   }
+  },
+  "supino-maquina": {
+   "pt": {
+    "setup": [
+     "Banco com os pegadores na linha do **meio do peito**.",
+     "Pés firmes no chão; costas e quadril encostados."
+    ],
+    "steps": [
+     "Escápulas **para trás e para baixo** antes de empurrar.",
+     "Cotovelos a ~45° do tronco (não em T).",
+     "Empurre até quase esticar, **sem travar** os cotovelos.",
+     "Volte em 2–3 s até sentir o peito alongar."
+    ],
+    "mistakes": [
+     "Ombros subindo e indo à frente no fim do movimento.",
+     "Descer curto para pôr mais carga."
+    ],
+    "tip": "Use sempre a mesma máquina: cada uma tem uma curva de carga diferente."
+   },
+   "en": {
+    "setup": [
+     "Set the seat so the handles line up with **mid-chest**.",
+     "Feet planted; back and hips against the pad."
+    ],
+    "steps": [
+     "Pull the shoulder blades **back and down** before you press.",
+     "Elbows at ~45° from the torso (not flared in a T).",
+     "Press until almost straight, **without locking** the elbows.",
+     "Lower in 2–3 s until the chest stretches."
+    ],
+    "mistakes": [
+     "Shoulders rolling up and forward at the top.",
+     "Cutting the range short to load more weight."
+    ],
+    "tip": "Always use the same machine: each one has a different resistance curve."
+   }
+  },
+  "supino-reto-barra": {
+   "pt": {
+    "setup": [
+     "Olhos embaixo da barra; pegada um pouco mais larga que os ombros.",
+     "Escápulas **juntas e para baixo**, leve arco na lombar, pés firmes."
+    ],
+    "steps": [
+     "Desça a barra até a linha do mamilo, cotovelos a ~45–70°.",
+     "Toque o peito sem quicar e empurre de volta até acima dos ombros."
+    ],
+    "mistakes": [
+     "Glúteo saindo do banco.",
+     "Punhos dobrados para trás: a barra fica sobre o antebraço."
+    ],
+    "tip": "Com carga alta, use alguém para ajudar ou os pinos de segurança."
+   },
+   "en": {
+    "setup": [
+     "Eyes under the bar; grip slightly wider than the shoulders.",
+     "Shoulder blades **squeezed and down**, slight arch, feet planted."
+    ],
+    "steps": [
+     "Lower the bar to nipple line, elbows at ~45–70°.",
+     "Touch the chest without bouncing and press back over the shoulders."
+    ],
+    "mistakes": [
+     "Butt coming off the bench.",
+     "Wrists bent back: keep the bar over the forearms."
+    ],
+    "tip": "With heavy loads, use a spotter or the safety pins."
+   }
+  },
+  "supino-reto-halter": {
+   "pt": {
+    "setup": [
+     "Leve os halteres apoiados nas coxas e deite junto com eles.",
+     "Escápulas para trás e para baixo."
+    ],
+    "steps": [
+     "Desça com cotovelos a ~45° até sentir o peito alongar.",
+     "Suba aproximando os halteres, sem bater um no outro."
+    ],
+    "mistakes": [
+     "Descer rápido e perder o controle embaixo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Kick the dumbbells up from your thighs as you lie back.",
+     "Shoulder blades back and down."
+    ],
+    "steps": [
+     "Lower with elbows at ~45° until the chest stretches.",
+     "Press up bringing the dumbbells together without clanking them."
+    ],
+    "mistakes": [
+     "Dropping fast and losing control at the bottom."
+    ]
+   }
+  },
+  "supino-sentado-maquina": {
+   "pt": {
+    "setup": [
+     "Pegadores na linha do meio do peito; costas no encosto."
+    ],
+    "steps": [
+     "Escápulas para trás; cotovelos a ~45°.",
+     "Empurre sem travar e volte em 2–3 s."
+    ],
+    "mistakes": [
+     "Ombros indo à frente no fim."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Handles at mid-chest; back on the pad."
+    ],
+    "steps": [
+     "Shoulder blades back; elbows at ~45°.",
+     "Press without locking and return in 2–3 s."
+    ],
+    "mistakes": [
+     "Shoulders rolling forward at the end."
+    ]
+   }
+  },
+  "terra-romeno": {
+   "pt": {
+    "setup": [
+     "Joelhos levemente dobrados e fixos; barra rente às coxas."
+    ],
+    "steps": [
+     "Quadril para trás, coluna neutra; desça até o posterior esticar.",
+     "Suba empurrando o quadril à frente."
+    ],
+    "mistakes": [
+     "Arredondar a lombar.",
+     "Transformar em agachamento (joelhos dobrando)."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Knees slightly bent and fixed; bar against the thighs."
+    ],
+    "steps": [
+     "Hips back, neutral spine; lower until the hamstrings stretch.",
+     "Drive the hips forward to stand."
+    ],
+    "mistakes": [
+     "Rounding the back.",
+     "Turning it into a squat (knees bending)."
+    ]
+   }
+  },
+  "terra-romeno-halter": {
+   "pt": {
+    "setup": [
+     "Joelhos levemente dobrados (15–20°) e fixos; peso no meio do pé e no calcanhar.",
+     "Trave o abdômen antes de descer."
+    ],
+    "steps": [
+     "**Quadril para trás** (bumbum em direção à parede), halteres rentes às pernas.",
+     "Coluna neutra; desça só até o posterior esticar (perto do joelho).",
+     "Suba empurrando o quadril à frente."
+    ],
+    "mistakes": [
+     "Sentir a lombar: baixe a carga e pare antes."
+    ],
+    "tip": "Teste: de costas para a parede, empurre o quadril até encostar."
+   },
+   "en": {
+    "setup": [
+     "Knees slightly bent (15–20°) and fixed; weight on mid-foot and heels.",
+     "Brace your abs before going down."
+    ],
+    "steps": [
+     "**Hips back** (butt toward the wall), dumbbells close to the legs.",
+     "Neutral spine; go down only until the hamstrings stretch (around the knee).",
+     "Drive the hips forward to stand."
+    ],
+    "mistakes": [
+     "Feeling it in the lower back: lighten the load and stop higher."
+    ],
+    "tip": "Drill: stand with your back to a wall and push your hips back until they touch it."
+   }
+  },
+  "triceps-coice": {
+   "pt": {
+    "setup": [
+     "Tronco inclinado, apoiado no banco; braço colado ao corpo, paralelo ao chão."
+    ],
+    "steps": [
+     "Estique o cotovelo até o braço ficar reto; segure 1 s.",
+     "Volte até 90°."
+    ],
+    "mistakes": [
+     "Braço caindo durante a série.",
+     "Balançar o halter."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Torso bent over, braced on a bench; upper arm tucked, parallel to the floor."
+    ],
+    "steps": [
+     "Extend the elbow until the arm is straight; hold 1 s.",
+     "Return to 90°."
+    ],
+    "mistakes": [
+     "Upper arm dropping.",
+     "Swinging the weight."
+    ]
+   }
+  },
+  "triceps-corda": {
+   "pt": {
+    "setup": [
+     "Polia alta, corda; cotovelos colados ao corpo."
+    ],
+    "steps": [
+     "Cotovelos parados; estique por completo e **abra a corda embaixo**.",
+     "Volte até o antebraço passar de 90°."
+    ],
+    "mistakes": [
+     "Cotovelos indo à frente.",
+     "Usar o peso do corpo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "High pulley, rope; elbows pinned to your sides."
+    ],
+    "steps": [
+     "Elbows still; extend fully and **spread the rope at the bottom**.",
+     "Return until the forearm passes 90°."
+    ],
+    "mistakes": [
+     "Elbows drifting forward.",
+     "Leaning your bodyweight into it."
+    ]
+   }
+  },
+  "triceps-frances": {
+   "pt": {
+    "setup": [
+     "Sentado com encosto; halter seguro com as duas mãos atrás da cabeça."
+    ],
+    "steps": [
+     "Cotovelos apontando para cima e fechados.",
+     "Desça até alongar e estique sem mexer os ombros."
+    ],
+    "mistakes": [
+     "Abrir os cotovelos.",
+     "Arquear a lombar."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Seated with back support; one dumbbell held with both hands behind the head."
+    ],
+    "steps": [
+     "Elbows pointing up and tucked.",
+     "Lower to a stretch and extend without moving the shoulders."
+    ],
+    "mistakes": [
+     "Flaring the elbows.",
+     "Arching the lower back."
+    ]
+   }
+  },
+  "triceps-frances-polia": {
+   "pt": {
+    "setup": [
+     "Polia na altura do peito; de costas para a máquina, um pé à frente, tronco inclinado 30–45°, 1–2 passos à frente (o cabo não bate na cabeça)."
+    ],
+    "steps": [
+     "Cotovelos para frente, na altura das orelhas; **só o antebraço se move**.",
+     "Desça até alongar bem o tríceps."
+    ],
+    "mistakes": [
+     "Abrir os cotovelos.",
+     "Mexer os ombros."
+    ],
+    "tip": "Carga menor que no pushdown é normal. Desconfortável? Faça unilateral ou com halter sentado."
+   },
+   "en": {
+    "setup": [
+     "Pulley at chest height; face away, one foot forward, torso leaning 30–45°, 1–2 steps out (the cable clears your head)."
+    ],
+    "steps": [
+     "Elbows forward at ear level; **only the forearms move**.",
+     "Lower until the triceps stretch well."
+    ],
+    "mistakes": [
+     "Flaring the elbows.",
+     "Moving the shoulders."
+    ],
+    "tip": "Lighter than pushdowns is normal. Uncomfortable? Go single-arm or use a seated dumbbell."
+   }
+  },
+  "triceps-polia": {
+   "pt": {
+    "setup": [
+     "Polia alta, barra reta; cotovelos colados ao corpo."
+    ],
+    "steps": [
+     "Estique até travar o tríceps e volte devagar.",
+     "Só o antebraço se move."
+    ],
+    "mistakes": [
+     "Cotovelos abrindo ou subindo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "High pulley, straight bar; elbows at your sides."
+    ],
+    "steps": [
+     "Extend to a full triceps lockout and return slowly.",
+     "Only the forearm moves."
+    ],
+    "mistakes": [
+     "Elbows flaring or rising."
+    ]
+   }
+  },
+  "triceps-testa": {
+   "pt": {
+    "setup": [
+     "Deitado, barra W acima dos olhos, braços levemente inclinados para trás."
+    ],
+    "steps": [
+     "Desça a barra até a testa/topo da cabeça.",
+     "Estique sem mover os braços."
+    ],
+    "mistakes": [
+     "Cotovelos abrindo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Lying down, EZ bar over the eyes, arms slightly angled back."
+    ],
+    "steps": [
+     "Lower the bar to the forehead / top of the head.",
+     "Extend without moving the upper arms."
+    ],
+    "mistakes": [
+     "Elbows flaring."
+    ]
+   }
+  },
+  "triceps-testa-halter": {
+   "pt": {
+    "setup": [
+     "Deitado no banco, halteres acima do peito, pegada neutra."
+    ],
+    "steps": [
+     "Desça os halteres ao lado da cabeça dobrando só o cotovelo.",
+     "Estique sem mover os braços."
+    ],
+    "mistakes": [
+     "Cotovelos abrindo."
+    ]
+   },
+   "en": {
+    "setup": [
+     "Lying on a bench, dumbbells over the chest, neutral grip."
+    ],
+    "steps": [
+     "Lower the dumbbells beside your head bending only the elbows.",
+     "Extend without moving the upper arms."
+    ],
+    "mistakes": [
+     "Elbows flaring."
+    ]
+   }
+  }
+ },
+ "edb": {
+  "abdominal-anilha": "weighted crunches",
+  "abdominal-bicicleta": "cross body crunch",
+  "abdominal-declinado": "decline crunch",
+  "abdominal-infra": "lying leg raise flat bench",
+  "abdominal-maquina": "lever seated crunch",
+  "abdominal-obliquo": "oblique crunches",
+  "abdominal-polia": "cable kneeling crunch",
+  "abdominal-remador": "seated leg tucks",
+  "abdominal-supra": "crunch floor",
+  "abdominal-trx": "suspension suspended fallout",
+  "abducao-caneleira": "thigh abductor",
+  "abducao-elastico": "band monster walk",
+  "abducao-polia": "cable hip adduction",
+  "adutora-polia": "cable hip adduction",
+  "afundo": "dumbbell lunge",
+  "afundo-barra": "barbell lunge",
+  "afundo-reverso": "dumbbell rear lunge",
+  "afundo-smith": "smith single leg split squat",
+  "agachamento-belt": "lever lying machine squat",
+  "agachamento-box": "barbell box squat",
+  "agachamento-bulgaro": "dumbbell single leg split squat",
+  "agachamento-bulgaro-barra": "barbell side split squat",
+  "agachamento-bulgaro-smith": "smith single leg split squat",
+  "agachamento-elastico": "band squats",
+  "agachamento-frontal": "front barbell squat",
+  "agachamento-goblet": "dumbbell goblet squat",
+  "agachamento-kettlebell": "kettlebell goblet squat",
+  "agachamento-livre": "barbell full squat",
+  "agachamento-livre-peso-corporal": "bodyweight squat",
+  "agachamento-pausado": "barbell squat",
+  "agachamento-pendulo": "lever lying machine squat",
+  "agachamento-salto": "freehand jump squat",
+  "agachamento-sissy": "weighted sissy squat",
+  "agachamento-smith": "smith machine squat",
+  "agachamento-sumo": "plie dumbbell squat",
+  "agachamento-sumo-barra": "wide stance barbell squat",
+  "agachamento-v-squat": "lever lying machine squat",
+  "banco-lombar-anilha": "hyperextensions back extensions",
+  "barra-fixa": "pull-up",
+  "barra-fixa-assistida": "lever band assisted pull up",
+  "barra-fixa-lastro": "weighted pull ups",
+  "barra-fixa-neutra": "v bar pullup",
+  "barra-fixa-supinada": "chin up",
+  "battle-rope": "battling ropes",
+  "bicicleta": "lever recumbent bike",
+  "bike-air": "assault bike",
+  "cadeira-abdutora": "lever seated hip abduction",
+  "cadeira-abdutora-inclinada": "lever thigh abductor",
+  "cadeira-adutora": "lever seated hip adduction",
+  "cadeira-extensora": "lever leg extension",
+  "cadeira-extensora-unilateral": "lever single leg leg extension",
+  "cadeira-flexora": "lever seated leg curl",
+  "caminhada": "walking treadmill",
+  "clean": "barbell power clean",
+  "corda": "rope jumping",
+  "corrida": "trail running walking",
+  "crossover": "cable cross-over variation",
+  "crossover-alto": "cable crossover",
+  "crossover-baixo": "low cable crossover",
+  "crossover-medio": "single arm cable crossover",
+  "crucifixo-declinado-halter": "decline dumbbell flyes",
+  "crucifixo-halter": "dumbbell flyes",
+  "crucifixo-inclinado-halter": "incline dumbbell flyes",
+  "crucifixo-inverso": "dumbbell rear fly",
+  "crucifixo-inverso-banco": "dumbbell lying rear delt raise",
+  "crucifixo-inverso-maquina": "lever seated reverse fly",
+  "crucifixo-inverso-polia": "cable rear delt row",
+  "crucifixo-maquina": "lever pec deck fly",
+  "crucifixo-polia-banco": "flat bench cable flyes",
+  "dead-bug": "dead bug",
+  "desenvolvimento-arnold": "arnold dumbbell press",
+  "desenvolvimento-articulado": "lever shoulder press",
+  "desenvolvimento-barra": "barbell standing military press",
+  "desenvolvimento-halter": "dumbbell seated shoulder press",
+  "desenvolvimento-kettlebell": "two arm kettlebell military press",
+  "desenvolvimento-landmine": "barbell landmine linear jammer",
+  "desenvolvimento-maquina": "lever machine shoulder military press",
+  "desenvolvimento-nuca": "standing barbell press behind neck",
+  "desenvolvimento-sentado-barra": "seated barbell military press",
+  "desenvolvimento-smith": "smith machine overhead shoulder press",
+  "elevacao-frontal": "dumbbell front raise",
+  "elevacao-frontal-anilha": "front plate raise",
+  "elevacao-frontal-barra": "standing front barbell raise over head",
+  "elevacao-frontal-polia": "front cable raise",
+  "elevacao-joelhos-paralela": "captains chair straight leg raise",
+  "elevacao-lateral": "dumbbell lateral raise",
+  "elevacao-lateral-elastico": "band lateral raise",
+  "elevacao-lateral-inclinado": "dumbbell one arm incline lateral raise",
+  "elevacao-lateral-maquina": "lever cable seated lateral raise",
+  "elevacao-lateral-polia": "cable lateral raise",
+  "elevacao-lateral-sentado": "dumbbell seated side lateral raise",
+  "elevacao-lateral-unilateral-polia": "cable one arm lateral raise",
+  "elevacao-pelvica": "barbell glute bridge",
+  "elevacao-pelvica-maquina": "lever barbell hip thrust",
+  "elevacao-pelvica-smith": "smith machine hip raise",
+  "elevacao-pelvica-unilateral": "single leg glute bridge",
+  "elevacao-pernas-barra": "hanging leg raise",
+  "eliptico": "elliptical machine walk",
+  "encolhimento-barra": "barbell shrug",
+  "encolhimento-halter": "dumbbell shrug",
+  "encolhimento-maquina": "leverage shrug",
+  "encolhimento-polia": "cable shrugs",
+  "encolhimento-smith": "smith machine behind the back shrug",
+  "escada": "lever stairmaster",
+  "esteira": "lever running treadmill",
+  "extensao-quadril-polia": "one legged cable kickback",
+  "face-pull": "cable rear delt row",
+  "face-pull-elastico": "band pull apart",
+  "farmer-walk": "dumbbell farmers walk",
+  "flexao": "push-up",
+  "flexao-declinada": "decline push up",
+  "flexao-diamante": "push ups",
+  "flexao-inclinada": "incline push up",
+  "flexao-nordica": "natural glute ham raise",
+  "flexao-trx": "suspension suspended push up",
+  "flexora-bola": "ball leg curl",
+  "flexora-em-pe": "lever standing leg curl",
+  "flexora-polia": "cable standing leg curl",
+  "frog-pump": "butt lift bridge",
+  "gluteo-4-apoios": "glute kickback",
+  "gluteo-maquina": "lever glute kickback",
+  "gluteo-polia": "one legged cable kickback",
+  "good-morning": "barbell good morning",
+  "hack": "lever hack squat",
+  "hack-invertido": "lever narrow stance hack squats",
+  "hiit-esteira": "lever running treadmill",
+  "hiperextensao": "hyperextension",
+  "kettlebell-swing": "one arm kettlebell swings",
+  "leg-press": "sled 45° leg press",
+  "leg-press-horizontal": "lever seated leg press",
+  "leg-press-pes-altos": "sled 45° leg press",
+  "leg-press-unilateral": "lever leg press",
+  "leg-press-vertical": "lever smith machine leg press",
+  "levantamento-terra": "barbell deadlift",
+  "levantamento-terra-sumo": "barbell sumo deadlift",
+  "levantamento-terra-trap": "barbell trap bar deadlift",
+  "lombar-maquina": "lever back extension",
+  "mesa-flexora": "lever lying leg curl",
+  "mesa-flexora-unilateral": "lever lying leg curls",
+  "mountain-climber": "mountain climbers",
+  "pallof-press": "cable pallof press",
+  "panturrilha-burrinho": "lever donkey calf raises",
+  "panturrilha-degrau": "rocking standing calf raise",
+  "panturrilha-hack": "lever calf press",
+  "panturrilha-halter": "standing dumbbell calf raise",
+  "panturrilha-leg": "sled calf press on leg press",
+  "panturrilha-pe": "lever standing calf raise",
+  "panturrilha-sentado": "lever seated calf raise",
+  "panturrilha-smith": "smith machine calf raise",
+  "paralelas-maquina": "lever dip machine",
+  "paralelas-peito": "dips",
+  "paralelas-triceps": "dips",
+  "passada-andando": "dumbbell barbell walking lunge",
+  "ponte-gluteo": "barbell glute bridge",
+  "prancha": "front plank",
+  "prancha-lateral": "side bridge",
+  "pull-through": "cable pull through",
+  "pulldown": "cable straight arm pulldown",
+  "pulldown-corda": "cable rope straight arm pulldown",
+  "pullover-halter": "straight arm dumbbell pullover",
+  "pullover-maquina": "lever bent arm barbell pullover",
+  "puxada-articulada": "lever front pulldown",
+  "puxada-articulada-unilateral": "lever front pulldown",
+  "puxada-frente": "cable pulldown",
+  "puxada-neutra": "cable close grip pulldown",
+  "puxada-nuca": "cable wide grip pulldown behind the neck",
+  "puxada-pegada-aberta": "cable pulldown",
+  "puxada-supinada": "cable underhand pulldown",
+  "puxada-triangulo": "cable close grip pulldown",
+  "puxada-unilateral-polia": "cable one arm lat pulldown",
+  "rack-pull": "barbell rack pulls",
+  "remada-alta": "upright barbell row",
+  "remada-alta-halter": "standing dumbbell upright row",
+  "remada-alta-polia": "upright cable row",
+  "remada-articulada": "lever seated row",
+  "remada-articulada-unilateral": "lever seated row",
+  "remada-baixa": "cable seated row",
+  "remada-baixa-aberta": "seated cable rows",
+  "remada-baixa-unilateral": "seated one arm cable pulley rows",
+  "remada-cavalinho": "barbell t bar row with handle",
+  "remada-cavalinho-maquina": "lever lying t bar row",
+  "remada-curvada": "barbell bent over row",
+  "remada-curvada-supinada": "barbell reverse grip bent over rows",
+  "remada-elastico": "band bodyweight mid row",
+  "remada-halter-banco": "dumbbell incline row",
+  "remada-invertida": "inverted row",
+  "remada-landmine": "barbell one arm long bar row",
+  "remada-maquina": "lever seated row",
+  "remada-pendlay": "bent over barbell row",
+  "remada-smith": "smith machine bent over row",
+  "remada-trx": "suspension suspended row",
+  "remada-unilateral": "dumbbell one arm bent-over row",
+  "remo-ergometro": "lever rowing stationary",
+  "roda-abdominal": "ab roller",
+  "rosca-21": "barbell curl",
+  "rosca-alternada": "dumbbell alternate bicep curl",
+  "rosca-barra-w": "ez barbell curl",
+  "rosca-bayesian": "standing one arm cable curl",
+  "rosca-concentrada": "dumbbell concentration curl",
+  "rosca-direta": "barbell curl",
+  "rosca-elastico": "close grip ez bar curl with band",
+  "rosca-inclinada": "dumbbell incline curl",
+  "rosca-inversa": "ez barbell reverse grip curl",
+  "rosca-kettlebell": "kettlebell dumbbell bicep curl",
+  "rosca-maquina": "lever machine bicep curl",
+  "rosca-martelo": "dumbbell hammer curl",
+  "rosca-martelo-corda": "cable hammer curls",
+  "rosca-martelo-cruzada": "dumbbell cross body hammer curl",
+  "rosca-polia": "cable curl",
+  "rosca-polia-alta": "high cable curls",
+  "rosca-polia-unilateral": "standing one arm cable curl",
+  "rosca-punho": "barbell wrist curl",
+  "rosca-punho-halter": "palms up dumbbell wrist curl over a bench",
+  "rosca-punho-inversa": "barbell palms down wrist curl over a bench",
+  "rosca-scott": "ez barbell preacher curl",
+  "rosca-scott-barra-w": "ez barbell preacher curl",
+  "rosca-scott-halter": "one arm dumbbell preacher curl",
+  "rosca-scott-maquina": "lever machine preacher curls",
+  "rosca-simultanea": "dumbbell bicep curl",
+  "rosca-spider": "dumbbell prone incline curl",
+  "rosca-zottman": "dumbbell zottman curl",
+  "rotacao-externa-halter": "dumbbell external rotation",
+  "rotacao-externa-polia": "external rotation with cable",
+  "rotacao-polia": "standing cable wood chop",
+  "russian-twist": "russian twist",
+  "sled-push": "lever sled push",
+  "snatch-halter": "dumbbell one arm kettlebell snatch",
+  "spinning": "lever bicycling stationary",
+  "stiff": "barbell straight leg deadlift",
+  "stiff-halter": "stiff legged dumbbell deadlift",
+  "stiff-kettlebell": "kettlebell one legged deadlift",
+  "stiff-smith": "smith machine stiff legged deadlift",
+  "stiff-unilateral": "dumbbell kettlebell one legged deadlift",
+  "subida-banco": "dumbbell step ups",
+  "supino-articulado": "lever chest press",
+  "supino-declinado": "decline barbell bench press",
+  "supino-declinado-articulado": "lever decline chest press",
+  "supino-declinado-halter": "decline dumbbell bench press",
+  "supino-elastico": "band bench press",
+  "supino-fechado": "close grip barbell bench press",
+  "supino-fechado-smith": "smith machine close grip bench press",
+  "supino-inclinado-articulado": "lever incline chest press",
+  "supino-inclinado-barra": "barbell incline bench press",
+  "supino-inclinado-halter": "dumbbell incline bench press",
+  "supino-inclinado-maquina": "lever incline chest press",
+  "supino-inclinado-smith": "smith machine incline bench press",
+  "supino-maquina": "lever chest press",
+  "supino-pegada-neutra-halter": "dumbbell bench press with neutral grip",
+  "supino-polia-unilateral": "standing cable chest press",
+  "supino-reto-barra": "barbell bench press",
+  "supino-reto-halter": "dumbbell bench press",
+  "supino-sentado-maquina": "lever chest press",
+  "supino-smith": "smith machine bench press",
+  "terra-romeno": "barbell romanian deadlift",
+  "terra-romeno-halter": "dumbbell romanian deadlift",
+  "thruster": "barbell kettlebell thruster",
+  "tibial-anterior": "lever smith machine reverse calf raises",
+  "transport": "lever elliptical trainer",
+  "triceps-banco": "bench dips",
+  "triceps-coice": "dumbbell kickback",
+  "triceps-coice-polia": "cable standing low pulley one arm triceps extension",
+  "triceps-corda": "cable triceps pushdown (v-bar)",
+  "triceps-elastico": "band skull crusher",
+  "triceps-frances": "dumbbell seated triceps extension",
+  "triceps-frances-barra-w": "standing overhead barbell triceps extension",
+  "triceps-frances-polia": "cable overhead triceps extension",
+  "triceps-maquina": "lever machine triceps extension",
+  "triceps-paralela-maquina": "lever dip machine",
+  "triceps-polia": "cable pushdown",
+  "triceps-polia-inverso": "cable reverse grip triceps pushdown",
+  "triceps-polia-v": "cable triceps pushdown",
+  "triceps-testa": "ez barbell lying triceps extension",
+  "triceps-testa-barra-w": "ez barbell ez bar skullcrusher",
+  "triceps-testa-halter": "dumbbell lying triceps extension",
+  "triceps-trx": "suspension body tricep press",
+  "triceps-unilateral-polia": "cable one arm tricep extension",
+  "turkish-getup": "kettlebell turkish get up squat style",
+  "wall-ball": "catch and overhead throw"
+ },
+ "rules": {
+  "pt": [
+   "**Dupla progressão:** mantenha a carga fixa em todas as séries. Só suba quando bater o topo da faixa em todas (ex.: 12, 12, 12 em 8–12). Suba o menor degrau possível.",
+   "**Queda de reps:** cair 1–3 reps entre as séries é o ideal. Se cair mais, descanse o tempo todo do timer ou deixe 1 rep a mais na reserva na série anterior.",
+   "**RPE:** 8–9 nos compostos (sobram 1–2 reps); 9–10 na última série dos isoladores.",
+   "**Cadência:** desça em 2–3 s, suba com força, amplitude completa.",
+   "**Aquecimento:** 5 min de air bike. No 1º exercício de cada grupo, faça séries de aquecimento: ~50% × 10 e ~75% × 5. Descanse 30–60 s depois da 1ª e 1:00–1:30 depois da 2ª.",
+   "**Máquinas:** use sempre a mesma máquina. Se trocar, crie outro exercício.",
+   "**Cardio pós-treino:** 15–20 min leves (bike, elíptico ou esteira inclinada)."
+  ],
+  "en": [
+   "**Double progression:** keep the same load on every set. Only go up once you hit the top of the range on all of them (e.g. 12, 12, 12 in 8–12). Use the smallest jump available.",
+   "**Rep drop:** losing 1–3 reps between sets is ideal. If you lose more, rest the full timer or leave 1 more rep in reserve on the previous set.",
+   "**RPE:** 8–9 on compounds (1–2 reps left); 9–10 on the last set of isolations.",
+   "**Tempo:** lower in 2–3 s, lift with intent, full range of motion.",
+   "**Warm-up:** 5 min on the air bike. On the first exercise for each muscle group, do warm-up sets: ~50% × 10 and ~75% × 5. Rest 30–60 s after the first and 1:00–1:30 after the second.",
+   "**Machines:** always use the same machine. If you switch, log it as a different exercise.",
+   "**Post-workout cardio:** 15–20 easy minutes (bike, elliptical or incline treadmill)."
+  ]
+ }
+}

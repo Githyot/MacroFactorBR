@@ -265,59 +265,137 @@ private struct ExerciseHowTo: View {
     @State private var failed = false
     @State private var config = TranslationSession.Configuration(source: Locale.Language(identifier: "en"),
                                                                  target: Locale.Language(identifier: "pt-BR"))
+    @AppStorage("guideLanguage") private var langRaw = GuideLanguage.device.rawValue
+    @State private var pickingAnimation = false
+    @State private var animationReload = 0
+    @State private var showRules = false
 
+    private var lang: GuideLanguage { GuideLanguage(rawValue: langRaw) ?? .pt }
+    private var guide: ExerciseGuide? { TrainingLibrary.guide(exercise.id, lang) }
     private var steps: [String] { TrainingLibrary.instructions[exercise.id] ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.gap) {
-            if let frames = exercise.frames, frames.count == 2 {
-                Grid(horizontalSpacing: Layout.gap) {
-                    GridRow {
-                        frame(frames[0], "Início")
-                        frame(frames[1], "Fim")
-                    }
-                }
+            VStack(spacing: 8) {
+                ExerciseAnimationView(exercise: exercise, reload: animationReload)
+                    .frame(maxWidth: 420)
+                    .frame(maxWidth: .infinity)
+                Button("Trocar animação", systemImage: "arrow.triangle.2.circlepath") { pickingAnimation = true }
+                    .font(.caption)
             }
-            if steps.isEmpty {
-                Text("Ainda não há passo a passo para este exercício.").font(.subheadline).foregroundStyle(.secondary).glassCard()
+            if let guide {
+                guideCard(guide)
             } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Passo a passo").font(.headline)
-                    ForEach(Array((translated ?? steps).enumerated()), id: \.offset) { i, step in
-                        HStack(alignment: .top, spacing: 10) {
-                            Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(.tint).frame(width: 22)
-                            Text(step).font(.subheadline)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    if translated == nil {
-                        if failed {
-                            Text("Não deu para traduzir agora. Toque abaixo para tentar de novo (o iPhone pode pedir para baixar o português).")
-                                .font(.caption).foregroundStyle(.secondary)
-                            Button("Traduzir para português", systemImage: "translate") { retranslate() }
-                                .font(.subheadline)
-                        } else {
-                            Text("Traduzindo para português no iPhone…").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Text("Fonte: Free Exercise DB (domínio público).").font(.caption2).foregroundStyle(.secondary)
-                }
-                .glassCard()
+                fallbackSteps
+            }
+            Button {
+                showRules = true
+            } label: {
+                Label(lang == .pt ? "Regras gerais do treino" : "General training rules", systemImage: "list.bullet.clipboard")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+        }
+        .sheet(isPresented: $pickingAnimation) {
+            NavigationStack {
+                ExerciseAnimationPicker(exercise: exercise) { animationReload += 1 }
             }
         }
-        // Tradução no próprio aparelho. prepareTranslation() pede para baixar o idioma se faltar.
-        .translationTask(config) { session in
-            guard !steps.isEmpty, translated == nil else { return }
-            do {
-                try await session.prepareTranslation()
-                let requests = steps.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: "\($0)") }
-                let responses = try await session.translations(from: requests)
-                let byId = Dictionary(uniqueKeysWithValues: responses.compactMap { r in r.clientIdentifier.map { ($0, r.targetText) } })
-                translated = steps.indices.map { byId["\($0)"] ?? steps[$0] }
-                failed = false
-            } catch {
-                failed = true
+        .sheet(isPresented: $showRules) {
+            NavigationStack { TrainingRulesView() }
+        }
+    }
+
+    private func guideCard(_ g: ExerciseGuide) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(lang == .pt ? "Como fazer" : "How to").font(.headline)
+                Spacer()
+                Picker("Idioma", selection: $langRaw) {
+                    Text("PT").tag(GuideLanguage.pt.rawValue)
+                    Text("EN").tag(GuideLanguage.en.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 110)
+            }
+            section(lang == .pt ? "Ajuste" : "Setup", "slider.horizontal.3", g.setup, numbered: false)
+            section(lang == .pt ? "Execução" : "Execution", "figure.strengthtraining.traditional", g.steps, numbered: true)
+            if let m = g.mistakes, !m.isEmpty {
+                section(lang == .pt ? "Erros comuns" : "Common mistakes", "exclamationmark.triangle", m, numbered: false, tint: .orange)
+            }
+            if let tip = g.tip {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lightbulb").foregroundStyle(.yellow)
+                    Text(.init(tip)).font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+                .background(.yellow.opacity(0.12), in: .rect(cornerRadius: 12))
+            }
+        }
+        .glassCard()
+    }
+
+    private func section(_ title: String, _ icon: String, _ items: [String], numbered: Bool, tint: Color = .accentColor) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: icon).font(.subheadline.bold()).foregroundStyle(tint)
+            ForEach(Array(items.enumerated()), id: \.offset) { i, line in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(numbered ? "\(i + 1)." : "•").font(.subheadline.bold()).foregroundStyle(.secondary)
+                        .frame(width: 20, alignment: .trailing)
+                    // **negrito** do texto vira negrito de verdade.
+                    Text(.init(line)).font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var fallbackSteps: some View {
+        if steps.isEmpty {
+            Text("Ainda não há passo a passo para este exercício.").font(.subheadline).foregroundStyle(.secondary).glassCard()
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Passo a passo").font(.headline)
+                let shown = lang == .en ? steps : (translated ?? steps)
+                ForEach(Array(shown.enumerated()), id: \.offset) { i, step in
+                    HStack(alignment: .top, spacing: 10) {
+                        Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(.tint).frame(width: 22)
+                        Text(step).font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if lang == .pt && translated == nil {
+                    if failed {
+                        Text("Não deu para traduzir agora. Toque abaixo para tentar de novo (o iPhone pode pedir para baixar o português).")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Traduzir para português", systemImage: "translate") { retranslate() }
+                            .font(.subheadline)
+                    } else {
+                        Text("Traduzindo para português no iPhone…").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Fonte: Free Exercise DB (domínio público). Explicação própria ainda não escrita para este exercício.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .glassCard()
+            // Tradução no próprio aparelho. prepareTranslation() pede para baixar o idioma se faltar.
+            .translationTask(config) { session in
+                guard lang == .pt, !steps.isEmpty, translated == nil else { return }
+                do {
+                    try await session.prepareTranslation()
+                    let requests = steps.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: "\($0)") }
+                    let responses = try await session.translations(from: requests)
+                    let byId = Dictionary(uniqueKeysWithValues: responses.compactMap { r in r.clientIdentifier.map { ($0, r.targetText) } })
+                    translated = steps.indices.map { byId["\($0)"] ?? steps[$0] }
+                    failed = false
+                } catch {
+                    failed = true
+                }
             }
         }
     }
@@ -326,15 +404,31 @@ private struct ExerciseHowTo: View {
         failed = false
         config.invalidate()
     }
+}
 
-    private func frame(_ url: String, _ caption: String) -> some View {
-        VStack(spacing: 6) {
-            // Quadrado que segue a largura da coluna; a foto preenche e é recortada (não empurra a tela).
-            Color.white
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { CachedImage(url: url, side: 170) }
-                .clipShape(.rect(cornerRadius: Layout.innerCorner))
-            Text(caption).font(.caption).foregroundStyle(.secondary)
+/// Regras gerais do guia de treino (dupla progressão, RPE, cadência, aquecimento…).
+struct TrainingRulesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("guideLanguage") private var langRaw = GuideLanguage.device.rawValue
+    private var lang: GuideLanguage { GuideLanguage(rawValue: langRaw) ?? .pt }
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Idioma", selection: $langRaw) {
+                    Text("Português").tag(GuideLanguage.pt.rawValue)
+                    Text("English").tag(GuideLanguage.en.rawValue)
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                ForEach(TrainingLibrary.trainingRules(lang), id: \.self) { rule in
+                    Text(.init(rule)).font(.subheadline).padding(.vertical, 2)
+                }
+            }
         }
+        .navigationTitle(lang == .pt ? "Regras do treino" : "Training rules")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(lang == .pt ? "Fechar" : "Close") { dismiss() } } }
     }
 }
