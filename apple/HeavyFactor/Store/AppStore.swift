@@ -540,7 +540,15 @@ final class AppStore {
         state.workouts.filter { $0.endedAt != nil }.sorted { $0.startedAt > $1.startedAt }
     }}
 
-    var sortedRoutines: [Routine] { memo("sortedRoutines") { state.routines.values.sorted { ($0.folder ?? "", $0.name) < ($1.folder ?? "", $1.name) } }}
+    var sortedRoutines: [Routine] { memo("sortedRoutines") {
+        state.routines.values.sorted { ($0.folder ?? "", $0.order ?? Int.max, $0.name) < ($1.folder ?? "", $1.order ?? Int.max, $1.name) }
+    }}
+
+    func reorderRoutines(_ ids: [String]) {
+        mutate { s in
+            for (i, id) in ids.enumerated() { s.routines[id]?.order = i }
+        }
+    }
 
     func addCustomExercise(_ e: Exercise) { mutate { $0.customExercises[e.id] = e } }
 
@@ -585,6 +593,18 @@ final class AppStore {
     }
 
     func discardWorkout() { mutate { $0.activeWorkout = nil } }
+
+    func updateWorkout(_ w: Workout) {
+        mutate { s in
+            if let i = s.workouts.firstIndex(where: { $0.id == w.id }) { s.workouts[i] = w }
+        }
+    }
+
+    func weeklyTotals(weeks: Int) -> [TrainingMath.WeekTotals] {
+        memo("weekly\(weeks)", daily: true) { TrainingMath.weeklyTotals(state.workouts, weeks: weeks, today: DayKey.today) }
+    }
+
+    var weekStreak: Int { memo("streak", daily: true) { TrainingMath.weekStreak(state.workouts, today: DayKey.today) } }
 
     func deleteWorkout(_ id: String) { mutate { $0.workouts.removeAll { $0.id == id } } }
 

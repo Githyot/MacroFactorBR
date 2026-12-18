@@ -13,6 +13,7 @@ struct ActiveWorkoutView: View {
     @State private var confirmDiscard = false
     @State private var summary: Workout?
     @State private var plateTarget: Double?
+    @State private var reordering = false
 
     var body: some View {
         NavigationStack {
@@ -36,9 +37,18 @@ struct ActiveWorkoutView: View {
                 ForEach(Array(w.exercises.enumerated()), id: \.element.id) { i, e in
                     ExerciseSetsCard(index: i, item: e, workout: w, onSetDone: startRest, onPlates: { plateTarget = $0 })
                 }
-                Button("Adicionar exercício", systemImage: "plus") { picking = true }
-                    .buttonStyle(.glass)
-                    .frame(maxWidth: .infinity)
+                Grid(horizontalSpacing: Layout.gap) {
+                    GridRow {
+                        Button("Adicionar exercício", systemImage: "plus") { picking = true }
+                            .buttonStyle(.glass)
+                            .frame(maxWidth: .infinity)
+                        Button("Reordenar", systemImage: "arrow.up.arrow.down") { reordering = true }
+                            .buttonStyle(.glass)
+                            .frame(maxWidth: .infinity)
+                            .disabled(w.exercises.count < 2)
+                    }
+                }
+                .fitting(1, scale: 0.7)
                 Button("Descartar treino", systemImage: "trash", role: .destructive) { confirmDiscard = true }
                     .buttonStyle(.glass)
                     .frame(maxWidth: .infinity)
@@ -79,6 +89,18 @@ struct ActiveWorkoutView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $reordering) {
+            ReorderSheet(title: "Ordem dos exercícios",
+                         items: w.exercises.map { e in
+                             ReorderSheet.Item(id: e.id, title: store.exercisesById[e.exerciseId]?.name ?? e.exerciseId,
+                                               subtitle: "\(e.sets.count) séries")
+                         }) { ids in
+                store.updateActiveWorkout { $0.exercises = $0.exercises.ordered(by: ids) }
+            }
+        }
+        .onChange(of: restEnd) { _, end in
+            WorkoutLiveActivity.shared.setRest(end: end, total: restTotal, store: store)
         }
         .sheet(item: Binding(get: { plateTarget.map { PlateTarget(kg: $0) } }, set: { plateTarget = $0?.kg })) { t in
             PlateCalculatorView(targetKg: t.kg).presentationDetents([.medium])

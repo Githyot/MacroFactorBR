@@ -9,6 +9,7 @@ struct TrainingHomeView: View {
     @State private var showHevy = false
     @State private var confirmReplace: Workout?
     @State private var showHidden = false
+    @State private var reorderingRoutines = false
     /// Pastas recolhidas (guardadas no aparelho).
     @AppStorage("collapsedRoutineFolders") private var collapsedRaw = ""
 
@@ -58,6 +59,8 @@ struct TrainingHomeView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Nova rotina", systemImage: "plus") { editing = Routine(name: "") }
+                        Button("Reordenar rotinas", systemImage: "arrow.up.arrow.down") { reorderingRoutines = true }
+                            .disabled(store.sortedRoutines.count < 2)
                         Button("Programas prontos", systemImage: "books.vertical") { showPrograms = true }
                         Button("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") { showHevy = true }
                     } label: { Label("Adicionar", systemImage: "plus") }
@@ -65,6 +68,15 @@ struct TrainingHomeView: View {
             }
             .sheet(item: $editing) { r in
                 NavigationStack { RoutineEditorView(routine: r) }
+            }
+            .sheet(isPresented: $reorderingRoutines) {
+                ReorderSheet(title: "Ordem das rotinas",
+                             items: store.sortedRoutines.filter { $0.hidden != true }.map {
+                                 ReorderSheet.Item(id: $0.id, title: $0.name.isEmpty ? "Sem nome" : $0.name,
+                                                   subtitle: $0.favorite == true ? "Favorita" : ($0.folder ?? "Minhas rotinas"))
+                             }) { ids in
+                    store.reorderRoutines(ids)
+                }
             }
             .sheet(isPresented: $showPrograms) {
                 NavigationStack { ProgramsView() }
@@ -262,6 +274,7 @@ struct RoutineEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State var routine: Routine
     @State private var picking = false
+    @State private var reordering = false
 
     var body: some View {
         Form {
@@ -269,7 +282,7 @@ struct RoutineEditorView: View {
                 TextField("Nome da rotina (ex.: Peito e tríceps)", text: $routine.name)
                 TextField("Pasta (opcional)", text: Binding($routine.folder, default: ""))
             }
-            Section("Exercícios") {
+            Section {
                 ForEach($routine.exercises) { $re in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(store.exercisesById[re.exerciseId]?.name ?? re.exerciseId).font(.headline).fitting(2, scale: 0.8)
@@ -299,6 +312,25 @@ struct RoutineEditorView: View {
                 .onDelete { routine.exercises.remove(atOffsets: $0) }
                 .onMove { routine.exercises.move(fromOffsets: $0, toOffset: $1) }
                 Button("Adicionar exercício", systemImage: "plus") { picking = true }
+            } header: {
+                HStack {
+                    Text("Exercícios")
+                    Spacer()
+                    if routine.exercises.count > 1 {
+                        Button("Reordenar", systemImage: "arrow.up.arrow.down") { reordering = true }
+                            .font(.subheadline)
+                            .textCase(nil)
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $reordering) {
+            ReorderSheet(title: "Ordem dos exercícios",
+                         items: routine.exercises.map { e in
+                             ReorderSheet.Item(id: e.id, title: store.exercisesById[e.exerciseId]?.name ?? e.exerciseId,
+                                               subtitle: "\(e.sets) séries")
+                         }) { ids in
+                routine.exercises = routine.exercises.ordered(by: ids)
             }
         }
         .scrollContentBackground(.hidden)
@@ -314,7 +346,6 @@ struct RoutineEditorView: View {
                 }
                 .disabled(routine.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            ToolbarItem(placement: .bottomBar) { EditButton() }
         }
         .sheet(isPresented: $picking) {
             NavigationStack {

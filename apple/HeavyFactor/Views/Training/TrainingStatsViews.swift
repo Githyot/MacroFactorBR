@@ -9,10 +9,14 @@ struct WorkoutHistoryView: View {
 
     enum Metric: String, CaseIterable { case volume = "Volume", duration = "Duração", sets = "Séries" }
 
+    @State private var editingWorkout: Workout?
+    @State private var deleting: Workout?
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Layout.gap) {
+            // List (e não ScrollView) para deslizar o treino: Editar à direita, Apagar à esquerda.
+            List {
+                Group {
                     summaryGrid
                     weeklyChart
                     SectionTitle(title: "Treinos", trailing: "\(store.finishedWorkouts.count)")
@@ -20,26 +24,49 @@ struct WorkoutHistoryView: View {
                         Text("Os treinos concluídos aparecem aqui, com volume, duração e recordes.")
                             .font(.subheadline).foregroundStyle(.secondary).glassCard()
                     }
-                    LazyVStack(spacing: Layout.gap) {
-                        ForEach(store.finishedWorkouts.prefix(100)) { w in
-                            NavigationLink { WorkoutDetailView(workout: w) } label: { WorkoutRow(workout: w) }
-                                .buttonStyle(.plain)
-                        }
+                    ForEach(store.finishedWorkouts.prefix(150)) { w in
+                        WorkoutRow(workout: w)
+                            .overlay { NavigationLink { WorkoutDetailView(workout: w) } label: { EmptyView() }.opacity(0) }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button("Apagar", systemImage: "trash", role: .destructive) { deleting = w }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Editar", systemImage: "pencil") { editingWorkout = w }.tint(.blue)
+                            }
+                            .contextMenu {
+                                Button("Editar", systemImage: "pencil") { editingWorkout = w }
+                                Button("Apagar", systemImage: "trash", role: .destructive) { deleting = w }
+                            }
                     }
                 }
-                .padding(Layout.margin)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: Layout.gap / 2, leading: Layout.margin, bottom: Layout.gap / 2, trailing: Layout.margin))
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("Início")
             .toolbar { ToolbarItem(placement: .topBarLeading) { ModeMenu() } }
+            .sheet(item: $editingWorkout) { w in
+                NavigationStack { WorkoutEditView(workout: w) }
+            }
+            .confirmationDialog("Apagar este treino? Não dá para desfazer.",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible) {
+                Button("Apagar treino", role: .destructive) {
+                    if let w = deleting { withAnimation { store.deleteWorkout(w.id) } }
+                    deleting = nil
+                }
+            }
         }
     }
 
     private var summaryGrid: some View {
         let today = DayKey.today
-        let week = TrainingMath.weeklyTotals(store.state.workouts, weeks: 1, today: today).first
+        let week = store.weeklyTotals(weeks: 1).first
         return AdaptiveGrid(minColumnWidth: 140) {
-            StatTile(title: "Sequência", value: "\(TrainingMath.weekStreak(store.state.workouts, today: today)) sem.",
+            StatTile(title: "Sequência", value: "\(store.weekStreak) sem.",
                      detail: "semanas seguidas treinando", symbol: "flame", color: .orange)
             StatTile(title: "Esta semana", value: "\(week?.workouts ?? 0) treinos",
                      detail: "\(formatNumber(week?.volume ?? 0)) kg de volume", symbol: "calendar", color: MacroColor.kcal)
@@ -47,7 +74,7 @@ struct WorkoutHistoryView: View {
     }
 
     private var weeklyChart: some View {
-        let weeks = TrainingMath.weeklyTotals(store.state.workouts, weeks: 12, today: DayKey.today)
+        let weeks = store.weeklyTotals(weeks: 12)
         return VStack(alignment: .leading, spacing: 10) {
             Picker("Métrica", selection: $metric) {
                 ForEach(Metric.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -265,5 +292,81 @@ struct AthleteView: View {
             }
         }
         .glassCard()
+    }
+}
+
+
+/// Editar um treino já concluído: nome, data, duração e as séries.
+struct WorkoutEditView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var workout: Workout
+    @State private var start = Date()
+    @State private var minutes = 60
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Nome", text: $workout.name)
+                DatePicker("Início", selection: $start)
+                    .environment(\.locale, Locale(identifier: "pt_BR"))
+                Stepper("Duração: \(minutes) min", value: $minutes, in: 1...600, step: 5)
+            }
+            ForEach($workout.exercises) { $e in
+                Section {
+                    ForEach(Array(e.sets.indices), id: \.self) { i in
+                        SetEditRow(index: i, set: $e.sets[i])
+                    }
+                    .onDelete { e.sets.remove(atOffsets: $0) }
+                    Button("Adicionar série", systemImage: "plus") {
+                        var s = e.sets.last ?? WorkoutSet()
+                        s.done = true
+                        e.sets.append(s)
+                    }
+                } header: {
+                    Text(store.exercisesById[e.exerciseId]?.name ?? e.exerciseId)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Editar treino")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            start = workout.startDate
+            minutes = max(1, workout.durationMin())
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Salvar", systemImage: "checkmark") {
+                    var w = workout
+                    w.startedAt = ISODate.string(start)
+                    w.endedAt = ISODate.string(start.addingTimeInterval(TimeInterval(minutes * 60)))
+                    w.exercises.removeAll { $0.sets.isEmpty }
+                    store.updateWorkout(w)
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+private struct SetEditRow: View {
+    var index: Int
+    @Binding var set: WorkoutSet
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(set.type.badge ?? "\(index + 1)").foregroundStyle(.secondary).frame(width: 24)
+            if set.durationSec != nil {
+                DecimalField(title: "", value: Binding(get: { set.durationSec.map(Double.init) },
+                                                       set: { set.durationSec = $0.map { Int($0) } }), unit: "s")
+            } else {
+                DecimalField(title: "", value: $set.weightKg, unit: "kg")
+                DecimalField(title: "", value: Binding(get: { set.reps.map(Double.init) },
+                                                       set: { set.reps = $0.map { Int($0) } }), unit: "reps")
+            }
+        }
     }
 }

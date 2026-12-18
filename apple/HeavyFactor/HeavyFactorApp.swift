@@ -104,11 +104,9 @@ struct ActiveWorkoutAccessory: ViewModifier {
                             Image(systemName: "dumbbell.fill").foregroundStyle(Color.accentColor)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(w.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                                    let s = Int(ctx.date.timeIntervalSince(w.startDate))
-                                    Text(String(format: "%d:%02d:%02d · %d séries", s / 3600, s / 60 % 60, s % 60, w.completedSets))
-                                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                                }
+                                // Contador do sistema: não redesenha a tela a cada segundo.
+                                Text("\(Text(w.startDate, style: .timer)) · \(w.completedSets) séries")
+                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                             }
                             Spacer(minLength: 8)
                             Text("Continuar").font(.subheadline.weight(.semibold))
@@ -127,5 +125,8 @@ struct ActiveWorkoutAccessory: ViewModifier {
         .onChange(of: store.state.activeWorkout?.id) { old, new in
             if new != nil, old != new { show = true }
         }
+        // Dynamic Island e tela bloqueada acompanham o treino.
+        .onChange(of: store.state.activeWorkout) { _, _ in WorkoutLiveActivity.shared.sync(store) }
+        .task { WorkoutLiveActivity.shared.sync(store) }
     }
 }

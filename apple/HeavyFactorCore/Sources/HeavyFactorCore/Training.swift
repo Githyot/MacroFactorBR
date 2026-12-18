@@ -217,6 +217,8 @@ public struct Routine: Codable, Hashable, Identifiable, Sendable {
     public var favorite: Bool?
     /// Some da aba Treino (continua salva; "Mostrar ocultas" traz de volta).
     public var hidden: Bool?
+    /// Posição escolhida em "Reordenar rotinas" (sem valor = ordem alfabética, depois das ordenadas).
+    public var order: Int?
 
     public init(id: String = UUID().uuidString, name: String, exercises: [RoutineExercise] = [], folder: String? = nil) {
         self.id = id

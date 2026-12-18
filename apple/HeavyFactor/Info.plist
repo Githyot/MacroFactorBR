@@ -30,6 +30,8 @@
 	<string>O HeavyFactor grava no Apple Saúde as pesagens e os treinos de musculação (com as calorias gastas) que você registra no app.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Para escolher a foto de uma tabela nutricional.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>

@@ -65,6 +65,10 @@ jobs:
           cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
           # Assinatura ad hoc só para gravar os entitlements (Apple Saúde) no binário:
           # o AltStore/Sideloadly lê daqui na hora de assinar com o seu Apple ID.
+          # Extensões (Live Activity) primeiro, depois o app.
+          for ext in Payload/HeavyFactor.app/PlugIns/*.appex; do
+            [ -e "$ext" ] && codesign --force --sign - --timestamp=none "$ext"
+          done
           codesign --force --sign - --entitlements HeavyFactor/HeavyFactor.entitlements \
             --timestamp=none Payload/HeavyFactor.app
           codesign -d --entitlements - Payload/HeavyFactor.app

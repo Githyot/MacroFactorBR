@@ -21,9 +21,11 @@ targets:
     platform: iOS
     sources:
       - path: HeavyFactor
+      - path: Shared
     dependencies:
       - package: HeavyFactorCore
       - sdk: HealthKit.framework
+      - target: HeavyFactorWidgets
     entitlements:
       path: HeavyFactor/HeavyFactor.entitlements
       properties:
@@ -39,6 +41,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiredDeviceCapabilities: [healthkit]
+        NSSupportsLiveActivities: true
         NSCameraUsageDescription: O HeavyFactor usa a câmera para ler códigos de barras e tabelas nutricionais.
         NSPhotoLibraryUsageDescription: Para escolher a foto de uma tabela nutricional.
         NSHealthShareUsageDescription: O HeavyFactor lê seu peso, altura, % de gordura, sexo, data de nascimento e passos do Apple Saúde para calcular calorias e macros automaticamente.
@@ -52,6 +55,29 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         ENABLE_PREVIEWS: YES
+  HeavyFactorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HeavyFactorWidgets
+      - path: Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: HeavyFactorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: HeavyFactor
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.heavyfactor.app.widgets
+        PRODUCT_NAME: HeavyFactorWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
 schemes:
   HeavyFactor:
     build:
