@@ -8,16 +8,21 @@ set -euo pipefail
 api="https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query"
 
 query() {
-  local body
+  local body out status
   body=$(jq -n --arg q "$1" '{query: $q}')
-  curl -sS --fail-with-body -X POST "$api" \
+  out=$(mktemp)
+  status=$(curl -sS -o "$out" -w '%{http_code}' -X POST "$api" \
     -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
     -H 'Content-Type: application/json' \
-    -d "$body"
+    -d "$body")
+  if [ "${status:0:1}" != "2" ]; then
+    echo "::error::A API do Supabase respondeu $status: $(cat "$out")" >&2
+    return 1
+  fi
+  cat "$out"
 }
 
-query "create schema if not exists supabase_migrations;
-create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);" >/dev/null
+query "create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)" >/dev/null
 
 applied=$(query "select version from supabase_migrations.schema_migrations" | jq -r '.[].version')
 
