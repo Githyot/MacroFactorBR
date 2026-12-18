@@ -64,15 +64,19 @@ struct DiaryView: View {
         let n = store.totals(on: date)
         let t = store.targets
         let day = store.dayTargets(on: date)
+        let foods = store.foodsById
+        let sugar = store.entries(on: date).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId]).sugarForDisplay ?? 0) }
         return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
             GridRow {
                 MacroCell(label: "Calorias", value: n[.kcal] ?? 0, goal: Double(day?.kcal ?? 0), unit: "kcal", color: MacroColor.kcal)
-                    .gridCellColumns(3)
+                    .gridCellColumns(4)
             }
             GridRow {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
+                // Açúcar: limite de 10% das calorias (OMS). Conta o adicionado do rótulo; sem ele, o total.
+                MacroCell(label: "Açúcar", value: sugar, goal: Double(day?.kcal ?? 0) * 0.10 / 4, color: MacroColor.sugar)
             }
             if store.profile?.carbCycling == true {
                 GridRow {
@@ -93,7 +97,7 @@ struct DiaryView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.tint)
                     }
-                    .gridCellColumns(3)
+                    .gridCellColumns(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -121,8 +125,7 @@ struct DiaryView: View {
                         Spacer(minLength: 8)
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit()
-                            Text("P \(formatNumber(n[.protein] ?? 0))  C \(formatNumber(n[.carbs] ?? 0))  G \(formatNumber(n[.fat] ?? 0))")
-                                .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                            MacroLine(n: n)
                         }
                         .fitting(1, scale: 0.7)
                     }
@@ -147,8 +150,10 @@ struct DiaryView: View {
                 Label(meal.label, systemImage: meal.symbol).font(.subheadline.weight(.semibold))
                 Spacer(minLength: 8)
                 if !items.isEmpty {
-                    Text("\(formatNumber(totals[.kcal] ?? 0)) kcal · P \(formatNumber(totals[.protein] ?? 0)) g")
-                        .font(.caption).monospacedDigit()
+                    HStack(spacing: 6) {
+                        Text("\(formatNumber(totals[.kcal] ?? 0)) kcal").font(.caption).monospacedDigit()
+                        MacroLine(n: totals)
+                    }
                 }
             }
             .fitting(1, scale: 0.7)

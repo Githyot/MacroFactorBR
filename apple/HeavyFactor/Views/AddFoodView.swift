@@ -186,8 +186,7 @@ struct FoodSearchList: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(formatNumber(food.per100g[.kcal] ?? 0)) kcal").monospacedDigit()
-                    Text("P \(formatNumber(food.per100g[.protein] ?? 0, digits: 1)) g / 100 g")
-                        .font(.caption2).foregroundStyle(MacroColor.protein)
+                    MacroLine(n: food.per100g, suffix: "/100 g")
                 }
                 .fitting(1, scale: 0.7)
             }
@@ -294,8 +293,7 @@ struct SavedMealRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit()
-                Text("P \(formatNumber(n[.protein] ?? 0)) g · \(meal.items.count) itens")
-                    .font(.caption2).foregroundStyle(MacroColor.protein)
+                MacroLine(n: n)
             }
             .fitting(1, scale: 0.7)
         }
@@ -641,7 +639,11 @@ struct FoodPickerSheet: View {
                     if let c = food.category { Text(c).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 8)
-                Text("\(formatNumber(food.per100g[.kcal] ?? 0)) kcal").monospacedDigit().foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(formatNumber(food.per100g[.kcal] ?? 0)) kcal").monospacedDigit()
+                    MacroLine(n: food.per100g, suffix: "/100 g")
+                }
+                .fitting(1, scale: 0.7)
             }
         }
         .tint(.primary)

@@ -158,3 +158,33 @@ struct DecimalField: View {
         v.map { formatNumber($0, digits: 2) }?.replacingOccurrences(of: ".", with: "") ?? ""
     }
 }
+
+extension Dictionary where Key == NutrientKey, Value == Double {
+    /// Açúcar para mostrar nas listas: o adicionado do rótulo; sem ele, o total. A TACO não tem açúcar (nil).
+    var sugarForDisplay: Double? { self[.addedSugars] ?? self[.sugars] }
+}
+
+/// "P 5  C 52  G 2  Aç 1" com a cor de cada macro, para bater o olho e ver o que pesa no alimento.
+struct MacroLine: View {
+    var n: Nutrients
+    var suffix: String? = nil
+    var font: Font = .caption2
+
+    var body: some View {
+        HStack(spacing: 6) {
+            part("P", n[.protein] ?? 0, MacroColor.protein)
+            part("C", n[.carbs] ?? 0, MacroColor.carbs)
+            part("G", n[.fat] ?? 0, MacroColor.fat)
+            if let sugar = n.sugarForDisplay { part("Aç", sugar, MacroColor.sugar) }
+            if let suffix { Text(suffix).foregroundStyle(.secondary) }
+        }
+        .font(font)
+        .monospacedDigit()
+    }
+
+    private func part(_ letter: String, _ v: Double, _ color: Color) -> some View {
+        Text("\(letter) \(formatNumber(v, digits: v < 10 && v > 0 && v.rounded() != v ? 1 : 0))")
+            .fontWeight(.semibold)
+            .foregroundStyle(color)
+    }
+}
