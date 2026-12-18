@@ -55,6 +55,7 @@ struct ProfileForm: View {
                     .listRowInsets(EdgeInsets())
                 } footer: {
                     Text(imported ?? "Lê peso, altura, % de gordura, sexo e data de nascimento, e liga a sincronização do peso.")
+                        .foregroundStyle(health.lastError != nil && imported != nil ? .red : .secondary)
                 }
             }
 
@@ -152,7 +153,11 @@ struct ProfileForm: View {
     private func importFromHealth() async {
         importing = true
         defer { importing = false }
-        guard await health.requestAuthorization() else { return }
+        imported = nil
+        guard await health.requestAuthorization() else {
+            imported = health.lastError ?? "Não foi possível abrir o Apple Saúde."
+            return
+        }
         let info = await health.readBodyInfo()
         if let d = info.birthDate { p.birthDate = d }
         if let s = info.sex { p.sex = s }

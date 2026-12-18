@@ -41,9 +41,37 @@ final class HealthService {
             lastError = nil
             return true
         } catch {
-            lastError = error.localizedDescription
+            lastError = Self.explain(error)
             return false
         }
+    }
+
+    /// Mensagem de erro com a causa provável quando o app foi reinstalado por fora da App Store.
+    static func explain(_ error: Error) -> String {
+        let base = error.localizedDescription
+        switch provisioningHasHealthKit {
+        case false?:
+            return "O Apple Saúde recusou o acesso: o perfil de assinatura que instalou o app (AltStore) não inclui a permissão do Saúde. Erro: \(base)"
+        case true?:
+            return "O Apple Saúde recusou o acesso, embora a assinatura inclua o Saúde. Erro: \(base)"
+        case nil:
+            return "O Apple Saúde recusou o acesso. Erro: \(base)"
+        }
+    }
+
+    /// Lê o perfil de assinatura embutido no app (o AltStore cria um ao instalar) e diz se ele libera o HealthKit.
+    /// nil quando não há perfil (App Store, TestFlight, simulador).
+    static var provisioningHasHealthKit: Bool? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .isoLatin1),
+              let start = text.range(of: "<?xml"), let end = text.range(of: "</plist>"),
+              start.lowerBound < end.upperBound,
+              let plistData = String(text[start.lowerBound..<end.upperBound]).data(using: .isoLatin1),
+              let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
+              let ents = plist["Entitlements"] as? [String: Any]
+        else { return nil }
+        return (ents["com.apple.developer.healthkit"] as? Bool) == true
     }
 
     var canWriteWeight: Bool { store.authorizationStatus(for: bodyMass) == .sharingAuthorized }
