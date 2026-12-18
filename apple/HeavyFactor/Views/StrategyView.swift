@@ -1,94 +1,665 @@
+import Charts
 import HeavyFactorCore
 import SwiftUI
 
-/// Estratégia: objetivo, ritmo, proteína e a explicação de cada número da meta.
+private let ptBR = Locale(identifier: "pt_BR")
+
+private func shortDate(_ key: String) -> String {
+    DayKey.date(key).formatted(.dateTime.day().month(.abbreviated).locale(ptBR))
+}
+
+private func longDate(_ key: String) -> String {
+    DayKey.date(key).formatted(.dateTime.day().month(.abbreviated).year().locale(ptBR))
+}
+
+private func signed(_ v: Double, digits: Int) -> String {
+    "\(v > 0 ? "+" : v < 0 ? "−" : "")\(formatNumber(abs(v), digits: digits))"
+}
+
+/// Estratégia no estilo MacroFactor: contagem até o check-in, programa da semana, meta, gasto e históricos.
 struct StrategyView: View {
     @Environment(AppStore.self) private var store
+    @State private var sheet: StrategySheet?
+
+    enum StrategySheet: String, Identifiable {
+        case checkIn, goal, program
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let p = store.profile, let t = store.targets {
                     VStack(alignment: .leading, spacing: Layout.gap) {
-                        targetsGrid(t)
+                        header
+                        programCard(t, p)
                         goalCard(p)
-                        adaptiveCard
-                        explanation(t, p)
+                        expenditureCard
+                        bodyLink
+                        if !store.state.goalHistory.isEmpty { goalHistory }
+                        if !store.state.checkIns.isEmpty { checkInHistory(p) }
+                        explanation(p)
                     }
                     .padding(Layout.margin)
                 }
             }
             .screenBackground()
             .navigationTitle("Estratégia")
-        }
-    }
-
-    private func targetsGrid(_ t: Targets) -> some View {
-        AdaptiveGrid(minColumnWidth: 140) {
-            StatTile(title: "Calorias", value: "\(formatNumber(Double(t.kcal)))", detail: "kcal por dia", symbol: "flame", color: MacroColor.kcal)
-            StatTile(title: "Proteína", value: "\(t.protein) g", detail: "\(t.proteinPerMeal) g por refeição", symbol: "bolt.heart", color: MacroColor.protein)
-            StatTile(title: "Carboidrato", value: "\(t.carbs) g", detail: "o restante das calorias", symbol: "leaf", color: MacroColor.carbs)
-            StatTile(title: "Gordura", value: "\(t.fat) g", detail: "mínimo 0,6 g/kg", symbol: "drop", color: MacroColor.fat)
-        }
-    }
-
-    private func goalCard(_ profile: Profile) -> some View {
-        var p = profile
-        return VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(title: "Objetivo")
-            Picker("Objetivo", selection: Binding(get: { profile.goal }, set: { p.goal = $0; store.saveProfile(p) })) {
-                ForEach(Goal.allCases, id: \.self) { Text($0 == .bulk ? "Massa" : $0 == .cut ? "Definição" : "Recomp.").tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Text(profile.goal.description).font(.footnote).foregroundStyle(.secondary)
-
-            if profile.goal == .bulk {
-                Picker("Nível de treino", selection: Binding(get: { profile.trainingLevel }, set: { p.trainingLevel = $0; store.saveProfile(p) })) {
-                    ForEach(TrainingLevel.allCases, id: \.self) { Text($0.label).tag($0) }
+            .sheet(item: $sheet) { s in
+                switch s {
+                case .checkIn: CheckInView()
+                case .goal: GoalEditor()
+                case .program: ProgramEditor()
                 }
             }
+        }
+    }
 
-            Divider()
-            HStack {
-                Text("Proteína").fitting()
+    // MARK: Contagem até o check-in
+
+    private var header: some View {
+        let due = store.checkInDue
+        let days = store.daysUntilCheckIn
+        return VStack(spacing: Layout.gap) {
+            ZStack {
+                Ring(progress: due ? 1 : days.map { Double(7 - $0) / 7 } ?? 0, color: MacroColor.carbs, lineWidth: 10)
+                VStack(spacing: 2) {
+                    if due {
+                        Text("Check-in").font(.title.weight(.heavy))
+                        Text("disponível hoje").font(.subheadline).foregroundStyle(.secondary)
+                    } else if let days {
+                        Text(days == 1 ? "1 DIA" : "\(days) DIAS").font(.title.weight(.heavy)).monospacedDigit()
+                        Text("até o check-in").font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text("Primeira semana").font(.title3.weight(.bold))
+                        Text("registre peso e diário").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .fitting(1, scale: 0.6)
+                .padding(28)
+            }
+            .frame(width: 190, height: 190)
+            .frame(maxWidth: .infinity)
+
+            HStack(spacing: 12) {
+                Button { sheet = .goal } label: { Label("Meta", systemImage: "scope") }
+                    .buttonStyle(.glass)
+                Button { sheet = .checkIn } label: { Label("Check-in", systemImage: "calendar.badge.checkmark") }
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    // MARK: Programa da semana
+
+    private func programCard(_ t: Targets, _ p: Profile) -> some View {
+        let days = ["S", "T", "Q", "Q", "S", "S", "D"]
+        let since = store.lastCheckIn.map { "\(shortDate($0.date)) – agora" } ?? "Até o primeiro check-in"
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Programa do coach").font(.title3.weight(.semibold))
+                Text(since).font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 6) {
+                ForEach(0..<7, id: \.self) { i in
+                    VStack(spacing: 4) {
+                        Text("\(t.kcal)").font(.caption2.weight(.semibold)).monospacedDigit()
+                            .padding(.horizontal, 4).padding(.vertical, 3)
+                            .frame(maxWidth: .infinity)
+                            .background(MacroColor.kcal.opacity(0.85), in: Capsule())
+                            .foregroundStyle(.white)
+                        block("\(t.protein) P", MacroColor.protein, height: 54)
+                        block("\(t.fat) G", MacroColor.fat, height: 40)
+                        block("\(t.carbs) C", MacroColor.carbs, height: 48)
+                        Text(days[i]).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .fitting(1, scale: 0.5)
+                }
+            }
+            Text("\(p.macroProgram?.label ?? MacroProgram.balanced.label) · proteína \(formatNumber(p.proteinPerKg, digits: 1)) g/kg · check-in toda \(Coach.weekdayName(p.checkInWeekday ?? 2))")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button { sheet = .program } label: { Label("Editar programa", systemImage: "pencil") }
+                .buttonStyle(.glass)
+        }
+        .glassCard()
+    }
+
+    private func block(_ text: String, _ color: Color, height: CGFloat) -> some View {
+        Text(text).font(.caption2.weight(.semibold)).monospacedDigit()
+            .foregroundStyle(.black.opacity(0.8))
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(color, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    // MARK: Meta
+
+    private func goalCard(_ p: Profile) -> some View {
+        let weight = store.trendWeight ?? p.weightKg
+        let r = Coach.rate(p, weightKg: weight)
+        let title: String = switch p.goal {
+        case .cut: "Meta de perda de peso"
+        case .bulk: "Meta de ganho de massa"
+        case .recomp: "Manutenção / recomposição"
+        }
+        let since = store.state.goalHistory.last.map { "\(shortDate($0.start)) – agora" } ?? p.goal.label
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.weight(.semibold))
+                Text(since).font(.subheadline).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                stat(p.goalWeightKg.map { formatNumber($0, digits: 1) } ?? "–", unit: "kg", label: "Peso alvo")
                 Spacer(minLength: 8)
-                Text("\(formatNumber(profile.proteinPerKg, digits: 1)) g/kg").monospacedDigit().bold()
-                Stepper("", value: Binding(get: { profile.proteinPerKg }, set: { p.proteinPerKg = $0; store.saveProfile(p) }),
-                        in: 1.6...3.0, step: 0.1)
-                    .labelsHidden()
+                stat(signed(r.pct / 100 * weight, digits: 2), unit: "kg", label: "Por semana")
+                Spacer(minLength: 8)
+                stat(signed(r.pct, digits: 2), unit: "%", label: "Do peso/semana")
             }
-            Toggle("Ciclo de carboidrato (mais nos dias de treino)",
-                   isOn: Binding(get: { profile.carbCycling }, set: { p.carbCycling = $0; store.saveProfile(p) }))
-            if profile.carbCycling {
-                Stepper("Treinos por semana: \(profile.trainingDays)",
-                        value: Binding(get: { profile.trainingDays }, set: { p.trainingDays = $0; store.saveProfile(p) }), in: 1...6)
+            if r.goalReached {
+                Label("Peso alvo alcançado: calorias de manutenção.", systemImage: "checkmark.seal")
+                    .font(.footnote).foregroundStyle(MacroColor.carbs)
+            }
+            Button { sheet = .goal } label: { Label("Editar meta", systemImage: "pencil") }
+                .buttonStyle(.glass)
+        }
+        .glassCard()
+    }
+
+    private func stat(_ value: String, unit: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+                Text(unit).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .fitting(1, scale: 0.6)
+    }
+
+    // MARK: Gasto
+
+    private var expenditureCard: some View {
+        let e = store.expenditure
+        let series = (e?.series ?? []).suffix(90)
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Gasto diário", trailing: e.map { "\(formatNumber(Double($0.tdee))) kcal" })
+            if let e {
+                Text(expenditureStatus(e)).font(.subheadline).foregroundStyle(.secondary)
+                if series.count >= 2 {
+                    Chart(Array(series), id: \.date) { pt in
+                        LineMark(x: .value("Dia", DayKey.date(pt.date)), y: .value("kcal", pt.kcal))
+                            .foregroundStyle(MacroColor.kcal)
+                            .interpolationMethod(.monotone)
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .frame(height: 140)
+                }
+            }
+            Toggle(isOn: Binding(get: { store.state.expenditureDynamic }, set: { v in store.update { $0.expenditureDynamic = v } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Gasto dinâmico")
+                    Text("Aprende com o diário e o peso. Desligado, usa só a fórmula.").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .glassCard()
     }
 
-    private var adaptiveCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title: "Gasto adaptativo")
-            switch store.adaptive {
-            case let .ok(tdee, weekly, avg, days):
-                Text("Pelos últimos \(days) dias registrados (média \(formatNumber(Double(avg))) kcal) e pela tendência do peso (\(weekly >= 0 ? "+" : "")\(formatNumber(weekly * 1000)) g/semana), seu gasto real é \(formatNumber(Double(tdee))) kcal. As metas já usam esse valor.")
-                    .font(.subheadline)
-            case let .insufficient(days, weighIns):
-                Text("Para calcular seu gasto real o app precisa de \(WeightMath.minLoggedDays) dias com o diário completo e \(WeightMath.minWeighIns) pesagens nas últimas 4 semanas. Agora: \(days) dias e \(weighIns) pesagens. Com o Apple Saúde ligado as pesagens entram sozinhas.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+    private func expenditureStatus(_ e: ExpenditureEstimate) -> String {
+        if !store.state.expenditureDynamic { return "Pela fórmula (taxa basal × atividade)." }
+        if e.isCalibrated {
+            return "Calibrado pelos seus dados: \(e.loggedDays) dias de diário e \(e.weighIns) pesagens nas últimas 3 semanas. Começou em \(formatNumber(Double(e.formulaTdee))) kcal pela fórmula."
+        }
+        if e.isAdaptive {
+            return "Calibrando: \(e.updatedDays) dias de ajuste. Continue registrando; em ~2 semanas fica preciso."
+        }
+        return "Ainda pela fórmula. O gasto começa a se ajustar com \(Expenditure.minLoggedInWindow) dias de diário completo (\(e.loggedDays) até agora) e \(Expenditure.minWeighIns) pesagens (\(e.weighIns))."
+    }
+
+    private var bodyLink: some View {
+        NavigationLink { BodyDataView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "figure.arms.open").font(.title2).foregroundStyle(MacroColor.weight).frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Gordura, medidas e exportação").font(.headline)
+                    let bf = store.bodyFatNow
+                    Text(bf.pct.map { "Gordura agora: \(formatNumber($0, digits: 1))%" } ?? "Registre sua % de gordura e medidas")
+                        .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .glassCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Históricos
+
+    private var goalHistory: some View {
+        let periods = store.state.goalHistory.sorted { $0.start > $1.start }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Histórico de metas")
+            ForEach(Array(periods.enumerated()), id: \.element.id) { i, g in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(longDate(g.start)) – \(i == 0 ? "agora" : longDate(periods[i - 1].start))")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("\(formatNumber(g.startWeightKg, digits: 1)) kg").font(.title3.weight(.semibold))
+                    }
+                    Spacer(minLength: 8)
+                    Text(g.goal == .cut ? "Perda" : g.goal == .bulk ? "Ganho" : "Manutenção").foregroundStyle(.secondary)
+                    if i == 0 { Image(systemName: "hourglass").foregroundStyle(.secondary) }
+                }
+                if i < periods.count - 1 { Divider() }
             }
         }
         .glassCard()
     }
 
-    private func explanation(_ t: Targets, _ p: Profile) -> some View {
+    private func checkInHistory(_ p: Profile) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "Check-ins")
+            ForEach(store.sortedCheckIns.prefix(12)) { c in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(longDate(c.date)).font(.subheadline.weight(.semibold))
+                        Spacer(minLength: 8)
+                        Text("\(c.kcal) kcal").monospacedDigit().foregroundStyle(MacroColor.kcal)
+                    }
+                    Text("\(formatNumber(c.trendWeightKg, digits: 1)) kg\(c.bodyFatPct.map { " · \(formatNumber($0, digits: 1))% gordura" } ?? "") · gasto \(c.tdee) · P \(c.protein) G \(c.fat) C \(c.carbs)")
+                        .font(.caption).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+                }
+                .contextMenu {
+                    Button("Apagar check-in", systemImage: "trash", role: .destructive) { store.deleteCheckIn(c.date) }
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    private func explanation(_ p: Profile) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "De onde vêm os números")
-            ForEach(t.explanation(for: p), id: \.self) { line in
+            let lines = (store.lastCheckIn ?? store.previewCheckIn()).map { Coach.explain($0, sex: p.sex) } ?? []
+            ForEach(lines, id: \.self) { line in
                 Label { Text(line).font(.subheadline) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(.secondary) }
             }
         }
         .glassCard()
+    }
+}
+
+// MARK: - Check-in
+
+/// Check-in semanal: mostra o que mudou (peso, gordura, gasto) e as metas novas antes de aplicar.
+struct CheckInView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var bodyFat: Double?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let c = store.previewCheckIn(extraBodyFat: bodyFat.flatMap { (3...60).contains($0) ? $0 : nil }) {
+                    Section("Corpo") {
+                        LabeledContent("Peso de tendência", value: "\(formatNumber(c.trendWeightKg, digits: 1)) kg")
+                        LabeledContent("Mudança por semana", value: "\(signed(c.weeklyChangeKg * 1000, digits: 0)) g")
+                        if let bf = c.bodyFatPct {
+                            LabeledContent("Gordura corporal", value: "\(formatNumber(bf, digits: 1))%")
+                            if let lean = c.leanMassKg { LabeledContent("Massa magra", value: "\(formatNumber(lean, digits: 1)) kg") }
+                        }
+                        DecimalField(title: "Gordura medida hoje (opcional)", value: $bodyFat, unit: "%")
+                    }
+                    Section("Energia") {
+                        LabeledContent("Gasto diário", value: "\(c.tdee) kcal")
+                        if let avg = c.avgIntake { LabeledContent("Você comeu em média", value: "\(avg) kcal") }
+                        LabeledContent("Ritmo", value: c.goalReached ? "Manutenção" : "\(signed(c.weeklyRatePct, digits: 2))% do peso/semana")
+                    }
+                    Section("Metas da semana") {
+                        LabeledContent("Calorias") {
+                            HStack(spacing: 6) {
+                                if let prev = c.previousKcal, prev != c.kcal {
+                                    Text("\(prev)").strikethrough().foregroundStyle(.secondary)
+                                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Text("\(c.kcal) kcal").bold().foregroundStyle(MacroColor.kcal)
+                            }
+                            .monospacedDigit()
+                        }
+                        LabeledContent("Proteína", value: "\(c.protein) g")
+                        LabeledContent("Gordura", value: "\(c.fat) g")
+                        LabeledContent("Carboidrato", value: "\(c.carbs) g")
+                    }
+                    Section("Por quê") {
+                        ForEach(Coach.explain(c, sex: store.profile?.sex ?? .male), id: \.self) { Text($0).font(.subheadline) }
+                    }
+                } else {
+                    Text("Configure o perfil primeiro.")
+                }
+            }
+            .navigationTitle("Check-in semanal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Aplicar", systemImage: "checkmark") {
+                        let bf = bodyFat.flatMap { (3...60).contains($0) ? $0 : nil }
+                        if let c = store.previewCheckIn(extraBodyFat: bf) { store.applyCheckIn(c, bodyFatMeasured: bf) }
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Editar meta
+
+struct GoalEditor: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = Profile()
+    @State private var goalWeight: Double?
+    @State private var customRate = false
+    @State private var rate = 0.5
+    @State private var loaded = false
+
+    private var weight: Double { store.trendWeight ?? draft.weightKg }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Objetivo", selection: $draft.goal) {
+                        ForEach(Goal.allCases, id: \.self) { Text($0 == .bulk ? "Ganhar" : $0 == .cut ? "Perder" : "Manter").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(draft.goal.description).font(.footnote).foregroundStyle(.secondary)
+                    if draft.goal == .bulk {
+                        Picker("Nível de treino", selection: $draft.trainingLevel) {
+                            ForEach(TrainingLevel.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                    }
+                }
+                if draft.goal != .recomp {
+                    Section {
+                        DecimalField(title: "Peso alvo (opcional)", value: $goalWeight, unit: "kg")
+                    } footer: {
+                        Text(goalWeightNote)
+                    }
+                    Section {
+                        Toggle("Escolher o ritmo", isOn: $customRate)
+                        if customRate {
+                            let range = Coach.rateRange(draft.goal)
+                            VStack(alignment: .leading) {
+                                Text("\(formatNumber(rate, digits: 2))% do peso por semana (\(formatNumber(rate / 100 * weight * 1000)) g)")
+                                    .monospacedDigit()
+                                Slider(value: $rate, in: range, step: 0.05)
+                            }
+                        } else {
+                            LabeledContent("Recomendado", value: "\(formatNumber(Coach.recommendedRatePct(draft), digits: 2))% por semana")
+                        }
+                    } header: {
+                        Text("Ritmo")
+                    } footer: {
+                        Text(draft.goal == .bulk
+                             ? "Ganho lento favorece massa magra. Acima de 0,5% por semana o excesso tende a virar gordura."
+                             : "Até ~1% por semana preserva massa magra com proteína alta e treino.")
+                    }
+                }
+            }
+            .navigationTitle("Meta")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar", systemImage: "checkmark") {
+                        var p = draft
+                        p.goalWeightKg = draft.goal == .recomp ? nil : goalWeight.flatMap { (30...300).contains($0) ? $0 : nil }
+                        p.weeklyRatePct = customRate && draft.goal != .recomp ? rate : nil
+                        store.saveProfile(p)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                guard !loaded, let p = store.profile else { return }
+                loaded = true
+                draft = p
+                goalWeight = p.goalWeightKg
+                customRate = p.weeklyRatePct != nil
+                rate = p.weeklyRatePct ?? max(Coach.recommendedRatePct(p), 0.1)
+            }
+            .onChange(of: draft.goal) { _, g in
+                let r = Coach.rateRange(g)
+                if g != .recomp { rate = min(max(rate, r.lowerBound), r.upperBound) }
+            }
+        }
+    }
+
+    private var goalWeightNote: String {
+        guard let gw = goalWeight else { return "Sem peso alvo, o ritmo vale até você mudar a meta." }
+        if (draft.goal == .bulk && gw <= weight) || (draft.goal == .cut && gw >= weight) {
+            return "Com \(formatNumber(weight, digits: 1)) kg de tendência esse alvo já foi alcançado: as calorias ficam em manutenção."
+        }
+        let r = Coach.rate(draft, weightKg: weight).pct
+        let perWeek = abs(customRate ? rate : (r == 0 ? Coach.recommendedRatePct(draft) : abs(r))) / 100 * weight
+        guard perWeek > 0 else { return "" }
+        let weeks = Int((abs(gw - weight) / perWeek).rounded(.up))
+        return "Faltam \(formatNumber(abs(gw - weight), digits: 1)) kg: cerca de \(weeks) semanas nesse ritmo. Ao chegar, o plano vira manutenção."
+    }
+}
+
+// MARK: - Editar programa
+
+struct ProgramEditor: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = Profile()
+    @State private var program = MacroProgram.balanced
+    @State private var weekday = 2
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Divisão dos macros") {
+                    Picker("Programa", selection: $program) {
+                        ForEach(MacroProgram.allCases, id: \.self) { m in
+                            VStack(alignment: .leading) {
+                                Text(m.label)
+                                Text(m.description).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .tag(m)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+                Section {
+                    Stepper("Proteína: \(formatNumber(draft.proteinPerKg, digits: 1)) g/kg", value: $draft.proteinPerKg, in: 1.6...3.0, step: 0.1)
+                        .monospacedDigit()
+                    Stepper("Refeições por dia: \(draft.mealsPerDay)", value: $draft.mealsPerDay, in: 2...8)
+                } footer: {
+                    Text("A proteína vem primeiro; a gordura nunca fica abaixo de 0,6 g/kg; o carboidrato recebe o resto. Com gordura corporal alta, a proteína é calculada pela massa magra.")
+                }
+                Section {
+                    Toggle("Ciclo de carboidrato (mais nos dias de treino)", isOn: $draft.carbCycling)
+                    if draft.carbCycling {
+                        Stepper("Treinos por semana: \(draft.trainingDays)", value: $draft.trainingDays, in: 1...6)
+                    }
+                }
+                Section {
+                    Picker("Dia do check-in", selection: $weekday) {
+                        ForEach([2, 3, 4, 5, 6, 7, 1], id: \.self) { Text(Coach.weekdayName($0).capitalized).tag($0) }
+                    }
+                } footer: {
+                    Text("Toda semana, nesse dia, o app revisa peso, gordura e gasto e propõe as metas novas.")
+                }
+            }
+            .navigationTitle("Programa")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar", systemImage: "checkmark") {
+                        var p = draft
+                        p.macroProgram = program
+                        p.checkInWeekday = weekday
+                        store.saveProfile(p)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                guard !loaded, let p = store.profile else { return }
+                loaded = true
+                draft = p
+                program = p.macroProgram ?? .balanced
+                weekday = p.checkInWeekday ?? 2
+            }
+        }
+    }
+}
+
+// MARK: - Gordura, medidas e exportação
+
+struct BodyDataView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
+    @State private var newFat: Double?
+    @State private var fatDate = Date.now
+    @State private var editingMeasurement: BodyMeasurement?
+    @State private var exporting = false
+    @State private var exportURL: URL?
+
+    var body: some View {
+        Form {
+            Section {
+                let now = store.bodyFatNow
+                LabeledContent("Agora", value: now.pct.map { "\(formatNumber($0, digits: 1))%" } ?? "–")
+                DecimalField(title: "Nova medição", value: $newFat, unit: "%")
+                DatePicker("Dia", selection: $fatDate, in: ...Date.now, displayedComponents: .date)
+                    .environment(\.locale, ptBR)
+                Button("Registrar gordura", systemImage: "plus") {
+                    if let v = newFat, (3...60).contains(v) {
+                        store.logBodyFat(v, date: DayKey.from(fatDate))
+                        newFat = nil
+                    }
+                }
+                .disabled(!(3...60).contains(newFat ?? 0))
+                ForEach(store.state.bodyFatLog.reversed()) { r in
+                    HStack {
+                        Text(longDate(r.date))
+                        if r.source == .health {
+                            Image(systemName: "heart.fill").foregroundStyle(.pink).font(.caption).accessibilityLabel("Do Apple Saúde")
+                        }
+                        Spacer(minLength: 8)
+                        Text("\(formatNumber(r.pct, digits: 1))%").monospacedDigit()
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) { store.removeBodyFat(r.date) } label: { Label("Apagar", systemImage: "trash") }
+                    }
+                }
+            } header: {
+                Text("Gordura corporal")
+            } footer: {
+                Text("Com o Apple Saúde ligado, as medições da balança entram sozinhas. O check-in usa a mediana das últimas 2 semanas (bioimpedância oscila muito) e, sem medição recente, projeta a última pela mudança de peso.")
+            }
+
+            Section("Medidas (cm)") {
+                Button("Nova medição", systemImage: "ruler") { editingMeasurement = BodyMeasurement(date: DayKey.today) }
+                ForEach(store.state.measurements.reversed()) { m in
+                    Button { editingMeasurement = m } label: {
+                        HStack {
+                            Text(longDate(m.date))
+                            Spacer(minLength: 8)
+                            Text(m.cm[.waist].map { "cintura \(formatNumber($0, digits: 1))" } ?? "\(m.cm.count) medidas")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) { store.removeMeasurement(m.date) } label: { Label("Apagar", systemImage: "trash") }
+                    }
+                }
+            }
+
+            Section {
+                Button {
+                    Task { await export() }
+                } label: {
+                    HStack {
+                        Label("Gerar planilha (.xlsx)", systemImage: "tablecells")
+                        if exporting { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(exporting)
+                if let exportURL {
+                    ShareLink(item: exportURL) { Label("Compartilhar \(exportURL.lastPathComponent)", systemImage: "square.and.arrow.up") }
+                }
+            } header: {
+                Text("Exportar dados")
+            } footer: {
+                Text("Mesmas abas da exportação do MacroFactor: calorias e macros, micronutrientes, peso na balança, medidas, peso de tendência, gasto e passos, mais os check-ins. Abre no Numbers, Excel e Google Planilhas.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Corpo e dados")
+        .sheet(item: $editingMeasurement) { m in MeasurementEditor(measurement: m) }
+    }
+
+    private func export() async {
+        exporting = true
+        defer { exporting = false }
+        let steps = store.state.healthSync ? await health.readSteps() : [:]
+        let data = store.exportSpreadsheet(steps: steps)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("HeavyFactor-\(DayKey.today.replacingOccurrences(of: "-", with: "")).xlsx")
+        do {
+            try data.write(to: url, options: .atomic)
+            exportURL = url
+        } catch {
+            exportURL = nil
+        }
+    }
+}
+
+struct MeasurementEditor: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var measurement: BodyMeasurement
+    @State private var date = Date.now
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Dia", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    .environment(\.locale, ptBR)
+                ForEach(BodyMeasurement.Site.allCases, id: \.self) { site in
+                    DecimalField(title: site.label,
+                                 value: Binding(get: { measurement.cm[site] }, set: { measurement.cm[site] = $0 }),
+                                 unit: "cm")
+                }
+            }
+            .navigationTitle("Medidas")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar", systemImage: "checkmark") {
+                        var m = measurement
+                        let newDate = DayKey.from(date)
+                        if newDate != m.date { store.removeMeasurement(m.date) }
+                        m.date = newDate
+                        m.cm = m.cm.filter { (5...300).contains($0.value) }
+                        store.saveMeasurement(m)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { date = DayKey.date(measurement.date) }
+        }
     }
 }

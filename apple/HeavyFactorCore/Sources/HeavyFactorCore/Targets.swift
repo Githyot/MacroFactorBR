@@ -99,6 +99,14 @@ public struct Profile: Codable, Equatable, Sendable {
     public var carbCycling: Bool
     /// Ajuste acumulado pelos check-ins (kcal/dia).
     public var kcalAdjustment: Double
+    /// Peso alvo: ao chegar nele o plano vira manutenção.
+    public var goalWeightKg: Double?
+    /// Ritmo escolhido, em % do peso por semana (sempre positivo; o objetivo dá o sinal). Vazio = recomendado.
+    public var weeklyRatePct: Double?
+    /// Divisão de gordura e carboidrato depois da proteína.
+    public var macroProgram: MacroProgram?
+    /// Dia do check-in semanal (1 = domingo … 7 = sábado). Vazio = segunda.
+    public var checkInWeekday: Int?
 
     public init(
         name: String = "",
@@ -114,7 +122,11 @@ public struct Profile: Codable, Equatable, Sendable {
         trainingLevel: TrainingLevel = .intermediate,
         trainingDays: Int = 4,
         carbCycling: Bool = false,
-        kcalAdjustment: Double = 0
+        kcalAdjustment: Double = 0,
+        goalWeightKg: Double? = nil,
+        weeklyRatePct: Double? = nil,
+        macroProgram: MacroProgram? = nil,
+        checkInWeekday: Int? = nil
     ) {
         self.name = name
         self.sex = sex
@@ -130,6 +142,10 @@ public struct Profile: Codable, Equatable, Sendable {
         self.trainingDays = trainingDays
         self.carbCycling = carbCycling
         self.kcalAdjustment = kcalAdjustment
+        self.goalWeightKg = goalWeightKg
+        self.weeklyRatePct = weeklyRatePct
+        self.macroProgram = macroProgram
+        self.checkInWeekday = checkInWeekday
     }
 
     public static let defaultProteinPerKg = 2.0
@@ -181,7 +197,7 @@ public enum TargetsMath {
 }
 
 public struct Targets: Equatable, Sendable {
-    public enum Source: Sendable { case formula, adaptive }
+    public enum Source: Sendable { case formula, adaptive, checkIn }
     public var tdee: Int
     public var tdeeSource: Source
     public var kcal: Int
@@ -189,6 +205,16 @@ public struct Targets: Equatable, Sendable {
     public var fat: Int
     public var carbs: Int
     public var proteinPerMeal: Int
+
+    public init(tdee: Int, tdeeSource: Source, kcal: Int, protein: Int, fat: Int, carbs: Int, proteinPerMeal: Int) {
+        self.tdee = tdee
+        self.tdeeSource = tdeeSource
+        self.kcal = kcal
+        self.protein = protein
+        self.fat = fat
+        self.carbs = carbs
+        self.proteinPerMeal = proteinPerMeal
+    }
 
     public static func compute(_ p: Profile, adaptiveTdee: Double? = nil, today: Date = .now) -> Targets {
         let tdee = adaptiveTdee ?? TargetsMath.formulaTdee(p, today: today)

@@ -8,6 +8,7 @@ struct DashboardView: View {
     @Environment(HealthService.self) private var health
     var openDiary: () -> Void
     @State private var showWeight = false
+    @State private var showCheckIn = false
 
     private var today: String { DayKey.today }
 
@@ -16,6 +17,7 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.gap) {
                     if let t = store.targets, let p = store.profile {
+                        if store.checkInDue { checkInBanner }
                         caloriesCard(t)
                         macrosGrid(t)
                         statsGrid(t, p)
@@ -35,8 +37,34 @@ struct DashboardView: View {
                 }
             }
             .sheet(isPresented: $showWeight) { WeightLogSheet() }
+            .sheet(isPresented: $showCheckIn) { CheckInView() }
             .refreshable { await health.sync(into: store) }
         }
+    }
+
+    private func weeklyGoalText(_ p: Profile) -> String {
+        let weight = store.trendWeight ?? p.weightKg
+        let r = Coach.rate(p, weightKg: weight)
+        if r.goalReached { return "Peso alvo alcançado: manutenção" }
+        let g = Int((r.pct / 100 * weight * 1000).rounded())
+        return "\(g > 0 ? "+" : "")\(g) g por semana"
+    }
+
+    private var checkInBanner: some View {
+        Button { showCheckIn = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "calendar.badge.checkmark").font(.title2).foregroundStyle(MacroColor.carbs).frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Check-in semanal disponível").font(.headline)
+                    Text("Revise peso, gordura e gasto e receba as metas da semana.")
+                        .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .glassCard(tint: MacroColor.carbs)
+        }
+        .buttonStyle(.plain)
     }
 
     private func caloriesCard(_ t: Targets) -> some View {
@@ -96,7 +124,7 @@ struct DashboardView: View {
             StatTile(
                 title: "Gasto diário",
                 value: "\(formatNumber(Double(t.tdee))) kcal",
-                detail: t.tdeeSource == .adaptive ? "Calculado pelo seu histórico" : "Estimado pela fórmula",
+                detail: t.tdeeSource == .formula ? "Estimado pela fórmula" : "Calculado pelo seu histórico",
                 symbol: "flame", color: MacroColor.kcal
             )
             StatTile(
@@ -108,7 +136,7 @@ struct DashboardView: View {
             StatTile(
                 title: "Objetivo",
                 value: p.goal.label,
-                detail: "\(formatNumber(TargetsMath.targetWeeklyChangeKg(p) * 1000)) g por semana",
+                detail: weeklyGoalText(p),
                 symbol: "target", color: MacroColor.carbs
             )
             StatTile(

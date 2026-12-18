@@ -37,6 +37,14 @@ struct PersistedState: Codable {
     var autoBackup = true
     var lastBackupAt: Date?
 
+    // Coach semanal (estilo MacroFactor)
+    var checkIns: [CheckIn] = []
+    var bodyFatLog: [BodyFatReading] = []
+    var measurements: [BodyMeasurement] = []
+    var goalHistory: [GoalPeriod] = []
+    /// Gasto dinâmico (aprende com o diário e o peso). Desligado = só a fórmula.
+    var expenditureDynamic = true
+
     init() {}
 
     // Campos que faltarem num arquivo antigo ficam com o valor padrão (nada se perde ao atualizar o app).
@@ -63,6 +71,11 @@ struct PersistedState: Codable {
         backupFolderName = try c.decodeIfPresent(String.self, forKey: .backupFolderName)
         autoBackup = try c.decodeIfPresent(Bool.self, forKey: .autoBackup) ?? true
         lastBackupAt = try c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
+        checkIns = try c.decodeIfPresent([CheckIn].self, forKey: .checkIns) ?? []
+        bodyFatLog = try c.decodeIfPresent([BodyFatReading].self, forKey: .bodyFatLog) ?? []
+        measurements = try c.decodeIfPresent([BodyMeasurement].self, forKey: .measurements) ?? []
+        goalHistory = try c.decodeIfPresent([GoalPeriod].self, forKey: .goalHistory) ?? []
+        expenditureDynamic = try c.decodeIfPresent(Bool.self, forKey: .expenditureDynamic) ?? true
     }
 }
 
@@ -146,14 +159,126 @@ final class AppStore {
         return byDate.mapValues { Diary.totals($0, foods: foods)[.kcal] ?? 0 }
     }
 
-    var adaptive: WeightMath.Adaptive {
-        WeightMath.adaptiveTdee(weights: state.weights, intakeByDate: intakeByDate, today: DayKey.today)
+    /// Gasto diário: começa na fórmula e aprende com o diário e o peso (atualiza um pouco por dia).
+    var expenditure: ExpenditureEstimate? {
+        guard let p = state.profile else { return nil }
+        let formula = TargetsMath.formulaTdee(p)
+        if !state.expenditureDynamic {
+            return ExpenditureEstimate(tdee: Int(formula.rounded()), formulaTdee: Int(formula.rounded()), series: [],
+                                       loggedDays: 0, weighIns: 0, avgIntake: nil, weeklyChangeKg: 0, updatedDays: 0)
+        }
+        return Expenditure.estimate(weights: state.weights, intakeByDate: intakeByDate, today: DayKey.today, startTdee: formula)
     }
 
-    /// Metas do dia, recalculadas sempre que o peso, o perfil ou o diário mudam.
+    var lastCheckIn: CheckIn? { state.checkIns.max { $0.date < $1.date } }
+
+    var sortedCheckIns: [CheckIn] { state.checkIns.sorted { $0.date > $1.date } }
+
+    /// Tendência no dia (para projetar uma medição de gordura antiga).
+    func trendWeight(on day: String) -> Double? {
+        WeightMath.trend(state.weights.filter { $0.date <= day }).last?.kg
+    }
+
+    /// % de gordura de agora: medições recentes, ou a última projetada pela mudança de peso.
+    var bodyFatNow: (pct: Double?, source: CheckIn.BodyFatSource) {
+        guard let p = state.profile else { return (nil, .unknown) }
+        return Coach.estimateBodyFat(readings: state.bodyFatLog, trendWeightKg: trendWeight ?? p.weightKg,
+                                     weightOn: { self.trendWeight(on: $0) }, previous: lastCheckIn, profile: p, today: DayKey.today)
+    }
+
+    /// Metas do dia: fixas desde o último check-in (como no MacroFactor). Antes do primeiro, seguem o gasto atual.
     var targets: Targets? {
         guard let p = state.profile else { return nil }
-        return Targets.compute(p, adaptiveTdee: adaptive.tdee)
+        if let c = lastCheckIn { return Coach.targets(profile: p, last: c) }
+        guard let e = expenditure else { return nil }
+        return Coach.liveTargets(profile: p, expenditure: e, weightKg: trendWeight ?? p.weightKg, bodyFatPct: bodyFatNow.pct)
+    }
+
+    private var firstDataDate: String? {
+        (state.weights.map(\.date) + state.entries.map(\.date)).min()
+    }
+
+    var checkInDue: Bool {
+        Coach.isDue(last: lastCheckIn, firstDataDate: firstDataDate, weekday: state.profile?.checkInWeekday, today: DayKey.today)
+    }
+
+    var daysUntilCheckIn: Int? {
+        guard let last = lastCheckIn else { return nil }
+        return Coach.daysUntilCheckIn(last: last, weekday: state.profile?.checkInWeekday, today: DayKey.today)
+    }
+
+    /// Resultado do check-in de hoje, sem salvar (a tela mostra antes de aplicar).
+    func previewCheckIn(extraBodyFat: Double? = nil) -> CheckIn? {
+        guard let p = state.profile, let e = expenditure else { return nil }
+        let today = DayKey.today
+        let previous = state.checkIns.filter { $0.date < today }.max { $0.date < $1.date }
+        var readings = state.bodyFatLog
+        if let bf = extraBodyFat { readings.removeAll { $0.date == today }; readings.append(BodyFatReading(date: today, pct: bf)) }
+        let weight = trendWeight ?? p.weightKg
+        let bf = Coach.estimateBodyFat(readings: readings, trendWeightKg: weight, weightOn: { self.trendWeight(on: $0) },
+                                       previous: previous, profile: p, today: today)
+        return Coach.checkIn(profile: p, expenditure: e, trendWeightKg: weight, bodyFat: bf, previous: previous, today: today)
+    }
+
+    /// Salva o check-in: as metas da semana passam a ser as dele.
+    func applyCheckIn(_ c: CheckIn, bodyFatMeasured: Double? = nil) {
+        if let bf = bodyFatMeasured { logBodyFat(bf, date: c.date) }
+        mutate { s in
+            s.checkIns.removeAll { $0.date == c.date }
+            s.checkIns.append(c)
+            if s.goalHistory.isEmpty, let p = s.profile {
+                s.goalHistory.append(GoalPeriod(start: c.date, goal: p.goal, startWeightKg: c.trendWeightKg,
+                                                goalWeightKg: p.goalWeightKg, weeklyRatePct: c.weeklyRatePct))
+            }
+        }
+    }
+
+    func deleteCheckIn(_ date: String) { mutate { $0.checkIns.removeAll { $0.date == date } } }
+
+    // MARK: Gordura e medidas
+
+    func logBodyFat(_ pct: Double, date: String, source: BodyFatReading.Source = .app) {
+        mutate { s in
+            s.bodyFatLog.removeAll { $0.date == date }
+            s.bodyFatLog.append(BodyFatReading(date: date, pct: pct, source: source))
+            s.bodyFatLog.sort { $0.date < $1.date }
+        }
+    }
+
+    func removeBodyFat(_ date: String) { mutate { $0.bodyFatLog.removeAll { $0.date == date } } }
+
+    /// Medições de gordura do Apple Saúde (balança de bioimpedância): o Saúde vence no mesmo dia.
+    func mergeHealthBodyFat(_ readings: [BodyFatReading]) {
+        guard !readings.isEmpty else { return }
+        var byDay = Dictionary(state.bodyFatLog.map { ($0.date, $0) }, uniquingKeysWith: { _, b in b })
+        for r in readings { byDay[r.date] = r }
+        let merged = byDay.values.sorted { $0.date < $1.date }
+        guard merged != state.bodyFatLog else { return }
+        mutate { $0.bodyFatLog = merged }
+    }
+
+    func saveMeasurement(_ m: BodyMeasurement) {
+        mutate { s in
+            s.measurements.removeAll { $0.date == m.date }
+            if !m.cm.isEmpty { s.measurements.append(m) }
+            s.measurements.sort { $0.date < $1.date }
+        }
+    }
+
+    func removeMeasurement(_ date: String) { mutate { $0.measurements.removeAll { $0.date == date } } }
+
+    // MARK: Exportação
+
+    /// Planilha com as mesmas abas da exportação do MacroFactor (mais os check-ins).
+    func exportSpreadsheet(steps: [String: Int]) -> Data {
+        let foods = foodsById
+        var byDate: [String: [DiaryEntry]] = [:]
+        for e in state.entries { byDate[e.date, default: []].append(e) }
+        let daily = byDate.mapValues { Diary.totals($0, foods: foods) }
+        let input = DataExport.Input(dailyNutrients: daily, weights: state.weights, bodyFat: state.bodyFatLog,
+                                     measurements: state.measurements, expenditure: expenditure?.series ?? [],
+                                     steps: steps, checkIns: state.checkIns)
+        return XLSXWriter.data(DataExport.sheets(input))
     }
 
     func dayTargets(on date: String) -> (kcal: Int, carbs: Int)? {
@@ -163,7 +288,20 @@ final class AppStore {
 
     // MARK: - Alterações
 
-    func saveProfile(_ p: Profile) { mutate { $0.profile = p } }
+    func saveProfile(_ p: Profile) {
+        let old = state.profile
+        mutate { s in
+            s.profile = p
+            // Mudou o objetivo ou o alvo: abre um novo período no histórico de metas.
+            guard let old, old.goal != p.goal || old.goalWeightKg != p.goalWeightKg || old.weeklyRatePct != p.weeklyRatePct else { return }
+            let today = DayKey.today
+            let weight = WeightMath.trend(s.weights).last?.kg ?? p.weightKg
+            let period = GoalPeriod(start: today, goal: p.goal, startWeightKg: (weight * 10).rounded() / 10,
+                                    goalWeightKg: p.goalWeightKg, weeklyRatePct: Coach.rate(p, weightKg: weight).pct)
+            s.goalHistory.removeAll { $0.start == today }
+            s.goalHistory.append(period)
+        }
+    }
 
     func setHealthSync(_ on: Bool) { mutate { $0.healthSync = on } }
 

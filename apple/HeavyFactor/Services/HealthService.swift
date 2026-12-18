@@ -97,6 +97,45 @@ final class HealthService {
         }
     }
 
+    /// Medições de % de gordura (balança de bioimpedância etc.), uma por dia.
+    func readBodyFat(days: Int = 365) async throws -> [BodyFatReading] {
+        let start = Calendar.current.date(byAdding: .day, value: -days, to: .now)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: bodyFat, predicate: predicate)],
+            sortDescriptors: [SortDescriptor(\.startDate, order: .forward)]
+        )
+        var byDay: [String: BodyFatReading] = [:]
+        for s in try await descriptor.result(for: store) {
+            let pct = (s.quantity.doubleValue(for: .percent()) * 1000).rounded() / 10
+            let day = DayKey.from(s.startDate)
+            byDay[day] = BodyFatReading(date: day, pct: pct, source: .health)
+        }
+        return byDay.values.sorted { $0.date < $1.date }
+    }
+
+    /// Passos por dia (para a planilha exportada).
+    func readSteps(days: Int = 730) async -> [String: Int] {
+        guard isAvailable else { return [:] }
+        let start = Calendar.current.startOfDay(for: Calendar.current.date(byAdding: .day, value: -days, to: .now) ?? .now)
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
+        let descriptor = HKStatisticsCollectionQueryDescriptor(
+            predicate: .quantitySample(type: steps, predicate: predicate),
+            options: .cumulativeSum,
+            anchorDate: start,
+            intervalComponents: DateComponents(day: 1)
+        )
+        guard let collection = try? await descriptor.result(for: store) else { return [:] }
+        var out: [String: Int] = [:]
+        collection.enumerateStatistics(from: start, to: .now) { stats, _ in
+            if let sum = stats.sumQuantity() {
+                let n = Int(sum.doubleValue(for: .count()))
+                if n > 0 { out[DayKey.from(stats.startDate)] = n }
+            }
+        }
+        return out
+    }
+
     // MARK: - Treinos
 
     /// Grava o treino de musculação concluído no Saúde (aparece em Fitness e conta nas calorias ativas).
@@ -176,6 +215,7 @@ final class HealthService {
         do {
             let weights = try await readWeights()
             app.mergeHealthWeights(weights)
+            if let fat = try? await readBodyFat() { app.mergeHealthBodyFat(fat) }
             app.markHealthSynced()
             await readStepsToday()
             lastError = nil
