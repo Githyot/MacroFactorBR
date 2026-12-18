@@ -17,6 +17,7 @@ struct HeavyFactorApp: App {
                 .environment(backup)
                 .environment(cloud)
                 .task {
+                    if ScreenshotMode.isOn { return }
                     store.onChange = { [weak store, weak backup, weak cloud] in
                         guard let store, let backup else { return }
                         backup.scheduleBackup(store)
@@ -34,7 +35,7 @@ struct HeavyFactorApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     // Ao voltar para o app, busca pesagens novas (balança, Saúde, outro app).
                     // E traz o que o Claude registrou pelo conector.
-                    if phase == .active {
+                    if phase == .active, !ScreenshotMode.isOn {
                         Task {
                             await health.sync(into: store)
                             await cloud.sync(store)
@@ -54,7 +55,7 @@ enum AppTab: Hashable { case dashboard, diary, add, strategy, profile, trainingH
 
 struct RootView: View {
     @Environment(AppStore.self) private var store
-    @State private var tab: AppTab = .dashboard
+    @State private var tab: AppTab = ScreenshotMode.tab ?? .dashboard
     @State private var diaryDate = DayKey.today
     @State private var showWorkout = false
 

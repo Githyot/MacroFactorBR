@@ -133,6 +133,14 @@ enum AppMode: String, Codable { case dieta, treino }
 final class AppStore {
     private(set) var state: PersistedState
     private let fileURL: URL
+    /// Modo de prints do CI: dados de exemplo só na memória, nada é gravado.
+    private var readOnly = false
+
+    init(demo: PersistedState) {
+        fileURL = AppStore.defaultURL
+        state = demo
+        readOnly = true
+    }
 
     init(fileURL: URL? = nil) {
         let url = fileURL ?? AppStore.defaultURL
@@ -146,7 +154,7 @@ final class AppStore {
     }
 
     /// Instância única do app (as ações do Atalhos usam a mesma da tela).
-    static let shared = AppStore()
+    static let shared = ScreenshotMode.isOn ? AppStore(demo: ScreenshotMode.demoState()) : AppStore()
 
     static var defaultURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -200,6 +208,7 @@ final class AppStore {
     }
 
     private func writeNow() {
+        if readOnly { return }
         let snapshot = state
         let url = fileURL
         Task.detached(priority: .utility) {
@@ -851,4 +860,72 @@ final class AppStore {
 
     var macroFactorEntryCount: Int { state.entries.lazy.filter { $0.id.hasPrefix("mf-") }.count }
 
+}
+
+/// Prints automáticos no simulador (CI): `-HFShot diary|add|portion|meal|mealEditor` abre a tela com dados de exemplo.
+enum ScreenshotMode {
+    static var shot: String? { UserDefaults.standard.string(forKey: "HFShot") }
+    static var isOn: Bool { shot != nil }
+
+    static var tab: AppTab? {
+        switch shot {
+        case "diary": .diary
+        case "add", "portion", "meal", "mealEditor": .add
+        default: nil
+        }
+    }
+
+    static let yogurt = Food(id: "demo-yogurt", name: "Iogurte grego frutas vermelhas", brand: "Exemplo", source: .label,
+                             category: "Laticínios", per100g: [.kcal: 156, .protein: 4.4, .carbs: 18.9, .sugars: 15, .addedSugars: 9, .fat: 6.7],
+                             servingGrams: 90, servingDescription: "pote")
+
+    static func comboMeal() -> SavedMeal {
+        SavedMeal(id: "demo-combo", name: "Arroz, feijão e frango", items: [
+            SavedMealItem(foodId: "taco-3", grams: 150, portion: "colher de servir", quantity: 3),
+            SavedMealItem(foodId: "taco-561", grams: 140, portion: "concha", quantity: 1),
+            SavedMealItem(foodId: "taco-410", grams: 120),
+        ], meal: .lunch)
+    }
+
+    static func demoState() -> PersistedState {
+        var s = PersistedState()
+        s.profile = Profile(name: "Exemplo", sex: .male, heightCm: 178, weightKg: 71, bodyFatPct: 24, goal: .cut)
+        s.customFoods[yogurt.id] = yogurt
+        let today = DayKey.today
+        func e(_ meal: Meal, _ id: String, _ g: Double, _ portion: String? = nil, _ q: Double? = nil) -> DiaryEntry {
+            var x = DiaryEntry(date: today, meal: meal, foodId: id, grams: g)
+            x.portion = portion
+            x.quantity = q
+            return x
+        }
+        s.entries = [
+            e(.breakfast, "taco-53", 50, "unidade", 1),
+            e(.breakfast, "taco-488", 100, "unidade", 2),
+            e(.breakfast, "taco-458", 200, "copo", 1),
+            e(.lunch, "taco-3", 150, "colher de servir", 3),
+            e(.lunch, "taco-561", 140, "concha", 1),
+            e(.lunch, "taco-410", 120),
+            e(.snack, yogurt.id, 90, "pote", 1),
+            e(.snack, "taco-182", 70, "unidade", 1),
+        ]
+        let combo = comboMeal()
+        s.savedMeals[combo.id] = combo
+        let bf = SavedMeal(id: "demo-bf", name: "Pão com ovo e leite", items: [
+            SavedMealItem(foodId: "taco-53", grams: 50, portion: "unidade", quantity: 1),
+            SavedMealItem(foodId: "taco-488", grams: 100, portion: "unidade", quantity: 2),
+            SavedMealItem(foodId: "taco-458", grams: 200, portion: "copo", quantity: 1),
+        ], meal: .breakfast)
+        s.savedMeals[bf.id] = bf
+        return s
+    }
+
+    @MainActor
+    static func initialRoute(_ store: AppStore) -> AddRoute? {
+        switch shot {
+        case "portion": store.foodsById["taco-488"].map { AddRoute.portion($0) }
+        case "meal": .savedMeal(comboMeal())
+        case "mealEditor": .mealEditor(comboMeal())
+        default: nil
+        }
+    }
 }

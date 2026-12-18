@@ -142,6 +142,12 @@ struct FoodSearchList: View {
                 SavedMealEditor(savedMeal: m)
             }
         }
+        .task {
+            if !dismissOnAdd, route == nil, let r = ScreenshotMode.initialRoute(store) {
+                try? await Task.sleep(for: .milliseconds(600))
+                route = r
+            }
+        }
     }
 
     /// Três ações principais numa grade de vidro de largura fixa (não vazam da tela).

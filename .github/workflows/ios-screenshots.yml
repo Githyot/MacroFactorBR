@@ -1,0 +1,70 @@
+name: iPhone (prints)
+
+# Abre o app no simulador com dados de exemplo e tira prints das telas.
+# Roda à mão ou num push cuja mensagem tenha [prints]. Os PNGs vão para a branch "screenshots".
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apple/**', '.github/workflows/ios-screenshots.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[prints]')
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Escolher o Xcode 26 mais novo
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Simulador
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          c=[x for k,v in d.items() if "iOS-26" in k for x in v if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]
+          c=c or [x for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          print(c[-1]["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Compilar para o simulador
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -project HeavyFactor.xcodeproj -scheme HeavyFactor \
+            -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -30
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/HeavyFactor.app
+      - name: Tirar os prints
+        run: |
+          mkdir -p shots
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl ui "$UDID" appearance light
+          for s in diary add portion meal mealEditor; do
+            xcrun simctl terminate "$UDID" br.heavyfactor.app 2>/dev/null || true
+            xcrun simctl launch "$UDID" br.heavyfactor.app -HFShot "$s"
+            sleep 9
+            xcrun simctl io "$UDID" screenshot "shots/$s.png"
+          done
+          ls -l shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prints
+          path: shots
+      - name: Publicar na branch screenshots
+        run: |
+          cd shots
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "Commit ${GITHUB_SHA}" > README.md
+          git add -A && git commit -qm "Prints de ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" screenshots
