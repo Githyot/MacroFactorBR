@@ -55,7 +55,7 @@ struct WorkoutSettingsView: View {
     @AppStorage(WorkoutPrefs.warmupCalc) private var warmupCalc = false
     @AppStorage(WorkoutPrefs.keepAwake) private var keepAwake = false
     @AppStorage(WorkoutPrefs.plateCalc) private var plateCalc = true
-    @AppStorage(WorkoutPrefs.rpe) private var rpe = false
+    @AppStorage(WorkoutPrefs.rpe) private var rpe = true
     @AppStorage(WorkoutPrefs.livePR) private var livePR = true
     @AppStorage(WorkoutPrefs.restSound) private var restSound = true
     @AppStorage(WorkoutPrefs.restByType) private var restByType = true
@@ -133,7 +133,7 @@ struct WorkoutSettingsView: View {
             Section {
                 Toggle("Registrar RPE", isOn: $rpe)
             } footer: {
-                Text("RPE é o esforço percebido (6 a 10; 10 = falha). Com a opção ligada, toque no número da série para anotar o RPE.")
+                Text("RPE é o esforço percebido (6 a 10; 10 = falha). Com a opção ligada, aparece a coluna RPE ao lado das reps: toque e escolha (ex.: 8 = sobravam 2 reps).")
             }
             Section {
                 Toggle("Aviso de recorde na hora", isOn: $livePR)

@@ -272,6 +272,7 @@ struct ExerciseSetsCard: View {
                     Text("Anterior")
                     Text(kind == .duration ? "seg" : kind == .bodyweight_reps ? "+kg" : "kg")
                     Text(kind == .duration ? "" : "Reps")
+                    if WorkoutPrefs.bool(WorkoutPrefs.rpe, default: true) { Text("RPE") }
                     Image(systemName: "checkmark")
                 }
                 .font(.caption.weight(.semibold))
@@ -382,6 +383,21 @@ struct SetRow: View {
         var reps: Int?
     }
 
+    private func rpeLabel(_ v: Double) -> String {
+        let reserve: String
+        switch v {
+        case 10: reserve = "falha"
+        case 9.5: reserve = "talvez mais 1"
+        case 9: reserve = "sobrava 1"
+        case 8.5: reserve = "sobravam 1–2"
+        case 8: reserve = "sobravam 2"
+        case 7.5: reserve = "sobravam 2–3"
+        case 7: reserve = "sobravam 3"
+        default: reserve = "sobravam 4+"
+        }
+        return "\(formatNumber(v, digits: 1)) · \(reserve)"
+    }
+
     @State private var weightText = ""
     @State private var repsText = ""
     @FocusState private var focused: Bool
@@ -391,14 +407,6 @@ struct SetRow: View {
             Menu {
                 ForEach(SetType.allCases, id: \.self) { t in
                     Button(t.label) { update { $0.type = t } }
-                }
-                if WorkoutPrefs.bool(WorkoutPrefs.rpe, default: false) {
-                    Menu("RPE\(set.rpe.map { " \(formatNumber($0, digits: 1))" } ?? "")", systemImage: "gauge.with.dots.needle.67percent") {
-                        ForEach([6.0, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { v in
-                            Button(formatNumber(v, digits: 1)) { update { $0.rpe = v } }
-                        }
-                        Button("Sem RPE") { update { $0.rpe = nil } }
-                    }
                 }
                 Button("Apagar série", systemImage: "trash", role: .destructive) {
                     store.updateActiveWorkout { w in
@@ -411,9 +419,6 @@ struct SetRow: View {
                     Text(set.type.badge ?? "\(number)")
                         .font(.subheadline.bold())
                         .foregroundStyle(set.type == .warmup ? .orange : set.type == .failure ? .red : set.type == .drop ? .purple : .primary)
-                    if let r = set.rpe {
-                        Text("@\(formatNumber(r, digits: 1))").font(.caption2).foregroundStyle(.secondary)
-                    }
                 }
                 .frame(minWidth: 30, minHeight: 34)
             }
@@ -442,6 +447,22 @@ struct SetRow: View {
             } else {
                 field($repsText, placeholder: (target?.reps ?? previous?.reps).map(String.init) ?? "0", decimal: false) { text in
                     update { $0.reps = Int(text) }
+                }
+            }
+
+            // RPE ao lado das reps: toque e escolha (6 a 10; 10 = falha).
+            if WorkoutPrefs.bool(WorkoutPrefs.rpe, default: true) {
+                Menu {
+                    ForEach([10.0, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6], id: \.self) { v in
+                        Button(rpeLabel(v)) { update { $0.rpe = v } }
+                    }
+                    Button("Sem RPE") { update { $0.rpe = nil } }
+                } label: {
+                    Text(set.rpe.map { formatNumber($0, digits: 1) } ?? "–")
+                        .font(.subheadline.weight(set.rpe == nil ? .regular : .semibold)).monospacedDigit()
+                        .foregroundStyle(set.rpe == nil ? Color.secondary : Color.primary)
+                        .frame(width: 40, height: 34)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
                 }
             }
 
