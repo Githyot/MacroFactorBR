@@ -48,12 +48,18 @@ Claude ──(MCP + OAuth)──▶ Supabase Edge Function "mcp" ──▶ tabel
 
 ### 1. Supabase
 
-Se ainda não fez, siga "Configurando o servidor (Supabase)" no README (projeto, `db push`, login por e-mail
-com `{{ .Token }}` no template). Depois:
+Crie o projeto em supabase.com (região São Paulo) e guarde a senha do banco. O banco e as funções são
+publicados pela ação **Supabase** do GitHub (`.github/workflows/supabase-deploy.yml`), sem instalar nada:
 
-```bash
-npx supabase functions deploy mcp
-```
+1. Em supabase.com › Account › Access Tokens, gere um token.
+2. No repositório, em Settings › Secrets and variables › Actions:
+   - Secrets: `SUPABASE_ACCESS_TOKEN` (o token) e `SUPABASE_DB_PASSWORD` (a senha do banco).
+     Opcional: `ANTHROPIC_API_KEY` para a IA do app.
+   - Variables: `SUPABASE_PROJECT_REF` (o `xxxx` de `https://xxxx.supabase.co`).
+3. Actions › Supabase › Run workflow. Ela roda de novo sozinha a cada mudança em `supabase/` na main.
+
+No template de e-mail "Magic Link" (Authentication › Emails), inclua `{{ .Token }}` para o e-mail trazer o
+código de 6 dígitos.
 
 No painel do Supabase:
 
