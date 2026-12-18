@@ -15,6 +15,7 @@ struct TrainingHomeView: View {
     /// Pastas que seguem em sequência (próxima rotina primeiro; a feita desce para o fim).
     @AppStorage("cycleRoutineFolders") private var cycleRaw = ""
     @State private var showRules = false
+    @State private var showSettings = false
     @State private var renamingFolder: String?
     @State private var folderName = ""
 
@@ -69,6 +70,7 @@ struct TrainingHomeView: View {
                         Button("Programas prontos", systemImage: "books.vertical") { showPrograms = true }
                         Button("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") { showHevy = true }
                         Button("Regras do treino", systemImage: "list.bullet.clipboard") { showRules = true }
+                        Button("Configurações do treino", systemImage: "gearshape") { showSettings = true }
                     } label: { Label("Adicionar", systemImage: "plus") }
                 }
             }
@@ -90,6 +92,12 @@ struct TrainingHomeView: View {
                                                    subtitle: $0.favorite == true ? "Favorita" : ($0.folder ?? "Minhas rotinas"))
                              }) { ids in
                     store.reorderRoutines(ids)
+                }
+            }
+            .sheet(isPresented: $showSettings) {
+                NavigationStack {
+                    WorkoutSettingsView()
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { showSettings = false } } }
                 }
             }
             .sheet(isPresented: $showRules) {

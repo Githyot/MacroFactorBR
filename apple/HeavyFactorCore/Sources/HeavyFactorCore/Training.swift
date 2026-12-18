@@ -444,13 +444,36 @@ public enum TrainingMath {
         Int((met * 3.5 * bodyWeightKg * Double(durationMin) / 200).rounded())
     }
 
-    /// Segunda-feira da semana do dia.
+    /// Primeiro dia da semana nas estatísticas (1 = domingo, 2 = segunda). O app ajusta nas configurações do treino.
+    nonisolated(unsafe) public static var firstWeekday = 2
+
+    /// Início da semana do dia (segunda, ou domingo se `firstWeekday` = 1).
     public static func weekStart(_ day: String) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
         let d = DayKey.date(day, calendar: cal)
         let weekday = cal.component(.weekday, from: d) // 1 = domingo
-        return DayKey.adding(-((weekday + 5) % 7), to: day, calendar: cal)
+        return DayKey.adding(-((weekday - firstWeekday + 7) % 7), to: day, calendar: cal)
+    }
+
+    /// Calculadora de aquecimento (regra do guia): no 1º exercício de cada grupo muscular,
+    /// duas séries de aquecimento antes das válidas: ~50% × 10 e ~75% × 5 da carga de trabalho.
+    public static func addingWarmups(_ w: Workout, exercises: [String: Exercise]) -> Workout {
+        var out = w
+        var seen = Set<String>()
+        for i in out.exercises.indices {
+            guard let ex = exercises[out.exercises[i].exerciseId], ex.kind == .weight_reps,
+                  let group = TrainingStats.group(ex.primary) else { continue }
+            guard seen.insert(group.rawValue).inserted else { continue }
+            guard !out.exercises[i].sets.contains(where: { $0.type == .warmup }),
+                  let work = out.exercises[i].sets.compactMap(\.weightKg).max(), work > 0 else { continue }
+            let step = weightStep(ex)
+            func round(_ v: Double) -> Double { max(step, (v / step).rounded() * step) }
+            let warm = [WorkoutSet(type: .warmup, weightKg: round(work * 0.5), reps: 10),
+                        WorkoutSet(type: .warmup, weightKg: round(work * 0.75), reps: 5)]
+            out.exercises[i].sets.insert(contentsOf: warm, at: 0)
+        }
+        return out
     }
 
     /// Semanas seguidas com pelo menos um treino (a semana atual sem treino ainda não quebra).

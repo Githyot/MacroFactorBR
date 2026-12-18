@@ -10,6 +10,7 @@ struct ActiveWorkoutView: View {
     @State private var picking = false
     @State private var restEnd: Date?
     @State private var restTotal = 0
+    @State private var recordToast: String?
     @State private var confirmDiscard = false
     @State private var summary: Workout?
     @State private var plateTarget: Double?
@@ -35,7 +36,8 @@ struct ActiveWorkoutView: View {
             VStack(alignment: .leading, spacing: Layout.gap) {
                 header(w)
                 ForEach(Array(w.exercises.enumerated()), id: \.element.id) { i, e in
-                    ExerciseSetsCard(index: i, item: e, workout: w, onSetDone: startRest, onPlates: { plateTarget = $0 })
+                    ExerciseSetsCard(index: i, item: e, workout: w, onSetDone: startRest, onPlates: { plateTarget = $0 },
+                                     onRecord: showRecord)
                 }
                 Grid(horizontalSpacing: Layout.gap) {
                     GridRow {
@@ -57,6 +59,16 @@ struct ActiveWorkoutView: View {
             .padding(Layout.margin)
         }
         .scrollDismissesKeyboard(.interactively)
+        .overlay(alignment: .top) {
+            if let recordToast {
+                Label(recordToast, systemImage: "trophy.fill")
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .glassEffect(.regular.tint(.yellow.opacity(0.4)), in: .capsule)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             if let restEnd {
                 RestTimerBar(end: restEnd, total: restTotal) { self.restEnd = $0 }
@@ -91,7 +103,7 @@ struct ActiveWorkoutView: View {
                             let sets = (0..<max(3, min(prev.count, 6))).map { i in
                                 WorkoutSet(weightKg: i < prev.count ? prev[i].weightKg : prev.last?.weightKg)
                             }
-                            w.exercises.append(WorkoutExercise(exerciseId: id, sets: sets))
+                            w.exercises.append(WorkoutExercise(exerciseId: id, sets: sets, restSec: WorkoutPrefs.restSeconds))
                         }
                     }
                 }
@@ -145,6 +157,15 @@ struct ActiveWorkoutView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func showRecord(_ text: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.snappy) { recordToast = text }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            withAnimation(.snappy) { if recordToast == text { recordToast = nil } }
+        }
+    }
+
     private func startRest(_ seconds: Int) {
         guard seconds > 0 else { return }
         restTotal = seconds
@@ -181,6 +202,7 @@ struct ExerciseSetsCard: View {
     var workout: Workout
     var onSetDone: (Int) -> Void
     var onPlates: (Double) -> Void
+    var onRecord: (String) -> Void = { _ in }
 
     private var exercise: Exercise? { store.exercisesById[item.exerciseId] }
 
@@ -244,7 +266,10 @@ struct ExerciseSetsCard: View {
                     SetRow(exerciseIndex: index, setIndex: si, set: set, kind: kind,
                            number: item.sets.prefix(si + 1).filter { $0.type == .normal }.count,
                            previous: si < previous.count ? previous[si] : nil,
-                           onDone: { onSetDone(item.restSec) })
+                           onDone: {
+                               onSetDone(item.restSec)
+                               checkRecord(si)
+                           })
                 }
             }
 
@@ -260,10 +285,33 @@ struct ExerciseSetsCard: View {
         .glassCard(padding: 14)
     }
 
+    /// "Aviso de recorde na hora": compara a série marcada com os recordes dos treinos anteriores.
+    private func checkRecord(_ si: Int) {
+        guard WorkoutPrefs.bool(WorkoutPrefs.livePR, default: true),
+              let w = store.state.activeWorkout, w.exercises.indices.contains(index),
+              w.exercises[index].sets.indices.contains(si) else { return }
+        let set = w.exercises[index].sets[si]
+        guard set.isWorking, let kg = set.weightKg, kg > 0, let reps = set.reps, reps > 0 else { return }
+        let past = TrainingMath.personalRecords(store.finishedWorkouts, exerciseId: item.exerciseId)
+        guard past.heaviestKg > 0 else { return }
+        // Outras séries já feitas neste treino também contam como "a bater".
+        let others = w.exercises[index].sets.enumerated().filter { $0.offset != si && $0.element.isWorking }.map(\.element)
+        let now = TrainingMath.records(others, base: past)
+        let e1rm = TrainingMath.estimate1RM(weightKg: kg, reps: reps)
+        let name = store.exercisesById[item.exerciseId]?.name ?? ""
+        if kg > now.heaviestKg {
+            onRecord("Recorde de carga: \(formatNumber(kg, digits: 1)) kg · \(name)")
+        } else if e1rm > now.best1RM + 0.01 {
+            onRecord("Recorde de 1RM estimado: \(formatNumber(e1rm, digits: 1)) kg · \(name)")
+        }
+    }
+
     private var menu: some View {
         Menu {
-            Button("Calculadora de anilhas", systemImage: "circle.grid.2x1") {
-                onPlates(item.sets.last(where: { ($0.weightKg ?? 0) > 0 })?.weightKg ?? 60)
+            if WorkoutPrefs.bool(WorkoutPrefs.plateCalc, default: true) {
+                Button("Calculadora de anilhas", systemImage: "circle.grid.2x1") {
+                    onPlates(item.sets.last(where: { ($0.weightKg ?? 0) > 0 })?.weightKg ?? 60)
+                }
             }
             Menu("Descanso", systemImage: "timer") {
                 ForEach([0, 60, 90, 120, 150, 180, 240], id: \.self) { s in
@@ -322,6 +370,14 @@ struct SetRow: View {
                 ForEach(SetType.allCases, id: \.self) { t in
                     Button(t.label) { update { $0.type = t } }
                 }
+                if WorkoutPrefs.bool(WorkoutPrefs.rpe, default: false) {
+                    Menu("RPE\(set.rpe.map { " \(formatNumber($0, digits: 1))" } ?? "")", systemImage: "gauge.with.dots.needle.67percent") {
+                        ForEach([6.0, 7, 7.5, 8, 8.5, 9, 9.5, 10], id: \.self) { v in
+                            Button(formatNumber(v, digits: 1)) { update { $0.rpe = v } }
+                        }
+                        Button("Sem RPE") { update { $0.rpe = nil } }
+                    }
+                }
                 Button("Apagar série", systemImage: "trash", role: .destructive) {
                     store.updateActiveWorkout { w in
                         guard w.exercises[exerciseIndex].sets.indices.contains(setIndex) else { return }
@@ -329,10 +385,15 @@ struct SetRow: View {
                     }
                 }
             } label: {
-                Text(set.type.badge ?? "\(number)")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(set.type == .warmup ? .orange : set.type == .failure ? .red : set.type == .drop ? .purple : .primary)
-                    .frame(minWidth: 30, minHeight: 34)
+                VStack(spacing: 0) {
+                    Text(set.type.badge ?? "\(number)")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(set.type == .warmup ? .orange : set.type == .failure ? .red : set.type == .drop ? .purple : .primary)
+                    if let r = set.rpe {
+                        Text("@\(formatNumber(r, digits: 1))").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minWidth: 30, minHeight: 34)
             }
 
             Text(previousText)
@@ -471,7 +532,7 @@ func scheduleRestNotification(_ seconds: Int) {
         let content = UNMutableNotificationContent()
         content.title = "Descanso terminou"
         content.body = "Hora da próxima série."
-        content.sound = .default
+        content.sound = WorkoutPrefs.bool(WorkoutPrefs.restSound, default: true) ? .default : nil
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(seconds), repeats: false)
         center.removePendingNotificationRequests(withIdentifiers: ["rest"])
         center.add(UNNotificationRequest(identifier: "rest", content: content, trigger: trigger))

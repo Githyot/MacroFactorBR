@@ -132,7 +132,20 @@ struct ActiveWorkoutAccessory: ViewModifier {
             if new != nil, old != new { show = true }
         }
         // Dynamic Island e tela bloqueada acompanham o treino.
-        .onChange(of: store.state.activeWorkout) { _, _ in WorkoutLiveActivity.shared.sync(store) }
-        .task { WorkoutLiveActivity.shared.sync(store) }
+        .onChange(of: store.state.activeWorkout) { _, _ in
+            WorkoutLiveActivity.shared.sync(store)
+            keepAwake()
+        }
+        .task {
+            WorkoutPrefs.apply()
+            WorkoutLiveActivity.shared.sync(store)
+            keepAwake()
+        }
+    }
+
+    /// "Manter a tela ligada no treino".
+    private func keepAwake() {
+        UIApplication.shared.isIdleTimerDisabled = store.state.activeWorkout != nil
+            && WorkoutPrefs.bool(WorkoutPrefs.keepAwake, default: false)
     }
 }

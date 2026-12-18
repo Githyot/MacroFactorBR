@@ -187,6 +187,7 @@ struct AthleteView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.gap) {
                     muscleGrid
+                    AdvancedStatsSection()
                     topExercises
                 }
                 .padding(Layout.margin)

@@ -585,7 +585,14 @@ final class AppStore {
         }
     }
 
-    func startWorkout(_ w: Workout) { mutate { $0.activeWorkout = w } }
+    func startWorkout(_ w: Workout) {
+        let ready = WorkoutPrefs.bool(WorkoutPrefs.warmupCalc, default: false) && w.routineId != nil
+            ? TrainingMath.addingWarmups(w, exercises: exercisesById) : w
+        mutate { $0.activeWorkout = ready }
+    }
+
+    /// Esquece as contas guardadas (ex.: mudou o primeiro dia da semana).
+    func clearMemo() { memoStore.removeAll() }
 
     func updateActiveWorkout(_ change: (inout Workout) -> Void) {
         guard var w = state.activeWorkout else { return }
