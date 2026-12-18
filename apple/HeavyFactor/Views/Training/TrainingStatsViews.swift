@@ -178,56 +178,6 @@ struct WorkoutDetailView: View {
 }
 
 /// Detalhe do exercício: animação, recordes e evolução do 1RM estimado.
-struct ExerciseDetailView: View {
-    @Environment(AppStore.self) private var store
-    var exercise: Exercise
-
-    var body: some View {
-        let history = store.finishedWorkouts
-        let pr = TrainingMath.personalRecords(history, exerciseId: exercise.id)
-        let points: [(Date, Double)] = history.reversed().compactMap { w in
-            guard let e = w.exercises.first(where: { $0.exerciseId == exercise.id }) else { return nil }
-            let best = TrainingMath.records(e.sets).best1RM
-            return best > 0 ? (w.startDate, best) : nil
-        }
-        ScrollView {
-            VStack(alignment: .leading, spacing: Layout.gap) {
-                HStack {
-                    Spacer()
-                    ExerciseThumb(exercise: exercise, size: 220, animated: true)
-                    Spacer()
-                }
-                .glassCard()
-                Text("\(exercise.primary.label)\(exercise.secondary.isEmpty ? "" : " · " + exercise.secondary.map(\.label).joined(separator: ", ")) · \(exercise.equipment.label)")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                AdaptiveGrid(minColumnWidth: 140) {
-                    StatTile(title: "Maior carga", value: "\(formatNumber(pr.heaviestKg, digits: 1)) kg", symbol: "scalemass")
-                    StatTile(title: "1RM estimado", value: "\(formatNumber(pr.best1RM, digits: 1)) kg", symbol: "trophy", color: .yellow)
-                    StatTile(title: "Melhor série", value: "\(formatNumber(pr.bestSetVolume)) kg", detail: "carga × reps", symbol: "chart.bar")
-                    StatTile(title: "Mais reps", value: "\(pr.mostReps)", symbol: "repeat")
-                }
-                if points.count >= 2 {
-                    VStack(alignment: .leading) {
-                        SectionTitle(title: "1RM estimado")
-                        Chart(points, id: \.0) { p in
-                            LineMark(x: .value("Dia", p.0), y: .value("kg", p.1)).interpolationMethod(.catmullRom)
-                            PointMark(x: .value("Dia", p.0), y: .value("kg", p.1))
-                        }
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .frame(height: 160)
-                    }
-                    .glassCard()
-                }
-                Text("Imagens: Free Exercise DB (domínio público)").font(.caption2).foregroundStyle(.secondary)
-            }
-            .padding(Layout.margin)
-        }
-        .screenBackground()
-        .navigationTitle(exercise.name)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 /// Aba "Atleta": séries por músculo na semana (meta 10–20) e exercícios mais feitos.
 struct AthleteView: View {
     @Environment(AppStore.self) private var store

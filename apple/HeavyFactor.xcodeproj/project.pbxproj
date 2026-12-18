@@ -26,6 +26,7 @@
 		7F6262FB8876C6B601937D8A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AF4EC9A5F969AB5643F27975 /* Assets.xcassets */; };
 		88EDEF0E338514297EC5E83E /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D843EE7D0CBC03237C65CB1 /* Components.swift */; };
 		89F9E2A39419A19C848484DF /* ExercisePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F694AF29F4F2A3AD892C4A60 /* ExercisePickerView.swift */; };
+		8BBF1EE6D8DDFFEBC4AEC0A3 /* ExerciseDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4C6B1684901F6805D4D9ABD /* ExerciseDetailView.swift */; };
 		90DA79843EECD988A19EB9EE /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E3CBA300BA16DC86B4F46046 /* HealthKit.framework */; };
 		94AC18C2C198DD1DDA287905 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334295C1D3E93A362B0556ED /* ProfileView.swift */; };
 		A7E10AEDF12EA2D323F7FE77 /* BackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F758AD362D933366441AEE65 /* BackupService.swift */; };
@@ -103,6 +104,7 @@
 		C55994C8294D1FCAB7AD43E6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		CC1EE10234FE1CFA210DE916 /* CloudState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudState.swift; sourceTree = "<group>"; };
 		D387C7F4984377769F602667 /* HeavyFactor.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HeavyFactor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4C6B1684901F6805D4D9ABD /* ExerciseDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseDetailView.swift; sourceTree = "<group>"; };
 		E3CBA300BA16DC86B4F46046 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
 		E58D02D09334D3825BD5B725 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		EC9BE108B1C254F4A339CD0C /* WorkoutActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutActivityAttributes.swift; sourceTree = "<group>"; };
@@ -180,6 +182,7 @@
 			isa = PBXGroup;
 			children = (
 				01CBA4235F8E0EE5B0536C9C /* ActiveWorkoutView.swift */,
+				D4C6B1684901F6805D4D9ABD /* ExerciseDetailView.swift */,
 				F694AF29F4F2A3AD892C4A60 /* ExercisePickerView.swift */,
 				0BEBA34FFA483338CFD88A58 /* ReorderSheet.swift */,
 				08513C8F9C683E697C9E7904 /* TrainingHomeView.swift */,
@@ -375,6 +378,7 @@
 				88EDEF0E338514297EC5E83E /* Components.swift in Sources */,
 				5A779110D85E250839E809DB /* DashboardView.swift in Sources */,
 				CC3662C674954EBE8D5602B3 /* DiaryView.swift in Sources */,
+				8BBF1EE6D8DDFFEBC4AEC0A3 /* ExerciseDetailView.swift in Sources */,
 				89F9E2A39419A19C848484DF /* ExercisePickerView.swift in Sources */,
 				0EA2C3D59219A33B816D002A /* FoodEditorView.swift in Sources */,
 				367F38390509F4962F76EE82 /* HealthService.swift in Sources */,
