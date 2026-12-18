@@ -453,10 +453,15 @@ struct SetRow: View {
             // RPE ao lado das reps: toque e escolha (6 a 10; 10 = falha).
             if WorkoutPrefs.bool(WorkoutPrefs.rpe, default: true) {
                 Menu {
-                    ForEach([10.0, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6], id: \.self) { v in
-                        Button(rpeLabel(v)) { update { $0.rpe = v } }
+                    // Explicação curta no próprio menu, para quem não conhece RPE.
+                    Section {
+                        ForEach([10.0, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6], id: \.self) { v in
+                            Button(rpeLabel(v)) { update { $0.rpe = v } }
+                        }
+                        Button("Sem RPE") { update { $0.rpe = nil } }
+                    } header: {
+                        Text("RPE = quão pesada foi a série, pelas reps que ainda sobravam. Seu guia: 8–9 nos compostos, 9–10 na última série dos isolados.")
                     }
-                    Button("Sem RPE") { update { $0.rpe = nil } }
                 } label: {
                     Text(set.rpe.map { formatNumber($0, digits: 1) } ?? "–")
                         .font(.subheadline.weight(set.rpe == nil ? .regular : .semibold)).monospacedDigit()
