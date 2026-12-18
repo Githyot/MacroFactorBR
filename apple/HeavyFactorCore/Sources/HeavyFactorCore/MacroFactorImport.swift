@@ -151,4 +151,94 @@ public enum MacroFactorImport {
         r.daily = r.daily.filter { $0.value[.kcal] != nil || $0.value[.protein] != nil }
         return r
     }
+
+    // MARK: - Registro de alimentos (CSV da exportação granular)
+
+    public struct FoodLog: Sendable {
+        public var foods: [Food] = []
+        public var entries: [DiaryEntry] = []
+        public var days: Set<String> { Set(entries.map(\.date)) }
+        public init() {}
+    }
+
+    /// CSV do registro de alimentos: uma linha por alimento, com data, hora, porção e nutrientes.
+    public static func isFoodLogCSV(_ text: String) -> Bool {
+        let head = String(text.prefix(600))
+        return head.contains("Food Name") && head.contains("Serving")
+    }
+
+    /// Refeição pela hora do registro (o MacroFactor não exporta a refeição, só a hora).
+    public static func meal(forTime time: String) -> Meal {
+        let p = time.split(separator: ":").compactMap { Int($0) }
+        let minutes = (p.first ?? 12) * 60 + (p.count > 1 ? p[1] : 0)
+        switch minutes {
+        case ..<630: return .breakfast
+        case ..<900: return .lunch
+        case ..<1110: return .snack
+        case ..<1290: return .dinner
+        default: return .supper
+        }
+    }
+
+    /// Identificador estável (FNV-1a): reimportar o mesmo arquivo não duplica alimentos nem entradas.
+    static func stableId(_ s: String) -> String {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x0000_0100_0000_01B3 }
+        return String(h, radix: 16)
+    }
+
+    public static func foodLog(from text: String) -> FoodLog {
+        let rows = HevyImport.parseCSV(text)
+        guard let first = rows.first else { return FoodLog() }
+        var keys: [String: NutrientKey] = [:]
+        for h in first.keys { if let k = microHeaders[normalize(h)] { keys[h] = k } }
+        func num(_ v: String?) -> Double? { v.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) } }
+
+        var log = FoodLog()
+        var foods: [String: Food] = [:]
+        var perDay: [String: Int] = [:]
+        var variantsByName: [String: [(id: String, kcal100: Double)]] = [:]
+        var bestGrams: [String: Double] = [:]
+        for r in rows {
+            guard let date = day(r["Date"].map { .text($0) }), let name = r["Food Name"]?.trimmingCharacters(in: .whitespaces),
+                  !name.isEmpty else { continue }
+            var totals: Nutrients = [:]
+            for (h, k) in keys { if let v = num(r[h]) { totals[k] = v } }
+            guard totals[.kcal] != nil || totals[.protein] != nil else { continue }
+            let qty = num(r["Serving Qty"]) ?? 1
+            let unitWeight = num(r["Serving Weight (g)"])
+            let size = (r["Serving Size"] ?? "").trimmingCharacters(in: .whitespaces)
+            let grams = unitWeight.map { $0 * qty } ?? 100
+            guard grams > 0 else { continue }
+            let per100 = totals.mapValues { ($0 / grams * 100 * 1000).rounded() / 1000 }
+            // O MacroFactor arredonda as kcal de cada linha, então o mesmo alimento aparece com
+            // valores por 100 g levemente diferentes. Variações de até 3% viram um só alimento,
+            // guardando os valores da maior porção (a mais precisa).
+            let kcal100 = per100[.kcal] ?? 0
+            let base = normalize(name)
+            let variants = variantsByName[base, default: []]
+            let id: String
+            if let v = variants.first(where: { abs($0.kcal100 - kcal100) <= max(3, $0.kcal100 * 0.03) }) {
+                id = v.id
+            } else {
+                id = "mf-" + stableId(variants.isEmpty ? base : base + "|" + String(Int((kcal100 * 10).rounded())))
+                variantsByName[base, default: []].append((id, kcal100))
+            }
+            let isGramsUnit = size.lowercased() == "g" || size.lowercased() == "ml"
+            if foods[id] == nil || grams > bestGrams[id, default: 0] {
+                bestGrams[id] = grams
+                foods[id] = Food(id: id, name: name, source: .manual, category: "MacroFactor", per100g: per100,
+                                 servingGrams: isGramsUnit ? nil : unitWeight,
+                                 servingDescription: isGramsUnit || size.isEmpty ? nil : size)
+            }
+            let n = perDay[date, default: 0]
+            perDay[date] = n + 1
+            let note = isGramsUnit || size.isEmpty ? nil : "\(formatNumber(qty, digits: 2)) \(size) (\(formatNumber(grams)) g)"
+            log.entries.append(DiaryEntry(id: "mf-\(date)-\(n)", date: date, meal: meal(forTime: r["Time"] ?? ""),
+                                          foodId: id, grams: (grams * 10).rounded() / 10, note: note))
+        }
+        log.foods = foods.values.sorted { $0.name < $1.name }
+        return log
+    }
+
 }
