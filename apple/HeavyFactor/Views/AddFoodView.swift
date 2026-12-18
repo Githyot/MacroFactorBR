@@ -94,6 +94,8 @@ struct FoodSearchList: View {
         .toolbar {
             if dismissOnAdd {
                 ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { dismiss() } }
+            } else {
+                ToolbarItem(placement: .topBarLeading) { ModeMenu() }
             }
         }
         .sheet(item: $route) { r in

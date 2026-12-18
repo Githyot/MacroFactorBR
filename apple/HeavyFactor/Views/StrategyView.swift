@@ -46,6 +46,7 @@ struct StrategyView: View {
             }
             .screenBackground()
             .navigationTitle("Estratégia")
+            .toolbar { ToolbarItem(placement: .topBarLeading) { ModeMenu() } }
             .sheet(item: $sheet) { s in
                 switch s {
                 case .checkIn: CheckInView()

@@ -36,12 +36,8 @@ struct DiaryView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // Atalho para o modo Treino (o menu da esquerda continua trocando também).
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { withAnimation { store.setMode(.treino) } } label: {
-                        Label("Ir para o modo Treino", systemImage: "dumbbell.fill")
-                    }
-                }
+                // Troca Dieta/Treino fixa no canto esquerdo de todas as abas.
+                ToolbarItem(placement: .topBarLeading) { ModeMenu() }
             }
             .sheet(item: $addingMeal) { meal in
                 NavigationStack { FoodSearchList(date: date, meal: meal, dismissOnAdd: true) }

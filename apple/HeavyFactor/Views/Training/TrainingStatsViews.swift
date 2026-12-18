@@ -49,12 +49,6 @@ struct WorkoutHistoryView: View {
             .navigationTitle("Início")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { ModeMenu() }
-                // Atalho de volta para o modo Dieta.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { withAnimation { store.setMode(.dieta) } } label: {
-                        Label("Ir para o modo Dieta", systemImage: "fork.knife")
-                    }
-                }
             }
             .sheet(item: $editingWorkout) { w in
                 NavigationStack { WorkoutEditView(workout: w) }
