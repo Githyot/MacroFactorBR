@@ -714,7 +714,7 @@ struct MacroFactorImportView: View {
                 Section { Text(error).foregroundStyle(.red).font(.footnote) }
             }
             if !store.state.importedIntake.isEmpty || !store.state.importedExpenditure.isEmpty {
-                Section("Onde ver") {
+                Section {
                     NavigationLink { ImportedDaysView() } label: {
                         LabeledContent("Dias de calorias e macros", value: "\(store.state.importedIntake.count)")
                     }
@@ -726,6 +726,8 @@ struct MacroFactorImportView: View {
                     }
                     LabeledContent("Dias de gasto", value: "\(store.state.importedExpenditure.count)")
                     Button("Remover calorias e gasto importados", role: .destructive) { confirmClear = true }
+                } header: {
+                    Text("Onde ver")
                 } footer: {
                     Text("Pesagens, gordura e medidas importadas ficam no histórico e podem ser apagadas uma a uma.")
                 }
