@@ -14,6 +14,7 @@ struct ProfileView: View {
     @State private var showImporter = false
     @State private var importType: UTType = .json
     @State private var restoreCandidate: URL?
+    @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,17 @@ struct ProfileView: View {
                 }
 
                 healthSection
+
+                Section {
+                    Picker(selection: $sugarLimitPct) {
+                        Text("5% das calorias (ideal)").tag(5)
+                        Text("10% das calorias (máximo)").tag(10)
+                    } label: {
+                        Label("Limite de açúcar", systemImage: "exclamationmark.triangle")
+                    }
+                } footer: {
+                    Text("Açúcar é um teto, não uma meta: quanto menos, melhor. A OMS recomenda no máximo 10% das calorias do dia em açúcar adicionado e diz que abaixo de 5% é ainda melhor.")
+                }
 
                 Section {
                     NavigationLink { SupplementsView() } label: { Label("Suplementação", systemImage: "pills") }

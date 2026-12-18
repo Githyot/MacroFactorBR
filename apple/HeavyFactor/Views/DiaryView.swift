@@ -8,6 +8,7 @@ struct DiaryView: View {
     @State private var addingMeal: Meal?
     @State private var editing: DiaryEntry?
     @State private var newCombo: SavedMeal?
+    @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
 
     var body: some View {
         NavigationStack {
@@ -75,8 +76,8 @@ struct DiaryView: View {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
-                // Açúcar: limite de 10% das calorias (OMS). Conta o adicionado do rótulo; sem ele, o total.
-                MacroCell(label: "Açúcar", value: sugar, goal: Double(day?.kcal ?? 0) * 0.10 / 4, color: MacroColor.sugar)
+                // Açúcar é teto (OMS: 5% ou 10% das calorias), não meta. Conta o adicionado do rótulo; sem ele, o total.
+                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4)
             }
             if store.profile?.carbCycling == true {
                 GridRow {
@@ -208,5 +209,45 @@ struct DayStrip: View {
         }
         .fitting(1, scale: 0.7)
         .padding(.vertical, 4)
+    }
+}
+
+/// Açúcar como limite a não passar: cinza/verde longe do teto, laranja perto, vermelho acima.
+struct SugarLimitCell: View {
+    var value: Double
+    var limit: Double
+
+    private var ratio: Double { limit > 0 ? value / limit : 0 }
+    private var color: Color {
+        if ratio > 1 { return .red }
+        if ratio >= 0.75 { return .orange }
+        return MacroColor.sugar
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: ratio > 1 ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
+                    .font(.caption2).foregroundStyle(color)
+                Text("Açúcar").font(.caption.weight(.semibold)).foregroundStyle(.secondary).fitting()
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(formatNumber(value)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(ratio > 1 ? .red : .primary)
+                Text("máx \(formatNumber(limit)) g").font(.caption).foregroundStyle(.secondary)
+            }
+            .fitting(1, scale: 0.5)
+            // Barra que enche em direção ao vermelho: não é meta para completar.
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15))
+                    Capsule().fill(color.gradient).frame(width: max(6, geo.size.width * min(ratio, 1)))
+                }
+            }
+            .frame(height: 6)
+            Text(ratio > 1 ? "passou \(formatNumber(value - limit)) g" : "quanto menos, melhor")
+                .font(.caption2).foregroundStyle(ratio > 1 ? .red : .secondary).fitting(1, scale: 0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
