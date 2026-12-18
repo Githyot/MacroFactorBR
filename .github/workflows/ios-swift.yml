@@ -63,6 +63,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -50
           mkdir -p Payload
           cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
+          # Assinatura ad hoc só para gravar os entitlements (Apple Saúde) no binário:
+          # o AltStore/Sideloadly lê daqui na hora de assinar com o seu Apple ID.
+          codesign --force --sign - --entitlements HeavyFactor/HeavyFactor.entitlements \
+            --timestamp=none Payload/HeavyFactor.app
+          codesign -d --entitlements - Payload/HeavyFactor.app
           zip -qry HeavyFactor-unsigned.ipa Payload
           unzip -tq HeavyFactor-unsigned.ipa
           ls -lh HeavyFactor-unsigned.ipa
