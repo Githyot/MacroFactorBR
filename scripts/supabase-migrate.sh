@@ -2,6 +2,7 @@
 # Aplica as migrations de supabase/migrations que ainda não rodaram no projeto, pela API de
 # gerenciamento do Supabase (só precisa do token de acesso, não da senha do banco).
 # Registra cada uma em supabase_migrations.schema_migrations, a mesma tabela da CLI.
+# read_only: false é obrigatório: sem ele a API roda a consulta numa transação só de leitura.
 # Uso: SUPABASE_ACCESS_TOKEN=... PROJECT_REF=... scripts/supabase-migrate.sh
 set -euo pipefail
 
@@ -9,7 +10,7 @@ api="https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query"
 
 query() {
   local body out status
-  body=$(jq -n --arg q "$1" '{query: $q}')
+  body=$(jq -n --arg q "$1" '{query: $q, read_only: false}')
   out=$(mktemp)
   status=$(curl -sS -o "$out" -w '%{http_code}' -X POST "$api" \
     -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
