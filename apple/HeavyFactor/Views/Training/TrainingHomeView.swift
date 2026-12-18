@@ -16,6 +16,7 @@ struct TrainingHomeView: View {
     @AppStorage("cycleRoutineFolders") private var cycleRaw = ""
     @State private var showRules = false
     @State private var showSettings = false
+    @State private var reorderFolder: String?
     @State private var renamingFolder: String?
     @State private var folderName = ""
 
@@ -92,6 +93,13 @@ struct TrainingHomeView: View {
                                                    subtitle: $0.favorite == true ? "Favorita" : ($0.folder ?? "Minhas rotinas"))
                              }) { ids in
                     store.reorderRoutines(ids)
+                }
+            }
+            .sheet(item: Binding(get: { reorderFolder.map { FolderRef(name: $0) } }, set: { reorderFolder = $0?.name })) { f in
+                ReorderSheet(title: f.name,
+                             items: baseOrder(f.name).map { ReorderSheet.Item(id: $0.id, title: $0.name.isEmpty ? "Sem nome" : $0.name,
+                                                                                 subtitle: $0.outOfCycle == true ? "Fora da sequência" : nil) }) { ids in
+                    withAnimation(.snappy) { store.reorderRoutines(ids) }
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -180,6 +188,22 @@ struct TrainingHomeView: View {
         return arranged(folder, siblings).first?.id == r.id
     }
 
+    /// Rotinas da pasta na ordem escolhida (sem girar pela sequência).
+    private func baseOrder(_ folder: String) -> [Routine] {
+        store.sortedRoutines.filter { ($0.folder ?? "Minhas rotinas") == folder && $0.hidden != true && $0.favorite != true }
+    }
+
+    private func move(_ draggedId: String, before target: Routine, folder: String) -> Bool {
+        var list = baseOrder(folder).map(\.id)
+        guard draggedId != target.id, let from = list.firstIndex(of: draggedId) else { return false }
+        list.remove(at: from)
+        let to = list.firstIndex(of: target.id) ?? list.count
+        list.insert(draggedId, at: to)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.snappy) { store.reorderRoutines(list) }
+        return true
+    }
+
     private func renameFolder(_ old: String, to new: String) {
         let name = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != old else { return }
@@ -211,6 +235,7 @@ struct TrainingHomeView: View {
             if icon == "folder" {
                 Menu {
                     Button("Renomear pasta", systemImage: "pencil") { folderName = name; renamingFolder = name }
+                    Button("Reordenar rotinas da pasta", systemImage: "arrow.up.arrow.down") { reorderFolder = name }
                     Toggle(isOn: Binding(get: { cycleFolders.contains(name) }, set: { on in withAnimation(.snappy) { setCycle(name, on) } })) {
                         Label("Seguir em sequência", systemImage: "arrow.triangle.2.circlepath")
                     }
@@ -230,7 +255,15 @@ struct TrainingHomeView: View {
         .accessibilityHint(isCollapsed ? "Mostra as rotinas" : "Recolhe as rotinas")
         if !isCollapsed {
             AdaptiveGrid(minColumnWidth: 160) {
-                ForEach(routines) { routineCard($0) }
+                ForEach(routines) { r in
+                    routineCard(r)
+                        // Segure e arraste um cartão sobre outro da mesma pasta para mudar a ordem.
+                        .draggable(r.id) { Text(r.name).padding(10).glassEffect() }
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let dragged = ids.first, icon == "folder" else { return false }
+                            return move(dragged, before: r, folder: name)
+                        }
+                }
             }
         }
     }
@@ -452,4 +485,9 @@ struct RoutineEditorView: View {
 
 func restLabel(_ sec: Int) -> String {
     sec == 0 ? "sem descanso" : sec % 60 == 0 ? "\(sec / 60) min" : sec > 60 ? "\(sec / 60) min \(sec % 60) s" : "\(sec) s"
+}
+
+private struct FolderRef: Identifiable {
+    var name: String
+    var id: String { name }
 }
