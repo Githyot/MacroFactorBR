@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: swift test
         working-directory: apple/HeavyFactorCore
-        run: swift test
+        run: swift test --no-parallel  # o ICU do Foundation no Linux quebra com datas em testes paralelos
 
   build:
     name: Compilar o app (Xcode 26)
