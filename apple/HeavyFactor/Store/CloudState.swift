@@ -75,6 +75,10 @@ extension PersistedState {
         if ok("expenditureDynamic") {
             out.expenditureDynamic = CloudMerge.value(base: base?.expenditureDynamic, hasBase: has, local: local.expenditureDynamic, remote: remote.expenditureDynamic)
         }
+        if ok("importedIntake") { out.importedIntake = CloudMerge.keyed(base: base?.importedIntake, local: local.importedIntake, remote: remote.importedIntake) }
+        if ok("importedExpenditure") {
+            out.importedExpenditure = CloudMerge.keyed(base: base?.importedExpenditure, local: local.importedExpenditure, remote: remote.importedExpenditure)
+        }
         return out
     }
 }
