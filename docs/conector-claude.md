@@ -48,13 +48,13 @@ Claude ──(MCP + OAuth)──▶ Supabase Edge Function "mcp" ──▶ tabel
 
 ### 1. Supabase
 
-Crie o projeto em supabase.com (região São Paulo) e guarde a senha do banco. O banco e as funções são
+Crie o projeto em supabase.com (região São Paulo). O banco e as funções são
 publicados pela ação **Supabase** do GitHub (`.github/workflows/supabase-deploy.yml`), sem instalar nada:
 
 1. Em supabase.com › Account › Access Tokens, gere um token.
 2. No repositório, em Settings › Secrets and variables › Actions:
-   - Secrets: `SUPABASE_ACCESS_TOKEN` (o token) e `SUPABASE_DB_PASSWORD` (a senha do banco).
-     Opcional: `ANTHROPIC_API_KEY` para a IA do app.
+   - Secrets: `SUPABASE_ACCESS_TOKEN` (o token). Opcional: `ANTHROPIC_API_KEY` para a IA do app.
+     A senha do banco não é necessária: as migrations sobem pela API de gerenciamento.
    - Variables: `SUPABASE_PROJECT_REF` (o `xxxx` de `https://xxxx.supabase.co`).
 3. Actions › Supabase › Run workflow. Ela roda de novo sozinha a cada mudança em `supabase/` na main.
 
