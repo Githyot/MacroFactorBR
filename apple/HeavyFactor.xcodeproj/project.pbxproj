@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0EA2C3D59219A33B816D002A /* FoodEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344C980D7F830C4395E25BD9 /* FoodEditorView.swift */; };
 		17761700182FA000D33B5B75 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E58D02D09334D3825BD5B725 /* OnboardingView.swift */; };
+		21747C2E1EA0E74CF3142034 /* ShortcutsHelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */; };
 		2AF44A03917CEC2643D47C2C /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50746B20E44E421305EA887A /* Scanner.swift */; };
 		2ECE1A405BB1DB2B6BF59E57 /* SupplementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A868E61CA39D1554FF5951F6 /* SupplementsView.swift */; };
 		30AFA1BF8827657A5F5F5BD3 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01CBA4235F8E0EE5B0536C9C /* ActiveWorkoutView.swift */; };
@@ -25,6 +26,7 @@
 		A7E10AEDF12EA2D323F7FE77 /* BackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F758AD362D933366441AEE65 /* BackupService.swift */; };
 		AD80101ABB2A3F401960C8F4 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8395120F5BB9B9A3F63B7CF9 /* Theme.swift */; };
 		C1F83FDD14E957150EF0464B /* StrategyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2AF2632A5835C189CC155A /* StrategyView.swift */; };
+		C65A6EF716F18FFEA8574D90 /* ShortcutIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF5AA085FCABBB73814DFBB /* ShortcutIntents.swift */; };
 		C71B38F66983D589ECAA0A47 /* CloudState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1EE10234FE1CFA210DE916 /* CloudState.swift */; };
 		CC3662C674954EBE8D5602B3 /* DiaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 992B64ED447BC6FFB2D89F48 /* DiaryView.swift */; };
 		D3331A85C649FD683D2FA1F9 /* TrainingStatsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406095C47CC4A563D6396366 /* TrainingStatsViews.swift */; };
@@ -39,6 +41,8 @@
 		01CBA4235F8E0EE5B0536C9C /* ActiveWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveWorkoutView.swift; sourceTree = "<group>"; };
 		03F5D84F86DCEB167BF1FFB9 /* CloudSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncService.swift; sourceTree = "<group>"; };
 		08513C8F9C683E697C9E7904 /* TrainingHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingHomeView.swift; sourceTree = "<group>"; };
+		09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsHelpView.swift; sourceTree = "<group>"; };
+		2DF5AA085FCABBB73814DFBB /* ShortcutIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutIntents.swift; sourceTree = "<group>"; };
 		2E573C4BF2C44ECBA57A9A62 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
 		334295C1D3E93A362B0556ED /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		344C980D7F830C4395E25BD9 /* FoodEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodEditorView.swift; sourceTree = "<group>"; };
@@ -91,6 +95,7 @@
 				4553CBA0103FA56A389AAA4E /* HevyImportView.swift */,
 				E58D02D09334D3825BD5B725 /* OnboardingView.swift */,
 				334295C1D3E93A362B0556ED /* ProfileView.swift */,
+				09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */,
 				6C2AF2632A5835C189CC155A /* StrategyView.swift */,
 				A868E61CA39D1554FF5951F6 /* SupplementsView.swift */,
 				37F64F8AACB95AB860F2100D /* Training */,
@@ -149,6 +154,7 @@
 				03F5D84F86DCEB167BF1FFB9 /* CloudSyncService.swift */,
 				B1FFA449B70C9ABC0FAB6FA8 /* HealthService.swift */,
 				50746B20E44E421305EA887A /* Scanner.swift */,
+				2DF5AA085FCABBB73814DFBB /* ShortcutIntents.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -280,6 +286,8 @@
 				17761700182FA000D33B5B75 /* OnboardingView.swift in Sources */,
 				94AC18C2C198DD1DDA287905 /* ProfileView.swift in Sources */,
 				2AF44A03917CEC2643D47C2C /* Scanner.swift in Sources */,
+				C65A6EF716F18FFEA8574D90 /* ShortcutIntents.swift in Sources */,
+				21747C2E1EA0E74CF3142034 /* ShortcutsHelpView.swift in Sources */,
 				C1F83FDD14E957150EF0464B /* StrategyView.swift in Sources */,
 				2ECE1A405BB1DB2B6BF59E57 /* SupplementsView.swift in Sources */,
 				AD80101ABB2A3F401960C8F4 /* Theme.swift in Sources */,
