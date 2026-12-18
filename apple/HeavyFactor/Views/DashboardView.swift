@@ -24,7 +24,6 @@ struct DashboardView: View {
                         statsGrid(t, p)
                         weightCard
                         proteinCard(t, p)
-                        supplementsCard
                     }
                 }
                 .padding(Layout.margin)
@@ -122,6 +121,8 @@ struct DashboardView: View {
 
     private func statsGrid(_ t: Targets, _ p: Profile) -> some View {
         AdaptiveGrid {
+            // Suplementação no topo e do tamanho de um card (antes era uma barra inteira no fim da tela).
+            supplementsTile
             StatTile(
                 title: "Gasto diário",
                 value: "\(formatNumber(Double(t.tdee))) kcal",
@@ -131,14 +132,9 @@ struct DashboardView: View {
             StatTile(
                 title: "Peso de tendência",
                 value: store.trendWeight.map { "\(formatNumber($0, digits: 1)) kg" } ?? "–",
-                detail: store.state.healthSync ? "Sincronizado com o Saúde" : "Registre no app ou ligue o Saúde",
+                // O objetivo virou o detalhe deste card (um card a menos na grade).
+                detail: "\(p.goal.label) · \(weeklyGoalText(p))",
                 symbol: "scalemass", color: MacroColor.weight
-            )
-            StatTile(
-                title: "Objetivo",
-                value: p.goal.label,
-                detail: weeklyGoalText(p),
-                symbol: "target", color: MacroColor.carbs
             )
             // Passos: do Saúde direto ou do Atalhos; sem nenhum, tocar ensina a automação.
             let fromShortcut = store.state.stepsLog[DayKey.today]
@@ -190,25 +186,27 @@ struct DashboardView: View {
         .glassCard()
     }
 
-    private var supplementsCard: some View {
+    private var supplementsTile: some View {
         let todays = store.activeSupplements.filter { $0.scheduledDoses(on: today) > 0 }
         let planned = todays.reduce(0) { $0 + $1.scheduledDoses(on: today) }
         let taken = todays.reduce(0) { $0 + min($1.scheduledDoses(on: today), store.state.supplementLog[today]?[$1.id] ?? 0) }
         return NavigationLink { SupplementsView() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "pills").font(.title2).foregroundStyle(.green).frame(width: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Suplementação").font(.headline)
-                    Text(planned == 0 ? "Monte seu protocolo (creatina, vitamina D…)" : "\(taken) de \(planned) doses hoje")
-                        .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Suplementos", systemImage: "pills")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.green).fitting()
+                HStack(alignment: .center, spacing: 8) {
+                    Text(planned == 0 ? "–" : "\(taken)/\(planned)")
+                        .font(.title2.weight(.bold)).monospacedDigit().fitting(1, scale: 0.5)
+                    Spacer(minLength: 4)
+                    if planned > 0 {
+                        Ring(progress: Double(taken) / Double(planned), color: .green, lineWidth: 5).frame(width: 30, height: 30)
+                    }
                 }
-                Spacer(minLength: 8)
-                if planned > 0 {
-                    Ring(progress: Double(taken) / Double(planned), color: .green, lineWidth: 6).frame(width: 40, height: 40)
-                }
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                Text(planned == 0 ? "Montar protocolo" : taken >= planned ? "Tudo tomado hoje" : "doses hoje")
+                    .font(.caption).foregroundStyle(.secondary).fitting(2, scale: 0.8)
             }
-            .glassCard()
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+            .glassCard(padding: 14)
         }
         .buttonStyle(.plain)
     }
