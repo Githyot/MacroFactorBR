@@ -23,9 +23,12 @@ query() {
   cat "$out"
 }
 
-query "create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)" >/dev/null
-
-applied=$(query "select version from supabase_migrations.schema_migrations" | jq -r '.[].version')
+# Só leitura primeiro: em alguns projetos/tokens a API roda tudo em transação só de leitura,
+# e aí nada além de consultar funciona. Sem migration pendente, nada é gravado.
+applied=$(query "select version from supabase_migrations.schema_migrations" | jq -r '.[].version') || {
+  echo "::error::Tabela supabase_migrations.schema_migrations não encontrada. Rode as migrations no SQL Editor (veja docs/conector-claude.md)."
+  exit 1
+}
 
 for file in supabase/migrations/*.sql; do
   base=$(basename "$file" .sql)
@@ -36,11 +39,15 @@ for file in supabase/migrations/*.sql; do
     continue
   fi
   echo "aplicando: $base"
+  pending=1
   sql=$(cat "$file")
   # Migration e registro na mesma transação: se falhar, nada fica pela metade.
   query "begin;
 ${sql}
 insert into supabase_migrations.schema_migrations (version, name) values ('${version}', '${name}');
-commit;" >/dev/null
+commit;" >/dev/null || {
+    echo "::error::Não deu para aplicar $base pela API. Rode o arquivo supabase/migrations/$base.sql no SQL Editor do Supabase e registre: insert into supabase_migrations.schema_migrations (version, name) values ('$version', '$name');"
+    exit 1
+  }
 done
 echo "banco em dia"
