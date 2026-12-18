@@ -567,6 +567,25 @@ final class AppStore {
                     sum.weights += 1
                 }
             }
+            // % de gordura e medidas entram no histórico usado pelo check-in (sem sobrescrever o mesmo dia).
+            let fatDays = Set(s.bodyFatLog.map(\.date))
+            let sites: [String: BodyMeasurement.Site] = [
+                "neck": .neck, "shoulder": .shoulders, "chest": .chest, "waist": .waist, "hips": .hips,
+                "left_bicep": .leftBicep, "right_bicep": .rightBicep, "left_forearm": .leftForearm, "right_forearm": .rightForearm,
+                "left_thigh": .leftThigh, "right_thigh": .rightThigh, "left_calf": .leftCalf, "right_calf": .rightCalf,
+            ]
+            let measureDays = Set(s.measurements.map(\.date))
+            for m in r.measurements {
+                if let pct = m.fatPercent, (3...60).contains(pct), !fatDays.contains(m.date) {
+                    s.bodyFatLog.append(BodyFatReading(date: m.date, pct: pct))
+                }
+                var cm: [BodyMeasurement.Site: Double] = [:]
+                for (k, v) in m.cm { if let site = sites[k], v > 0 { cm[site] = v } }
+                if cm[.waist] == nil, let abdomen = m.cm["abdomen"], abdomen > 0 { cm[.waist] = abdomen }
+                if !cm.isEmpty, !measureDays.contains(m.date) { s.measurements.append(BodyMeasurement(date: m.date, cm: cm)) }
+            }
+            s.bodyFatLog.sort { $0.date < $1.date }
+            s.measurements.sort { $0.date < $1.date }
             // % de gordura mais recente vai para o perfil (fórmula Katch-McArdle do gasto).
             if let last = r.measurements.last(where: { $0.fatPercent != nil }), let pct = last.fatPercent, (3...60).contains(pct) {
                 s.profile?.bodyFatPct = pct

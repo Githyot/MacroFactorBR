@@ -130,7 +130,7 @@ struct ProfileForm: View {
         return out
     }
 
-    private var preview: Targets? { filled.map { Targets.compute($0) } }
+    private var preview: Targets? { filled.map { Coach.formulaTargets(profile: $0) } }
 
     private func metric(_ title: String, _ value: Int, _ color: Color) -> some View {
         VStack(spacing: 2) {

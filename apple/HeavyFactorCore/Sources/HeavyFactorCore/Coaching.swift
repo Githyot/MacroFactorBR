@@ -509,6 +509,14 @@ public enum Coach {
                        carbs: Int(m.carbs.rounded()), proteinPerMeal: Int((m.protein / Double(max(1, p.mealsPerDay))).rounded()))
     }
 
+    /// Metas só pela fórmula (prévia da configuração do perfil).
+    public static func formulaTargets(profile p: Profile, today: Date = .now) -> Targets {
+        let f = Int(TargetsMath.formulaTdee(p, today: today).rounded())
+        let e = ExpenditureEstimate(tdee: f, formulaTdee: f, series: [], loggedDays: 0, weighIns: 0, avgIntake: nil,
+                                    weeklyChangeKg: 0, updatedDays: 0)
+        return liveTargets(profile: p, expenditure: e, weightKg: p.weightKg, bodyFatPct: p.bodyFatPct)
+    }
+
     /// Check-in disponível: 7 dias depois do último, ou no dia escolhido se já passaram 4 dias.
     /// O primeiro aparece depois de uma semana de dados.
     public static func isDue(last: CheckIn?, firstDataDate: String?, weekday: Int?, today: String) -> Bool {
