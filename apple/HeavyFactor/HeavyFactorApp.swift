@@ -25,6 +25,12 @@ struct HeavyFactorApp: App {
                     health.startObserving(store)
                     await health.sync(into: store)
                 }
+                // Link de login do conector do Claude (e-mail do Supabase).
+                .onOpenURL { url in
+                    Task {
+                        do { try await cloud.handle(url: url, store: store) } catch { cloud.report(error) }
+                    }
+                }
                 .onChange(of: scenePhase) { _, phase in
                     // Ao voltar para o app, busca pesagens novas (balança, Saúde, outro app).
                     // E traz o que o Claude registrou pelo conector.

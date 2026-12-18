@@ -25,6 +25,8 @@ final class CloudSyncService {
 
     // MARK: - Login por código no e-mail
 
+    func report(_ error: Error) { status = .failed(error.localizedDescription) }
+
     func sendCode(store: AppStore, projectURL: String, anonKey: String, email: String) async throws {
         let url = projectURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let key = anonKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,7 +34,36 @@ final class CloudSyncService {
         guard URL(string: url)?.host != nil else { throw CloudError.message("Endereço do projeto inválido.") }
         guard mail.contains("@") else { throw CloudError.message("E-mail inválido.") }
         silently { store.updateCloud { $0.projectURL = url; $0.anonKey = key; $0.email = mail } }
-        _ = try await call(store, "auth/v1/otp", method: "POST", json: ["email": mail, "create_user": true], auth: false)
+        // O e-mail padrão do Supabase traz um link (o código só aparece com SMTP próprio):
+        // o link volta para o app por heavyfactor://auth-callback com a sessão no fragmento.
+        _ = try await call(store, "auth/v1/otp?redirect_to=heavyfactor%3A%2F%2Fauth-callback", method: "POST",
+                           json: ["email": mail, "create_user": true], auth: false)
+    }
+
+    /// Link do e-mail aberto no iPhone: heavyfactor://auth-callback#access_token=…&refresh_token=…
+    func handle(url: URL, store: AppStore) async throws {
+        guard url.scheme == "heavyfactor", url.host == "auth-callback" else { return }
+        var params: [String: String] = [:]
+        for part in (url.fragment ?? url.query ?? "").split(separator: "&") {
+            let kv = part.split(separator: "=", maxSplits: 1).map { String($0).removingPercentEncoding ?? String($0) }
+            if kv.count == 2 { params[kv[0]] = kv[1] }
+        }
+        if let err = params["error_description"] ?? params["error"] {
+            throw CloudError.message("O link do e-mail não valeu: \(err.replacingOccurrences(of: "+", with: " "))")
+        }
+        guard let access = params["access_token"], let refresh = params["refresh_token"] else {
+            throw CloudError.message("O link não trouxe a sessão. Peça outro e-mail.")
+        }
+        accessToken = access
+        accessExpiry = .now.addingTimeInterval(Double(params["expires_in"] ?? "") ?? 3600)
+        Keychain.save(refresh)
+        let data = try await call(store, "auth/v1/user", method: "GET")
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any], let id = obj["id"] as? String else {
+            throw CloudError.message("Resposta inesperada do servidor.")
+        }
+        try? FileManager.default.removeItem(at: Self.baseURL)
+        silently { store.updateCloud { $0.userId = id; $0.enabled = true; $0.lastRemoteStamp = nil } }
+        await sync(store)
     }
 
     func verify(store: AppStore, code: String) async throws {

@@ -42,6 +42,12 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiredDeviceCapabilities: [healthkit]
         NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: br.heavyfactor.app
+            CFBundleURLSchemes: [heavyfactor]
+        # Conector do Claude: projeto Supabase já preenchido (a chave anon vem da variável do repositório no CI).
+        HFSupabaseURL: https://nfpskgjtgvojhxqrklhp.supabase.co
+        HFSupabaseAnonKey: $(HF_SUPABASE_ANON_KEY)
         NSCameraUsageDescription: O HeavyFactor usa a câmera para ler códigos de barras e tabelas nutricionais.
         NSPhotoLibraryUsageDescription: Para escolher a foto de uma tabela nutricional.
         NSHealthShareUsageDescription: O HeavyFactor lê seu peso, altura, % de gordura, sexo, data de nascimento e passos do Apple Saúde para calcular calorias e macros automaticamente.

@@ -18,8 +18,23 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>br.heavyfactor.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>heavyfactor</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>HFSupabaseAnonKey</key>
+	<string>$(HF_SUPABASE_ANON_KEY)</string>
+	<key>HFSupabaseURL</key>
+	<string>https://nfpskgjtgvojhxqrklhp.supabase.co</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>

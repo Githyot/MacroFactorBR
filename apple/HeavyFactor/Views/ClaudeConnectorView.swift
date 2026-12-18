@@ -71,6 +71,12 @@ struct ClaudeConnectorView: View {
                     .textContentType(.emailAddress).keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if codeSent {
+                    Label("Abra o e-mail neste iPhone e toque no link: o app volta e liga o conector sozinho. Se o e-mail trouxer um código de 6 dígitos, digite abaixo.",
+                          systemImage: "envelope.open")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if case .failed(let msg) = cloud.status {
+                        Text(msg).font(.footnote).foregroundStyle(.red)
+                    }
                     TextField("Código do e-mail", text: $code)
                         .textContentType(.oneTimeCode).keyboardType(.numberPad)
                     Button("Entrar e ligar o conector", systemImage: "checkmark.circle") {
@@ -79,7 +85,7 @@ struct ClaudeConnectorView: View {
                     .disabled(code.count < 6)
                     Button("Mandar outro código") { sendCode() }
                 } else {
-                    Button("Receber código por e-mail", systemImage: "envelope") { sendCode() }
+                    Button("Receber link por e-mail", systemImage: "envelope") { sendCode() }
                         .disabled(projectURL.isEmpty || anonKey.isEmpty || !email.contains("@"))
                 }
             }
