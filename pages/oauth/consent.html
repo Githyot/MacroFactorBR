@@ -44,14 +44,15 @@
 
       <section id="login" hidden>
         <h1>Entre na sua conta</h1>
-        <p class="muted">Use o mesmo e-mail do app HeavyFactor. Vamos mandar um código.</p>
+        <p class="muted">Use o mesmo e-mail do app HeavyFactor. Vamos mandar um link de acesso.</p>
         <form id="email-form">
           <label for="email">E-mail</label>
           <input id="email" type="email" autocomplete="email" required />
-          <button type="submit">Enviar código</button>
+          <button type="submit">Enviar link</button>
         </form>
         <form id="code-form" hidden>
-          <label for="code">Código recebido por e-mail</label>
+          <p>Abra o e-mail e toque no link <strong>neste mesmo navegador</strong>. Esta página continua sozinha.</p>
+          <label for="code">Ou, se o e-mail trouxe um código, digite aqui</label>
           <input id="code" inputmode="numeric" autocomplete="one-time-code" required />
           <button type="submit">Entrar</button>
           <button type="button" class="secondary" id="other-email">Usar outro e-mail</button>
@@ -95,7 +96,7 @@
           fail('Página sem configuração do servidor. Veja docs/conector-claude.md.');
           return;
         }
-        const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, detectSessionInUrl: false } });
+        const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit' } });
         const authorizationId = new URLSearchParams(location.search).get('authorization_id');
 
         // Só seguimos redirecionamentos http(s) devolvidos pelo próprio Supabase.
@@ -181,9 +182,11 @@
           fail('');
           const btn = ev.submitter || ev.target.querySelector('button');
           btn.disabled = true;
-          const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options: { shouldCreateUser: false } });
+          // O link volta para esta mesma página (com o authorization_id), já com a sessão.
+          const back = location.origin + location.pathname + location.search;
+          const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options: { shouldCreateUser: true, emailRedirectTo: back } });
           btn.disabled = false;
-          if (error) return fail(error.message.includes('Signups not allowed') ? 'Não há conta com este e-mail. Crie a conta pelo app primeiro.' : error.message);
+          if (error) return fail(error.message);
           $('email-form').hidden = true;
           $('code-form').hidden = false;
           $('code').focus();
@@ -200,6 +203,9 @@
         $('deny').onclick = () => decide(false);
         $('sign-out').onclick = async () => { await sb.auth.signOut(); show('login'); };
 
+        sb.auth.onAuthStateChange((event) => {
+          if (event === 'SIGNED_IN' && !$('login').hidden) start();
+        });
         start().catch((e) => fail(String(e && e.message || e)));
       })();
     </script>
