@@ -67,7 +67,9 @@ export function createHandler(deps: Deps) {
 
   const unauthorized = (description: string) =>
     json({ error: 'invalid_token', error_description: description }, 401, {
-      'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl(deps.resourceUrl)}", error="invalid_token", error_description="${description}"`,
+      // Só ASCII: o gateway do Supabase descarta o cabeçalho inteiro se houver acento,
+      // e sem ele o Claude não acha o login ("doesn't seem to be a connector").
+      'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl(deps.resourceUrl)}", error="invalid_token"`,
     });
 
   async function callTool(name: string, args: Record<string, unknown>, userId: string, token: string) {
