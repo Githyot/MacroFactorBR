@@ -338,6 +338,9 @@ struct SavedMealSheet: View {
                     header.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 Section {
+                    Picker("Refeição", selection: $meal) {
+                        ForEach(Meal.allCases) { Text($0.label).tag($0) }
+                    }
                     Picker("Quanto do prato", selection: $scale) {
                         Text("½").tag(0.5)
                         Text("1").tag(1.0)
@@ -346,7 +349,7 @@ struct SavedMealSheet: View {
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Porções do prato")
+                    Text("Refeição e porções do prato")
                 } footer: {
                     Text("Multiplica todos os itens. Para mudar a quantidade de um item só, use Editar.")
                 }
@@ -389,16 +392,12 @@ struct SavedMealSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    Picker("Refeição", selection: $meal) {
-                        ForEach(Meal.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.menu)
                     Button {
                         store.logSavedMeal(chosen, date: date, meal: meal, scale: scale)
                         dismiss()
                         onDone()
                     } label: {
-                        Text("Adicionar \(chosen.items.count) itens").frame(maxWidth: .infinity, minHeight: 44)
+                        Text("Adicionar \(chosen.items.count) itens em \(meal.label)").frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.glassProminent)
                     .disabled(chosen.items.isEmpty)
@@ -535,8 +534,16 @@ struct SavedMealItemRow: View {
     @Binding var item: SavedMealItem
     var food: Food
     @State private var text = ""
+    @State private var loaded = false
 
-    private var portions: [FoodPortion] { FoodPortions.portions(for: food) }
+    /// As medidas do alimento e, se a do item não estiver entre elas (ex.: veio do diário), ela também.
+    private var portions: [FoodPortion] {
+        var list = FoodPortions.portions(for: food)
+        if let name = item.portion, !list.contains(where: { $0.name == name }), let q = item.quantity, q > 0 {
+            list.insert(FoodPortion(name, item.grams / q), at: 0)
+        }
+        return list
+    }
     private var portion: FoodPortion {
         portions.first { $0.name == (item.portion ?? "g") } ?? .gram
     }
@@ -556,6 +563,8 @@ struct SavedMealItemRow: View {
                     .frame(width: 64, height: 34)
                     .glassEffect(.regular, in: .capsule)
                     .onChange(of: text) { _, t in
+                        // Só quando a pessoa digita: abrir o editor não recalcula as gramas guardadas.
+                        guard loaded else { return }
                         if let q = QuantityParser.parse(t), q > 0 { apply(q, portion) }
                     }
                 Menu {
@@ -577,6 +586,7 @@ struct SavedMealItemRow: View {
         }
         .onAppear {
             if text.isEmpty { text = formatNumber(item.quantity ?? item.grams, digits: 2) }
+            DispatchQueue.main.async { loaded = true }
         }
     }
 

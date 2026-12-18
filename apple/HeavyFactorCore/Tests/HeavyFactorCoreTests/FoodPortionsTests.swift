@@ -21,6 +21,7 @@ import Testing
         var f = food("Iogurte, natural")
         f.servingGrams = 160; f.servingDescription = "pote"
         #expect(FoodPortions.portions(for: f).first == FoodPortion("pote", 160))
+        #expect(food("Leite, de vaca, integral").per100g[.kcal] == 59)
         // Todo alimento da TACO tem pelo menos grama.
         #expect(FoodDatabase.builtIn.allSatisfy { !FoodPortions.portions(for: $0).isEmpty })
     }
