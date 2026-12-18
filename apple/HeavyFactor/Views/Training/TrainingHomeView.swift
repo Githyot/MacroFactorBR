@@ -6,6 +6,7 @@ struct TrainingHomeView: View {
     @Environment(AppStore.self) private var store
     @State private var editing: Routine?
     @State private var showPrograms = false
+    @State private var showHevy = false
     @State private var confirmReplace: Workout?
 
     var body: some View {
@@ -34,6 +35,7 @@ struct TrainingHomeView: View {
                     Menu {
                         Button("Nova rotina", systemImage: "plus") { editing = Routine(name: "") }
                         Button("Programas prontos", systemImage: "books.vertical") { showPrograms = true }
+                        Button("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") { showHevy = true }
                     } label: { Label("Adicionar", systemImage: "plus") }
                 }
             }
@@ -42,6 +44,9 @@ struct TrainingHomeView: View {
             }
             .sheet(isPresented: $showPrograms) {
                 NavigationStack { ProgramsView() }
+            }
+            .sheet(isPresented: $showHevy) {
+                NavigationStack { HevyImportView() }
             }
             .confirmationDialog("Já existe um treino em andamento. Descartar e começar outro?",
                                 isPresented: Binding(get: { confirmReplace != nil }, set: { if !$0 { confirmReplace = nil } }),

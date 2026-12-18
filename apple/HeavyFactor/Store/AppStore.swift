@@ -385,4 +385,57 @@ final class AppStore {
             s.supplementLog[day] = dayLog.isEmpty ? nil : dayLog
         }
     }
+
+    // MARK: - Importação do Hevy
+
+    struct HevySummary {
+        var newWorkouts = 0
+        var updatedWorkouts = 0
+        var newRoutines = 0
+        var weights = 0
+        var bodyFat: Double?
+    }
+
+    /// Junta treinos, rotinas e medidas exportados do Hevy. Reimportar não duplica (ids estáveis).
+    @discardableResult
+    func importHevy(_ r: HevyImport.Result, makeRoutines: Bool) -> HevySummary {
+        var sum = HevySummary()
+        mutate { s in
+            for e in r.customExercises where s.customExercises[e.id] == nil { s.customExercises[e.id] = e }
+            var index = Dictionary(uniqueKeysWithValues: s.workouts.enumerated().map { ($1.id, $0) })
+            for w in r.workouts {
+                if let i = index[w.id] {
+                    s.workouts[i] = w
+                    sum.updatedWorkouts += 1
+                } else {
+                    index[w.id] = s.workouts.count
+                    s.workouts.append(w)
+                    s.trainingDays.insert(w.day)
+                    sum.newWorkouts += 1
+                }
+            }
+            if makeRoutines {
+                let names = Set(s.routines.values.map(\.name))
+                for rt in r.routines where s.routines[rt.id] == nil && !names.contains(rt.name) {
+                    s.routines[rt.id] = rt
+                    sum.newRoutines += 1
+                }
+            }
+            // Pesagens: o Hevy só entra nos dias sem pesagem no app/Saúde.
+            let days = Set(s.weights.map(\.date))
+            for m in r.measurements {
+                if let kg = m.weightKg, kg > 0, !days.contains(m.date) {
+                    s.weights.append(WeightEntry(date: m.date, kg: kg, source: .app))
+                    sum.weights += 1
+                }
+            }
+            // % de gordura mais recente vai para o perfil (fórmula Katch-McArdle do gasto).
+            if let last = r.measurements.last(where: { $0.fatPercent != nil }), let pct = last.fatPercent, (3...60).contains(pct) {
+                s.profile?.bodyFatPct = pct
+                sum.bodyFat = pct
+            }
+        }
+        applyLatestWeightToProfile()
+        return sum
+    }
 }

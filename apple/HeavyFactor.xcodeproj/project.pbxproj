@@ -29,6 +29,7 @@
 		D3331A85C649FD683D2FA1F9 /* TrainingStatsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406095C47CC4A563D6396366 /* TrainingStatsViews.swift */; };
 		EF2E02AFA1D190410A3CA888 /* HeavyFactorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D7580FA7E868CDB6A59A365 /* HeavyFactorApp.swift */; };
 		F8762E794FE3AFE4A18C5114 /* HeavyFactorCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2CB5A5C03F27486BA730D39A /* HeavyFactorCore */; };
+		FE07AEFAEC0043C2D469478B /* HevyImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4553CBA0103FA56A389AAA4E /* HevyImportView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +41,7 @@
 		3597E298AC03FAAF0F3614BD /* HeavyFactorCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HeavyFactorCore; path = HeavyFactorCore; sourceTree = SOURCE_ROOT; };
 		3D843EE7D0CBC03237C65CB1 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		406095C47CC4A563D6396366 /* TrainingStatsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainingStatsViews.swift; sourceTree = "<group>"; };
+		4553CBA0103FA56A389AAA4E /* HevyImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HevyImportView.swift; sourceTree = "<group>"; };
 		4A2BE1BE4E60A585476B6E13 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		50746B20E44E421305EA887A /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
 		5D7580FA7E868CDB6A59A365 /* HeavyFactorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeavyFactorApp.swift; sourceTree = "<group>"; };
@@ -79,6 +81,7 @@
 				4A2BE1BE4E60A585476B6E13 /* DashboardView.swift */,
 				992B64ED447BC6FFB2D89F48 /* DiaryView.swift */,
 				344C980D7F830C4395E25BD9 /* FoodEditorView.swift */,
+				4553CBA0103FA56A389AAA4E /* HevyImportView.swift */,
 				E58D02D09334D3825BD5B725 /* OnboardingView.swift */,
 				334295C1D3E93A362B0556ED /* ProfileView.swift */,
 				6C2AF2632A5835C189CC155A /* StrategyView.swift */,
@@ -261,6 +264,7 @@
 				0EA2C3D59219A33B816D002A /* FoodEditorView.swift in Sources */,
 				367F38390509F4962F76EE82 /* HealthService.swift in Sources */,
 				EF2E02AFA1D190410A3CA888 /* HeavyFactorApp.swift in Sources */,
+				FE07AEFAEC0043C2D469478B /* HevyImportView.swift in Sources */,
 				17761700182FA000D33B5B75 /* OnboardingView.swift in Sources */,
 				94AC18C2C198DD1DDA287905 /* ProfileView.swift in Sources */,
 				2AF44A03917CEC2643D47C2C /* Scanner.swift in Sources */,
