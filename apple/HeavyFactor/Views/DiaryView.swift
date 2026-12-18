@@ -233,7 +233,9 @@ struct SugarLimitCell: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(formatNumber(value)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(ratio > 1 ? .red : .primary)
-                Text("máx \(formatNumber(limit)) g").font(.caption).foregroundStyle(.secondary)
+                // Texto curto: a grade do resumo mede a largura pelo texto mais comprido.
+                Text(ratio > 1 ? "+\(formatNumber(value - limit)) g" : "/máx \(formatNumber(limit))")
+                    .font(.caption).foregroundStyle(ratio > 1 ? .red : .secondary)
             }
             .fitting(1, scale: 0.5)
             // Barra que enche em direção ao vermelho: não é meta para completar.
@@ -244,8 +246,6 @@ struct SugarLimitCell: View {
                 }
             }
             .frame(height: 6)
-            Text(ratio > 1 ? "passou \(formatNumber(value - limit)) g" : "quanto menos, melhor")
-                .font(.caption2).foregroundStyle(ratio > 1 ? .red : .secondary).fitting(1, scale: 0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

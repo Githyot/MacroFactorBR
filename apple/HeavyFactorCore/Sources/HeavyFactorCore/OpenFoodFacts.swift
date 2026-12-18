@@ -112,7 +112,7 @@ public enum OpenFoodFacts {
     /// Produtos com macros da resposta da busca (sem repetir o mesmo código de barras).
     public static func decodeSearch(_ data: Data) -> [FoodDraft] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let products = json["products"] as? [[String: Any]] else { return [] }
+              let products = (json["products"] ?? json["hits"]) as? [[String: Any]] else { return [] }
         var seen = Set<String>()
         return products.compactMap { p in
             guard let d = draft(fromProduct: p, barcode: nil), d.name != "Produto sem nome" else { return nil }
@@ -124,9 +124,45 @@ public enum OpenFoodFacts {
         }
     }
 
+    /// Busca nova da OFF (search-a-licious), bem mais rápida que a antiga; filtra produtos vendidos no Brasil.
+    public static func fastSearchURL(_ query: String, brazil: Bool, pageSize: Int = 30) -> URL? {
+        var c = URLComponents(string: "https://search.openfoodfacts.org/search")
+        let q = brazil ? "\(query) AND countries_tags:\"en:brazil\"" : query
+        c?.queryItems = [
+            URLQueryItem(name: "q", value: q),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+            URLQueryItem(name: "fields", value: fields),
+            URLQueryItem(name: "langs", value: "pt"),
+        ]
+        return c?.url
+    }
+
+    static func get(_ url: URL?, session: URLSession) async -> [FoodDraft] {
+        guard let url else { return [] }
+        var req = URLRequest(url: url)
+        req.setValue("HeavyFactor-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 20
+        guard let (data, response) = try? await session.data(for: req) else { return [] }
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return [] }
+        return decodeSearch(data)
+    }
+
+    /// Produtos do Brasil: as duas buscas da OFF ao mesmo tempo, fica a primeira que trouxer algo.
+    static func searchBrazil(_ query: String, session: URLSession) async -> [FoodDraft] {
+        await withTaskGroup(of: [FoodDraft].self) { group in
+            group.addTask { await get(fastSearchURL(query, brazil: true), session: session) }
+            group.addTask { await get(searchURL(query, brazil: true), session: session) }
+            for await r in group where !r.isEmpty {
+                group.cancelAll()
+                return r
+            }
+            return []
+        }
+    }
+
     /// Primeiro os produtos do Brasil; se vierem poucos, completa com os do mundo.
     public static func search(_ query: String, session: URLSession = .shared) async throws -> [FoodDraft] {
-        var out = try await searchOnce(query, brazil: true, session: session)
+        var out = await searchBrazil(query, session: session)
         if out.count < 5 {
             let codes = Set(out.compactMap(\.barcode))
             let world = (try? await searchOnce(query, brazil: false, session: session)) ?? []
