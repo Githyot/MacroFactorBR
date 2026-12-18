@@ -33,6 +33,32 @@ extension TrainingMath {
     /// Composto (vários músculos) ou isolador, para a meta de RPE.
     public static func isCompound(_ ex: Exercise) -> Bool { ex.secondary.count >= 2 }
 
+    /// Tipo do exercício para o descanso padrão.
+    public enum RestCategory: String, CaseIterable, Sendable {
+        /// Um músculo só (rosca, extensora, elevação lateral, panturrilha, abdômen).
+        case isolated
+        /// Vários músculos, com auxiliares (supino, remada, puxada, desenvolvimento).
+        case compound
+        /// Compostos de grupos grandes de perna e quadril (agachamento, terra, leg press, hack, elevação pélvica).
+        case bigCompound
+
+        /// Sugestão do app (s), pela literatura: Schoenfeld 2016, Grgic 2017, Singer 2024.
+        public var suggested: Int {
+            switch self {
+            case .isolated: 90
+            case .compound: 120
+            case .bigCompound: 180
+            }
+        }
+    }
+
+    public static func restCategory(_ ex: Exercise) -> RestCategory {
+        if [.abdomen, .panturrilha, .antebraco, .cardio].contains(ex.primary) { return .isolated }
+        guard isCompound(ex) else { return .isolated }
+        let legs: Set<Muscle> = [.quadriceps, .posteriores, .gluteos, .lombar]
+        return legs.contains(ex.primary) ? .bigCompound : .compound
+    }
+
     /// Planeja a próxima sessão a partir do histórico (treinos concluídos antes de `before`).
     public static func plan(_ ex: Exercise, history: [Workout], setCount: Int, repRange: (Int, Int) = (8, 12),
                             before: String? = nil) -> ProgressionPlan {

@@ -11,6 +11,29 @@ enum WorkoutPrefs {
     static let rpe = "ws.rpe"
     static let livePR = "ws.livePR"
     static let restSound = "ws.restSound"
+    static let restByType = "ws.restByType"
+    static let restInRoutines = "ws.restInRoutines"
+    static func restKey(_ c: TrainingMath.RestCategory) -> String { "ws.rest.\(c.rawValue)" }
+
+    static func rest(_ c: TrainingMath.RestCategory) -> Int {
+        UserDefaults.standard.object(forKey: restKey(c)) as? Int ?? c.suggested
+    }
+
+    /// Descanso de um exercício: pelo tipo (isolado, composto, composto grande) ou o padrão único.
+    static func restSeconds(for ex: Exercise?) -> Int {
+        guard bool(restByType, default: true), let ex else { return restSeconds }
+        return rest(TrainingMath.restCategory(ex))
+    }
+
+    /// Ao começar uma rotina, troca o descanso salvo nela pelo do tipo de cada exercício (se a opção estiver ligada).
+    static func applyRestByType(_ w: Workout, exercises: [String: Exercise]) -> Workout {
+        guard bool(restByType, default: true), bool(restInRoutines, default: true) else { return w }
+        var out = w
+        for i in out.exercises.indices where out.exercises[i].restSec > 0 {
+            if let ex = exercises[out.exercises[i].exerciseId] { out.exercises[i].restSec = rest(TrainingMath.restCategory(ex)) }
+        }
+        return out
+    }
 
     static func bool(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value
@@ -35,6 +58,24 @@ struct WorkoutSettingsView: View {
     @AppStorage(WorkoutPrefs.rpe) private var rpe = false
     @AppStorage(WorkoutPrefs.livePR) private var livePR = true
     @AppStorage(WorkoutPrefs.restSound) private var restSound = true
+    @AppStorage(WorkoutPrefs.restByType) private var restByType = true
+    @AppStorage(WorkoutPrefs.restInRoutines) private var restInRoutines = true
+    @AppStorage("ws.rest.isolated") private var restIsolated = TrainingMath.RestCategory.isolated.suggested
+    @AppStorage("ws.rest.compound") private var restCompound = TrainingMath.RestCategory.compound.suggested
+    @AppStorage("ws.rest.bigCompound") private var restBig = TrainingMath.RestCategory.bigCompound.suggested
+
+    private func restPicker(_ title: String, _ hint: String, _ value: Binding<Int>, _ c: TrainingMath.RestCategory) -> some View {
+        Picker(selection: value) {
+            ForEach([45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300], id: \.self) { s in
+                Text(s == c.suggested ? "\(restLabel(s)) (sugerido)" : restLabel(s)).tag(s)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(hint).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
 
     var body: some View {
         Form {
@@ -54,7 +95,25 @@ struct WorkoutSettingsView: View {
                     store.clearMemo()
                 }
             } footer: {
-                Text("O descanso padrão vale para exercícios novos no treino; cada exercício pode ter o seu. O primeiro dia da semana muda as contas semanais (séries por músculo, mapa da semana, sequência).")
+                Text("O descanso padrão vale quando \"Descanso por tipo\" está desligado; cada exercício pode ter o seu. O primeiro dia da semana muda as contas semanais (séries por músculo, mapa da semana, sequência).")
+            }
+            Section {
+                Toggle("Descanso por tipo de exercício", isOn: $restByType)
+                if restByType {
+                    restPicker("Isolados", "um músculo: rosca, extensora, elevação lateral", $restIsolated, .isolated)
+                    restPicker("Compostos", "com auxiliares: supino, remada, puxada, desenvolvimento", $restCompound, .compound)
+                    restPicker("Compostos grandes", "pernas e quadril: agachamento, terra, leg press, hack", $restBig, .bigCompound)
+                    Toggle("Usar também nas rotinas", isOn: $restInRoutines)
+                    if restIsolated != 90 || restCompound != 120 || restBig != 180 {
+                        Button("Voltar ao sugerido (1:30 · 2:00 · 3:00)") {
+                            restIsolated = 90; restCompound = 120; restBig = 180
+                        }
+                    }
+                }
+            } header: {
+                Text("Descanso")
+            } footer: {
+                Text("Sugestão do app pelos estudos: descansar mais de 1 min rende mais hipertrofia, e acima de ~1:30 o ganho fica pequeno nos isolados (Singer et al., 2024). Nos compostos, 2 a 3 min deixam fazer mais repetições com a mesma carga (Grgic et al., 2017; Schoenfeld et al., 2016). Com \"Usar também nas rotinas\", ao começar uma rotina o descanso de cada exercício segue o tipo dele; dá para mudar exercício por exercício no treino.")
             }
             Section {
                 Toggle("Calculadora de aquecimento", isOn: $warmupCalc)

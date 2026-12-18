@@ -46,3 +46,16 @@ import Testing
         #expect(w.exercises[0].sets.allSatisfy { $0.weightKg == 70 })
     }
 }
+
+@Suite struct RestCategoryTests {
+    @Test func categories() {
+        let lib = Dictionary(uniqueKeysWithValues: TrainingLibrary.exercises.map { ($0.id, $0) })
+        func cat(_ id: String) -> TrainingMath.RestCategory? { lib[id].map(TrainingMath.restCategory) }
+        #expect(cat("agachamento-livre") == .bigCompound)
+        #expect(cat("supino-reto-barra") == .compound)
+        #expect(cat("rosca-direta") == .isolated)
+        #expect(cat("elevacao-lateral") == .isolated)
+        #expect(cat("panturrilha-pe") == .isolated)
+        #expect(TrainingMath.RestCategory.bigCompound.suggested == 180)
+    }
+}

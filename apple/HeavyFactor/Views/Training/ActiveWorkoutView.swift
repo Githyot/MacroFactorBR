@@ -103,7 +103,7 @@ struct ActiveWorkoutView: View {
                             let sets = (0..<max(3, min(prev.count, 6))).map { i in
                                 WorkoutSet(weightKg: i < prev.count ? prev[i].weightKg : prev.last?.weightKg)
                             }
-                            w.exercises.append(WorkoutExercise(exerciseId: id, sets: sets, restSec: WorkoutPrefs.restSeconds))
+                            w.exercises.append(WorkoutExercise(exerciseId: id, sets: sets, restSec: WorkoutPrefs.restSeconds(for: store.exercisesById[id])))
                         }
                     }
                 }

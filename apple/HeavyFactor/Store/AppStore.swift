@@ -632,8 +632,9 @@ final class AppStore {
     }
 
     func startWorkout(_ w: Workout) {
-        let ready = WorkoutPrefs.bool(WorkoutPrefs.warmupCalc, default: false) && w.routineId != nil
+        var ready = WorkoutPrefs.bool(WorkoutPrefs.warmupCalc, default: false) && w.routineId != nil
             ? TrainingMath.addingWarmups(w, exercises: exercisesById) : w
+        if ready.routineId != nil { ready = WorkoutPrefs.applyRestByType(ready, exercises: exercisesById) }
         mutate { $0.activeWorkout = ready }
     }
 
