@@ -53,6 +53,7 @@ extension PersistedState {
         if ok("favorites") {
             out.favorites = CloudMerge.set(base: base.map { Set($0.favorites) }, local: Set(local.favorites), remote: Set(remote.favorites)).sorted()
         }
+        if ok("savedMeals") { out.savedMeals = CloudMerge.keyed(base: base?.savedMeals, local: local.savedMeals, remote: remote.savedMeals) }
         if ok("trainingDays") { out.trainingDays = CloudMerge.set(base: base?.trainingDays, local: local.trainingDays, remote: remote.trainingDays) }
         if ok("autoWeightFromLog") {
             out.autoWeightFromLog = CloudMerge.value(base: base?.autoWeightFromLog, hasBase: has, local: local.autoWeightFromLog, remote: remote.autoWeightFromLog)

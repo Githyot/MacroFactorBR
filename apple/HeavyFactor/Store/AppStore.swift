@@ -9,6 +9,8 @@ struct PersistedState: Codable {
     var entries: [DiaryEntry] = []
     var weights: [WeightEntry] = []
     var favorites: [String] = []
+    /// Pratos salvos (combos de vários alimentos registrados de uma vez).
+    var savedMeals: [String: SavedMeal] = [:]
     var trainingDays: Set<String> = []
     /// Ler e gravar o peso no Apple Saúde.
     var healthSync = false
@@ -70,6 +72,7 @@ struct PersistedState: Codable {
         entries = get([DiaryEntry].self, .entries) ?? []
         weights = get([WeightEntry].self, .weights) ?? []
         favorites = get([String].self, .favorites) ?? []
+        savedMeals = get([String: SavedMeal].self, .savedMeals) ?? [:]
         // O app Expo guarda os dias de treino como objeto {"2026-12-17": true}.
         if let list = try? c.decodeIfPresent(Set<String>.self, forKey: .trainingDays) {
             trainingDays = list
@@ -453,10 +456,30 @@ final class AppStore {
 
     func removeEntry(_ id: String) { mutate { $0.entries.removeAll { $0.id == id } } }
 
+    // MARK: Pratos salvos
+
+    func saveMeal(_ m: SavedMeal) { mutate { $0.savedMeals[m.id] = m } }
+
+    func deleteSavedMeal(_ id: String) { mutate { $0.savedMeals[id] = nil } }
+
+    /// Registra o prato inteiro na refeição (multiplicado por `scale`).
+    func logSavedMeal(_ m: SavedMeal, date: String, meal: Meal, scale: Double = 1) {
+        let items = m.entries(date: date, meal: meal, scale: scale)
+        mutate { s in
+            s.entries.append(contentsOf: items)
+            s.savedMeals[m.id]?.lastUsedAt = Date()
+        }
+    }
+
     func copyMeal(_ meal: Meal, from: String, to: String) {
         let items = entries(on: from).filter { $0.meal == meal }
         mutate { s in
-            for e in items { s.entries.append(DiaryEntry(date: to, meal: meal, foodId: e.foodId, grams: e.grams, note: e.note)) }
+            for e in items {
+                var c = DiaryEntry(date: to, meal: meal, foodId: e.foodId, grams: e.grams, note: e.note)
+                c.portion = e.portion
+                c.quantity = e.quantity
+                s.entries.append(c)
+            }
         }
     }
 

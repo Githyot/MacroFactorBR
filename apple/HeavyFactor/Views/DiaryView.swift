@@ -7,6 +7,7 @@ struct DiaryView: View {
     @Binding var date: String
     @State private var addingMeal: Meal?
     @State private var editing: DiaryEntry?
+    @State private var newCombo: SavedMeal?
 
     var body: some View {
         NavigationStack {
@@ -41,6 +42,9 @@ struct DiaryView: View {
             }
             .sheet(item: $addingMeal) { meal in
                 NavigationStack { FoodSearchList(date: date, meal: meal, dismissOnAdd: true) }
+            }
+            .sheet(item: $newCombo) { m in
+                SavedMealEditor(savedMeal: m)
             }
             .sheet(item: $editing) { entry in
                 if let food = store.foodsById[entry.foodId] {
@@ -130,6 +134,13 @@ struct DiaryView: View {
             }
             Button { addingMeal = meal } label: {
                 Label("Adicionar alimento", systemImage: "plus")
+            }
+            if items.count >= 2 {
+                Button {
+                    newCombo = SavedMeal(name: "", items: items.map(SavedMealItem.init(entry:)), meal: meal)
+                } label: {
+                    Label("Salvar como prato", systemImage: "square.and.arrow.down.on.square")
+                }
             }
         } header: {
             HStack {

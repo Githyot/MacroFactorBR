@@ -17,12 +17,16 @@ enum AddRoute: Identifiable {
     case scanner
     case editor(FoodDraft, ParsedLabel?, autoCamera: Bool)
     case portion(Food)
+    case savedMeal(SavedMeal)
+    case mealEditor(SavedMeal)
 
     var id: String {
         switch self {
         case .scanner: "scanner"
         case let .editor(d, _, _): "editor-\(d.barcode ?? d.name)"
         case let .portion(f): "portion-\(f.id)"
+        case let .savedMeal(m): "meal-\(m.id)"
+        case let .mealEditor(m): "meal-editor-\(m.id)"
         }
     }
 }
@@ -66,7 +70,20 @@ struct FoodSearchList: View {
             }
             .listRowSeparator(.hidden)
 
+            let meals = Array(store.state.savedMeals.values)
             if query.isEmpty {
+                Section {
+                    ForEach(SavedMeal.sorted(meals, for: currentMeal)) { mealRow($0) }
+                    Button { route = .mealEditor(SavedMeal(name: "", items: [], meal: currentMeal)) } label: {
+                        Label("Criar prato", systemImage: "plus.circle")
+                    }
+                } header: {
+                    Text("Pratos salvos")
+                } footer: {
+                    if meals.isEmpty {
+                        Text("Junte o que você come sempre (ex.: arroz, feijão e frango) e registre tudo com um toque. No Diário, \"Salvar como prato\" guarda uma refeição já registrada.")
+                    }
+                }
                 let recent = Diary.recentFoodIds(store.state.entries, meal: currentMeal).compactMap { store.foodsById[$0] }
                 if !recent.isEmpty {
                     Section("Recentes nesta refeição") { ForEach(recent) { row($0) } }
@@ -80,6 +97,10 @@ struct FoodSearchList: View {
                     Section("Meus alimentos") { ForEach(mine) { row($0) } }
                 }
             } else {
+                let found = SavedMeal.sorted(SavedMeal.search(meals, query: query, foods: store.foodsById), for: currentMeal)
+                if !found.isEmpty {
+                    Section("Pratos salvos") { ForEach(found) { mealRow($0) } }
+                }
                 Section("Resultados") {
                     ForEach(FoodSearch.search(store.allFoods, query: query).prefix(80)) { row($0) }
                 }
@@ -113,6 +134,12 @@ struct FoodSearchList: View {
                 PortionSheet(food: food, date: date, meal: currentMeal) {
                     if dismissOnAdd { dismiss() }
                 }
+            case let .savedMeal(m):
+                SavedMealSheet(savedMeal: m, date: date, meal: currentMeal) {
+                    if dismissOnAdd { dismiss() }
+                }
+            case let .mealEditor(m):
+                SavedMealEditor(savedMeal: m)
             }
         }
     }
@@ -174,6 +201,25 @@ struct FoodSearchList: View {
         }
     }
 
+    private func mealRow(_ m: SavedMeal) -> some View {
+        Button { route = .savedMeal(m) } label: { SavedMealRow(meal: m) }
+            .tint(.primary)
+            .swipeActions {
+                Button(role: .destructive) { store.deleteSavedMeal(m.id) } label: { Label("Apagar", systemImage: "trash") }
+                Button { route = .mealEditor(m) } label: { Label("Editar", systemImage: "pencil") }
+                    .tint(.blue)
+            }
+            .swipeActions(edge: .leading) {
+                // Registra direto, sem abrir a folha.
+                Button {
+                    store.logSavedMeal(m, date: date, meal: currentMeal)
+                    message = "\(m.name) adicionado em \(currentMeal.label)."
+                    if dismissOnAdd { dismiss() }
+                } label: { Label("Adicionar", systemImage: "plus") }
+                .tint(MacroColor.carbs)
+            }
+    }
+
     /// Código lido: primeiro os alimentos já cadastrados, depois a Open Food Facts, por fim a foto da tabela.
     private func handle(code: String) async {
         message = nil
@@ -226,5 +272,378 @@ struct ScannerSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { dismiss() } }
             }
         }
+    }
+}
+
+// MARK: - Pratos salvos
+
+/// Linha de um prato salvo na lista de busca.
+struct SavedMealRow: View {
+    @Environment(AppStore.self) private var store
+    var meal: SavedMeal
+
+    var body: some View {
+        let n = meal.totals(store.foodsById)
+        HStack(spacing: 10) {
+            Image(systemName: "fork.knife.circle.fill").font(.title2).foregroundStyle(MacroColor.carbs)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(meal.name).fitting(2, scale: 0.85)
+                Text(meal.items.compactMap { store.foodsById[$0.foodId]?.shortName }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit()
+                Text("P \(formatNumber(n[.protein] ?? 0)) g · \(meal.items.count) itens")
+                    .font(.caption2).foregroundStyle(MacroColor.protein)
+            }
+            .fitting(1, scale: 0.7)
+        }
+    }
+}
+
+extension Food {
+    /// Nome curto para listas ("Arroz, tipo 1, cozido" vira "Arroz").
+    var shortName: String { name.split(separator: ",").first.map(String.init) ?? name }
+}
+
+/// Folha do prato salvo: escolhe quanto do prato comeu, tira o que não comeu e registra tudo de uma vez.
+struct SavedMealSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var savedMeal: SavedMeal
+    var date: String
+    @State var meal: Meal
+    var onDone: () -> Void = {}
+
+    @State private var scale: Double = 1
+    @State private var skipped: Set<String> = []
+    @State private var editing = false
+
+    private var current: SavedMeal { store.state.savedMeals[savedMeal.id] ?? savedMeal }
+    private var chosen: SavedMeal {
+        var m = current
+        m.items.removeAll { skipped.contains($0.id) }
+        return m
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    header.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                }
+                Section {
+                    Picker("Quanto do prato", selection: $scale) {
+                        Text("½").tag(0.5)
+                        Text("1").tag(1.0)
+                        Text("1½").tag(1.5)
+                        Text("2").tag(2.0)
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Porções do prato")
+                } footer: {
+                    Text("Multiplica todos os itens. Para mudar a quantidade de um item só, use Editar.")
+                }
+                Section {
+                    ForEach(current.items) { item in
+                        let food = store.foodsById[item.foodId]
+                        let on = !skipped.contains(item.id)
+                        Button {
+                            if on { skipped.insert(item.id) } else { skipped.remove(item.id) }
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(on ? MacroColor.carbs : .secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(food?.name ?? "Alimento removido").fitting(2, scale: 0.85)
+                                    Text(scaledLabel(item)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 8)
+                                let n = food?.per100g.scaled(toGrams: item.grams * scale) ?? [:]
+                                Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit().foregroundStyle(.secondary)
+                            }
+                            .opacity(on ? 1 : 0.5)
+                        }
+                        .tint(.primary)
+                    }
+                } header: {
+                    Text("Itens")
+                } footer: {
+                    Text("Toque num item para deixar de fora só desta vez.")
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle(current.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Editar") { editing = true } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    Picker("Refeição", selection: $meal) {
+                        ForEach(Meal.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    Button {
+                        store.logSavedMeal(chosen, date: date, meal: meal, scale: scale)
+                        dismiss()
+                        onDone()
+                    } label: {
+                        Text("Adicionar \(chosen.items.count) itens").frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(chosen.items.isEmpty)
+                }
+                .padding(Layout.margin)
+            }
+            .sheet(isPresented: $editing) {
+                SavedMealEditor(savedMeal: current)
+            }
+        }
+    }
+
+    private func scaledLabel(_ item: SavedMealItem) -> String {
+        var i = item
+        i.grams = (item.grams * scale * 10).rounded() / 10
+        i.quantity = item.quantity.map { $0 * scale }
+        return i.amountLabel
+    }
+
+    private var header: some View {
+        let n = chosen.totals(store.foodsById, scale: scale)
+        let kcal = n[.kcal] ?? 0
+        return VStack(spacing: 10) {
+            Text("\(formatNumber(kcal)) kcal").font(.largeTitle.weight(.bold)).monospacedDigit()
+            HStack(spacing: Layout.gap) {
+                macro("Proteína", n[.protein] ?? 0, MacroColor.protein)
+                macro("Gordura", n[.fat] ?? 0, MacroColor.fat)
+                macro("Carbo", n[.carbs] ?? 0, MacroColor.carbs)
+            }
+            Text("\(formatNumber(chosen.totalGrams * scale)) g no total")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .glassCard()
+    }
+
+    private func macro(_ label: String, _ grams: Double, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text("\(formatNumber(grams)) g").font(.headline).monospacedDigit().foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Criar ou editar um prato salvo: nome, refeição e os alimentos com a medida de cada um.
+struct SavedMealEditor: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State var savedMeal: SavedMeal
+    var onSave: (SavedMeal) -> Void = { _ in }
+
+    @State private var picking = false
+    @State private var confirmDelete = false
+
+    private var exists: Bool { store.state.savedMeals[savedMeal.id] != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Nome (ex.: Arroz, feijão e frango)", text: $savedMeal.name)
+                    Picker("Refeição", selection: $savedMeal.meal) {
+                        Text("Qualquer").tag(Meal?.none)
+                        ForEach(Meal.allCases) { Text($0.label).tag(Meal?.some($0)) }
+                    }
+                } footer: {
+                    Text("Os pratos da refeição escolhida aparecem primeiro na hora de adicionar.")
+                }
+                Section {
+                    ForEach($savedMeal.items) { $item in
+                        if let food = store.foodsById[item.foodId] {
+                            SavedMealItemRow(item: $item, food: food)
+                        } else {
+                            Text("Alimento removido").foregroundStyle(.secondary)
+                        }
+                    }
+                    .onDelete { savedMeal.items.remove(atOffsets: $0) }
+                    .onMove { savedMeal.items.move(fromOffsets: $0, toOffset: $1) }
+                    Button { picking = true } label: { Label("Adicionar alimento", systemImage: "plus") }
+                } header: {
+                    Text("Alimentos")
+                } footer: {
+                    let n = savedMeal.totals(store.foodsById)
+                    Text("Total: \(formatNumber(n[.kcal] ?? 0)) kcal · P \(formatNumber(n[.protein] ?? 0)) g · G \(formatNumber(n[.fat] ?? 0)) g · C \(formatNumber(n[.carbs] ?? 0)) g")
+                        .monospacedDigit()
+                }
+                if exists {
+                    Section {
+                        Button("Apagar prato", role: .destructive) { confirmDelete = true }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle(exists ? "Editar prato" : "Novo prato")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        savedMeal.name = savedMeal.name.trimmingCharacters(in: .whitespaces)
+                        store.saveMeal(savedMeal)
+                        onSave(savedMeal)
+                        dismiss()
+                    }
+                    .disabled(savedMeal.name.trimmingCharacters(in: .whitespaces).isEmpty || savedMeal.items.isEmpty)
+                }
+            }
+            .sheet(isPresented: $picking) {
+                FoodPickerSheet { food in
+                    let p = FoodPortions.portions(for: food).first ?? .gram
+                    if p.name == "g" {
+                        savedMeal.items.append(SavedMealItem(foodId: food.id, grams: 100))
+                    } else {
+                        savedMeal.items.append(SavedMealItem(foodId: food.id, grams: p.grams, portion: p.name, quantity: 1))
+                    }
+                }
+            }
+            .confirmationDialog("Apagar \(savedMeal.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Apagar", role: .destructive) {
+                    store.deleteSavedMeal(savedMeal.id)
+                    dismiss()
+                }
+            } message: {
+                Text("O que já está no diário continua lá.")
+            }
+        }
+    }
+}
+
+/// Um alimento do prato: quantidade (aceita fração) e a medida.
+struct SavedMealItemRow: View {
+    @Binding var item: SavedMealItem
+    var food: Food
+    @State private var text = ""
+
+    private var portions: [FoodPortion] { FoodPortions.portions(for: food) }
+    private var portion: FoodPortion {
+        portions.first { $0.name == (item.portion ?? "g") } ?? .gram
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(food.name).fitting(2, scale: 0.85)
+                Spacer(minLength: 8)
+                let kcal = food.per100g.scaled(toGrams: item.grams)[.kcal] ?? 0
+                Text("\(formatNumber(kcal)) kcal").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                TextField("1", text: $text)
+                    .keyboardType(.numbersAndPunctuation)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 64, height: 34)
+                    .glassEffect(.regular, in: .capsule)
+                    .onChange(of: text) { _, t in
+                        if let q = QuantityParser.parse(t), q > 0 { apply(q, portion) }
+                    }
+                Menu {
+                    ForEach(portions) { p in
+                        Button(p.name == "g" ? "g" : "\(p.name) (\(formatNumber(p.grams)) g)") { switchTo(p) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(portion.name).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .font(.subheadline)
+                }
+                Spacer(minLength: 4)
+                if portion.name != "g" {
+                    Text("\(formatNumber(item.grams)) g").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+        .onAppear {
+            if text.isEmpty { text = formatNumber(item.quantity ?? item.grams, digits: 2) }
+        }
+    }
+
+    private func apply(_ q: Double, _ p: FoodPortion) {
+        item.grams = (q * p.grams * 10).rounded() / 10
+        if p.name == "g" {
+            item.portion = nil
+            item.quantity = nil
+        } else {
+            item.portion = p.name
+            item.quantity = q
+        }
+    }
+
+    /// Troca a medida mantendo as gramas (100 g de arroz viram "4 colher de sopa", por exemplo).
+    private func switchTo(_ p: FoodPortion) {
+        let q = p.grams > 0 ? item.grams / p.grams : item.grams
+        let rounded = p.name == "g" ? q.rounded() : (q * 4).rounded() / 4
+        let value = max(rounded, p.name == "g" ? 1 : 0.25)
+        apply(value, p)
+        text = formatNumber(value, digits: 2)
+    }
+}
+
+/// Busca simples para escolher um alimento (usada no editor de prato).
+struct FoodPickerSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var onPick: (Food) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.isEmpty {
+                    let recent = Diary.recentFoodIds(store.state.entries, meal: nil).compactMap { store.foodsById[$0] }
+                    if !recent.isEmpty { Section("Recentes") { ForEach(recent) { row($0) } } }
+                    let favorites = store.state.favorites.compactMap { store.foodsById[$0] }
+                    if !favorites.isEmpty { Section("Favoritos") { ForEach(favorites) { row($0) } } }
+                } else {
+                    Section("Resultados") {
+                        ForEach(FoodSearch.search(store.allFoods, query: query).prefix(80)) { row($0) }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Buscar alimento")
+            .navigationTitle("Adicionar ao prato")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { dismiss() } }
+            }
+        }
+    }
+
+    private func row(_ food: Food) -> some View {
+        Button {
+            onPick(food)
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(food.name).fitting(2, scale: 0.85)
+                    if let c = food.category { Text(c).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 8)
+                Text("\(formatNumber(food.per100g[.kcal] ?? 0)) kcal").monospacedDigit().foregroundStyle(.secondary)
+            }
+        }
+        .tint(.primary)
     }
 }
