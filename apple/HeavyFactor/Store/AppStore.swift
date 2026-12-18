@@ -136,6 +136,9 @@ final class AppStore {
         }
     }
 
+    /// Instância única do app (as ações do Atalhos usam a mesma da tela).
+    static let shared = AppStore()
+
     static var defaultURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

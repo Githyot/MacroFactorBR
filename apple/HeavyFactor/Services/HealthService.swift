@@ -51,9 +51,11 @@ final class HealthService {
         let base = error.localizedDescription
         switch provisioningHasHealthKit {
         case false?:
-            return "O Apple Saúde recusou o acesso: o perfil de assinatura que instalou o app (AltStore) não inclui a permissão do Saúde. Erro: \(base)"
+            return "O Apple Saúde recusou o acesso: o perfil de assinatura que instalou o app (AltStore) não inclui a permissão do Saúde. Use a ponte pelo Atalhos (Perfil › Integrações)."
         case true?:
             return "O Apple Saúde recusou o acesso, embora a assinatura inclua o Saúde. Erro: \(base)"
+        case nil where base.contains("entitlement"):
+            return "O iPhone não liberou o Apple Saúde para esta instalação (AltStore). Use a ponte pelo Atalhos (Perfil › Integrações)."
         case nil:
             return "O Apple Saúde recusou o acesso. Erro: \(base)"
         }

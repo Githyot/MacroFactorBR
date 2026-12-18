@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct HeavyFactorApp: App {
-    @State private var store = AppStore()
+    @State private var store = AppStore.shared
     @State private var health = HealthService()
     @State private var backup = BackupService()
     @State private var cloud = CloudSyncService()

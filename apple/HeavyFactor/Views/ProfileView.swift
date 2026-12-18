@@ -132,6 +132,9 @@ struct ProfileView: View {
                     }
                 }
                 if let err = health.lastError { Text(err).font(.footnote).foregroundStyle(.red) }
+                NavigationLink { ShortcutsHelpView() } label: {
+                    Label("Copiar o peso do Saúde pelo Atalhos", systemImage: "square.2.layers.3d")
+                }
             } else {
                 Text("O Apple Saúde não está disponível neste aparelho.").foregroundStyle(.secondary)
             }
