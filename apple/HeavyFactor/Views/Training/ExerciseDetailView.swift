@@ -263,6 +263,8 @@ private struct ExerciseHowTo: View {
     var exercise: Exercise
     @State private var translated: [String]?
     @State private var failed = false
+    @State private var config = TranslationSession.Configuration(source: Locale.Language(identifier: "en"),
+                                                                 target: Locale.Language(identifier: "pt-BR"))
 
     private var steps: [String] { TrainingLibrary.instructions[exercise.id] ?? [] }
 
@@ -285,38 +287,52 @@ private struct ExerciseHowTo: View {
                         HStack(alignment: .top, spacing: 10) {
                             Text("\(i + 1)").font(.subheadline.bold()).foregroundStyle(.tint).frame(width: 22)
                             Text(step).font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     if translated == nil {
-                        Text(failed ? "Tradução indisponível agora: mostrando o original em inglês."
-                                    : "Traduzindo para português no iPhone…")
-                            .font(.caption).foregroundStyle(.secondary)
+                        if failed {
+                            Text("Não deu para traduzir agora. Toque abaixo para tentar de novo (o iPhone pode pedir para baixar o português).")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button("Traduzir para português", systemImage: "translate") { retranslate() }
+                                .font(.subheadline)
+                        } else {
+                            Text("Traduzindo para português no iPhone…").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Text("Fonte: Free Exercise DB (domínio público).").font(.caption2).foregroundStyle(.secondary)
                 }
                 .glassCard()
             }
         }
-        // Tradução no próprio aparelho (pode pedir para baixar o idioma na primeira vez).
-        .translationTask(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "pt-BR")) { session in
+        // Tradução no próprio aparelho. prepareTranslation() pede para baixar o idioma se faltar.
+        .translationTask(config) { session in
             guard !steps.isEmpty, translated == nil else { return }
             do {
+                try await session.prepareTranslation()
                 let requests = steps.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: "\($0)") }
                 let responses = try await session.translations(from: requests)
                 let byId = Dictionary(uniqueKeysWithValues: responses.compactMap { r in r.clientIdentifier.map { ($0, r.targetText) } })
                 translated = steps.indices.map { byId["\($0)"] ?? steps[$0] }
+                failed = false
             } catch {
                 failed = true
             }
         }
     }
 
+    private func retranslate() {
+        failed = false
+        config.invalidate()
+    }
+
     private func frame(_ url: String, _ caption: String) -> some View {
         VStack(spacing: 6) {
-            CachedImage(url: url, side: 170)
-                .frame(maxWidth: .infinity)
+            // Quadrado que segue a largura da coluna; a foto preenche e é recortada (não empurra a tela).
+            Color.white
                 .aspectRatio(1, contentMode: .fit)
-                .background(Color.white)
+                .overlay { CachedImage(url: url, side: 170) }
                 .clipShape(.rect(cornerRadius: Layout.innerCorner))
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
