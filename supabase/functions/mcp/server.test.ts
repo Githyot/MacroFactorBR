@@ -91,7 +91,9 @@ Deno.test('sem token responde 401 apontando para o metadata do recurso', async (
   const { rpc } = setup();
   const { status, res } = await rpc('initialize', {}, '');
   assertEquals(status, 401);
-  assert(res.headers.get('www-authenticate')!.includes(`resource_metadata="${metadataUrl(RESOURCE)}"`));
+  const www = res.headers.get('www-authenticate')!;
+  assert(www.includes(`resource_metadata="${metadataUrl(RESOURCE)}"`));
+  assert(/^[\x20-\x7e]*$/.test(www), 'WWW-Authenticate precisa ser só ASCII');
   const { status: s2 } = await rpc('initialize', {}, 'ruim');
   assertEquals(s2, 401);
 });
