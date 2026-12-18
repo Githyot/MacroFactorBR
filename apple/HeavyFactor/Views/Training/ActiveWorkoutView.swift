@@ -70,6 +70,13 @@ struct ActiveWorkoutView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Minimizar", systemImage: "chevron.down") { dismiss() }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Opções", systemImage: "ellipsis") {
+                    Button("Reordenar exercícios", systemImage: "arrow.up.arrow.down") { reordering = true }
+                        .disabled(w.exercises.count < 2)
+                    Button("Descartar treino", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+                }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Concluir", systemImage: "checkmark") { finish() }
                     .buttonStyle(.glassProminent)
@@ -109,6 +116,7 @@ struct ActiveWorkoutView: View {
             Button("Descartar", role: .destructive) {
                 store.discardWorkout()
                 cancelRestNotification()
+                WorkoutLiveActivity.shared.end()
                 dismiss()
             }
         }
