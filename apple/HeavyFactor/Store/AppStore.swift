@@ -437,8 +437,12 @@ final class AppStore {
         state.customFoods.values.first { $0.barcode == barcode && $0.archived != true }
     }
 
-    func addEntry(date: String, meal: Meal, foodId: String, grams: Double, note: String? = nil) {
-        mutate { $0.entries.append(DiaryEntry(date: date, meal: meal, foodId: foodId, grams: grams, note: note)) }
+    func addEntry(date: String, meal: Meal, foodId: String, grams: Double, note: String? = nil,
+                  portion: String? = nil, quantity: Double? = nil) {
+        var e = DiaryEntry(date: date, meal: meal, foodId: foodId, grams: grams, note: note)
+        e.portion = portion
+        e.quantity = quantity
+        mutate { $0.entries.append(e) }
     }
 
     func updateEntry(_ e: DiaryEntry) {

@@ -80,6 +80,17 @@ public struct DiaryEntry: Codable, Identifiable, Hashable, Sendable {
     public var foodId: String
     public var grams: Double
     public var note: String?
+    /// Medida escolhida ao registrar ("unidade", "fatia"…) e quantas; as gramas continuam valendo para as contas.
+    public var portion: String?
+    public var quantity: Double?
+
+    /// "2 unidade (100 g)" ou "100 g".
+    public var amountLabel: String {
+        if let portion, let quantity, portion != "g" {
+            return "\(formatNumber(quantity, digits: 2)) \(portion) (\(formatNumber(grams)) g)"
+        }
+        return "\(formatNumber(grams)) g"
+    }
 
     public init(id: String = UUID().uuidString, date: String, meal: Meal, foodId: String, grams: Double, note: String? = nil) {
         self.id = id

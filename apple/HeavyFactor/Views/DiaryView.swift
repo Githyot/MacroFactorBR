@@ -111,7 +111,7 @@ struct DiaryView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(food?.name ?? "Alimento removido").fitting(2, scale: 0.85)
-                            Text(e.note ?? "\(formatNumber(e.grams)) g")
+                            Text(e.note ?? e.amountLabel)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
