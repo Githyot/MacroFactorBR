@@ -36,20 +36,10 @@ struct DiaryView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                // Só faz diferença com o ciclo de carboidrato ligado (Estratégia): dia de treino tem mais carbo.
-                if store.profile?.carbCycling == true {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        let isTraining = store.state.trainingDays.contains(date)
-                        Menu {
-                            Picker("Este dia é", selection: Binding(get: { isTraining }, set: { store.setTrainingDay(date, $0) })) {
-                                Label("Dia de treino", systemImage: "dumbbell.fill").tag(true)
-                                Label("Dia de descanso", systemImage: "bed.double").tag(false)
-                            }
-                            Text("Ciclo de carboidrato: dia de treino tem mais carbo e calorias, descanso tem menos. A média da semana não muda.")
-                        } label: {
-                            Label(isTraining ? "Dia de treino" : "Dia de descanso",
-                                  systemImage: isTraining ? "dumbbell.fill" : "bed.double")
-                        }
+                // Atalho para o modo Treino (o menu da esquerda continua trocando também).
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { withAnimation { store.setMode(.treino) } } label: {
+                        Label("Ir para o modo Treino", systemImage: "dumbbell.fill")
                     }
                 }
             }
@@ -86,12 +76,25 @@ struct DiaryView: View {
             }
             if store.profile?.carbCycling == true {
                 GridRow {
+                    // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).
                     let training = store.state.trainingDays.contains(date)
-                    Label(training ? "Metas de dia de treino (mais carbo)" : "Metas de dia de descanso (menos carbo)",
-                          systemImage: training ? "dumbbell.fill" : "bed.double")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .gridCellColumns(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Menu {
+                        Picker("Este dia é", selection: Binding(get: { training }, set: { store.setTrainingDay(date, $0) })) {
+                            Label("Dia de treino", systemImage: "dumbbell.fill").tag(true)
+                            Label("Dia de descanso", systemImage: "bed.double").tag(false)
+                        }
+                        Text("Dia de treino tem mais carbo e calorias; descanso, menos. A média da semana não muda.")
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: training ? "dumbbell.fill" : "bed.double")
+                            Text(training ? "Metas de dia de treino" : "Metas de dia de descanso")
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.tint)
+                    }
+                    .gridCellColumns(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
