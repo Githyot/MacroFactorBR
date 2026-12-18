@@ -63,11 +63,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -50
           mkdir -p Payload
           cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
-          zip -qr HeavyFactor-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+          zip -qry HeavyFactor-unsigned.ipa Payload
+          unzip -tq HeavyFactor-unsigned.ipa
+          ls -lh HeavyFactor-unsigned.ipa
+      # Sem zip em volta: no iPhone o download já é o .ipa, que abre direto no AltStore.
+      - uses: actions/upload-artifact@v7
         with:
-          name: HeavyFactor-unsigned-ipa
           path: apple/HeavyFactor-unsigned.ipa
+          archive: false
       - name: Anexar o .ipa à release
         if: env.TAG != ''
         working-directory: apple
