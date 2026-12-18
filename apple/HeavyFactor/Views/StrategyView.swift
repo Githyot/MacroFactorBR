@@ -702,17 +702,29 @@ struct MacroFactorImportView: View {
             }
 
             if !report.isEmpty {
-                Section("Importado") {
+                Section {
                     ForEach(report, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.subheadline) }
+                } header: {
+                    Text("Importado")
+                } footer: {
+                    Text("Veja os dias abaixo, no Diário (voltando até as datas), no gráfico de peso do Painel e no gasto da Estratégia.")
                 }
             }
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.footnote) }
             }
             if !store.state.importedIntake.isEmpty || !store.state.importedExpenditure.isEmpty {
-                Section {
-                    LabeledContent("Dias de calorias importados", value: "\(store.state.importedIntake.count)")
-                    LabeledContent("Dias de gasto importados", value: "\(store.state.importedExpenditure.count)")
+                Section("Onde ver") {
+                    NavigationLink { ImportedDaysView() } label: {
+                        LabeledContent("Dias de calorias e macros", value: "\(store.state.importedIntake.count)")
+                    }
+                    NavigationLink { ProfileWeightsList() } label: {
+                        LabeledContent("Pesagens no app", value: "\(store.state.weights.count)")
+                    }
+                    NavigationLink { BodyDataView() } label: {
+                        LabeledContent("Gordura e medidas", value: "\(store.state.bodyFatLog.count + store.state.measurements.count)")
+                    }
+                    LabeledContent("Dias de gasto", value: "\(store.state.importedExpenditure.count)")
                     Button("Remover calorias e gasto importados", role: .destructive) { confirmClear = true }
                 } footer: {
                     Text("Pesagens, gordura e medidas importadas ficam no histórico e podem ser apagadas uma a uma.")
@@ -761,5 +773,105 @@ struct MacroFactorImportView: View {
             lines.append("Gasto de \(sum.expenditureDays) dias\(sum.lastExpenditure.map { ", último \(formatNumber(Double($0))) kcal" } ?? "")")
         }
         report = lines.isEmpty ? ["Nada novo para importar."] : lines + ["Faça um check-in na Estratégia para recalcular as metas com esse histórico."]
+    }
+}
+
+// MARK: - Dias importados
+
+private func nutrientText(_ key: NutrientKey, _ v: Double) -> String {
+    "\(formatNumber(v, digits: v < 10 ? 1 : 0)) \(key.unit)"
+}
+
+/// Dia que veio do MacroFactor: só os totais (o MacroFactor não exporta os alimentos).
+struct ImportedDaySection: View {
+    var totals: Nutrients
+
+    var body: some View {
+        Section {
+            HStack {
+                Text("\(formatNumber(totals[.kcal] ?? 0)) kcal").font(.headline).monospacedDigit()
+                Spacer(minLength: 8)
+                Text("P \(formatNumber(totals[.protein] ?? 0))  C \(formatNumber(totals[.carbs] ?? 0))  G \(formatNumber(totals[.fat] ?? 0))")
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            let micros = NutrientKey.allCases.filter { ![.kcal, .protein, .carbs, .fat].contains($0) && totals[$0] != nil }
+            if !micros.isEmpty {
+                DisclosureGroup("Micronutrientes (\(micros.count))") {
+                    ForEach(micros, id: \.self) { k in
+                        LabeledContent(k.label, value: nutrientText(k, totals[k] ?? 0)).font(.subheadline)
+                    }
+                }
+            }
+        } header: {
+            Label("Importado do MacroFactor", systemImage: "tablecells").font(.subheadline.weight(.semibold))
+        } footer: {
+            Text("O MacroFactor exporta só os totais do dia, sem os alimentos. Se você registrar alimentos aqui nesse dia, eles passam a valer no lugar.")
+        }
+    }
+}
+
+/// Lista dos dias importados, do mais recente para o mais antigo.
+struct ImportedDaysView: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let days = store.state.importedIntake.keys.sorted(by: >)
+        List {
+            Section {
+                ForEach(days, id: \.self) { d in
+                    let n = store.state.importedIntake[d] ?? [:]
+                    NavigationLink {
+                        List { ImportedDaySection(totals: n) }
+                            .scrollContentBackground(.hidden)
+                            .screenBackground()
+                            .navigationTitle(longDate(d))
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(longDate(d))
+                                Text("P \(formatNumber(n[.protein] ?? 0))  C \(formatNumber(n[.carbs] ?? 0))  G \(formatNumber(n[.fat] ?? 0))")
+                                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            Spacer(minLength: 8)
+                            Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit()
+                        }
+                    }
+                }
+            } footer: {
+                Text("Esses dias também aparecem no Diário (volte até a data) e entram no cálculo do gasto.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Dias importados")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Pesagens guardadas no app (inclui as importadas), com a origem de cada uma.
+struct ProfileWeightsList: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        List {
+            ForEach(store.sortedWeights.reversed()) { w in
+                HStack {
+                    Text(longDate(w.date))
+                    if w.source == .health {
+                        Image(systemName: "heart.fill").foregroundStyle(.pink).font(.caption).accessibilityLabel("Do Apple Saúde")
+                    }
+                    Spacer(minLength: 8)
+                    if let bf = store.state.bodyFatLog.first(where: { $0.date == w.date }) {
+                        Text("\(formatNumber(bf.pct, digits: 1))%").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    Text("\(formatNumber(w.kg, digits: 1)) kg").monospacedDigit()
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Pesagens")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

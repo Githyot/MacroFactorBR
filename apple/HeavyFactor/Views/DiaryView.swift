@@ -21,6 +21,10 @@ struct DiaryView: View {
                 }
                 .listRowSeparator(.hidden)
 
+                if let imported = store.importedTotals(on: date) {
+                    ImportedDaySection(totals: imported)
+                }
+
                 ForEach(Meal.allCases) { meal in
                     mealSection(meal)
                 }

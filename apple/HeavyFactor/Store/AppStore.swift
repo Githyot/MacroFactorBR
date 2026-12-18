@@ -235,7 +235,17 @@ final class AppStore {
 
     func entries(on date: String) -> [DiaryEntry] { state.entries.filter { $0.date == date } }
 
-    func totals(on date: String) -> Nutrients { Diary.totals(entries(on: date), foods: foodsById) }
+    /// Totais do dia. Sem nada no diário daqui, vale o que veio do MacroFactor para esse dia.
+    func totals(on date: String) -> Nutrients {
+        let items = entries(on: date)
+        if items.isEmpty, let imported = state.importedIntake[date] { return imported }
+        return Diary.totals(items, foods: foodsById)
+    }
+
+    /// Dia com dados importados do MacroFactor e sem alimentos no diário daqui.
+    func importedTotals(on date: String) -> Nutrients? {
+        entries(on: date).isEmpty ? state.importedIntake[date] : nil
+    }
 
     var sortedWeights: [WeightEntry] { memo("sortedWeights") { state.weights.sorted { $0.date < $1.date } }}
 
