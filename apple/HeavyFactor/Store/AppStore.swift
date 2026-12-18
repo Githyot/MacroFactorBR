@@ -772,12 +772,49 @@ final class AppStore {
         return sum
     }
 
-    /// Desfaz a importação dos totais e do gasto (pesagens, gordura e medidas ficam).
+    struct MacroFactorFoodSummary {
+        var entries = 0
+        var days = 0
+        var newFoods = 0
+        var skippedDays = 0
+    }
+
+    /// Traz o registro de alimentos (CSV da exportação granular). Os alimentos entram em "Meus alimentos";
+    /// dias em que você já registrou algo aqui ficam como estão; reimportar troca só o que veio do MacroFactor.
+    func importMacroFactorFoods(_ log: MacroFactorImport.FoodLog) -> MacroFactorFoodSummary {
+        var sum = MacroFactorFoodSummary()
+        mutate { s in
+            for f in log.foods {
+                if s.customFoods[f.id] == nil { sum.newFoods += 1 }
+                var food = f
+                food.archived = s.customFoods[f.id]?.archived
+                s.customFoods[f.id] = food
+            }
+            let ownDays = Set(s.entries.filter { !$0.id.hasPrefix("mf-") }.map(\.date))
+            let byDay = Dictionary(grouping: log.entries, by: \.date)
+            for (day, list) in byDay {
+                if ownDays.contains(day) { sum.skippedDays += 1; continue }
+                s.entries.removeAll { $0.date == day && $0.id.hasPrefix("mf-") }
+                s.entries.append(contentsOf: list)
+                sum.days += 1
+                sum.entries += list.count
+            }
+        }
+        return sum
+    }
+
+    /// Desfaz a importação dos totais, do gasto e dos alimentos registrados
+    /// (pesagens, gordura e medidas ficam; alimentos usados em registros seus também).
     func clearMacroFactorImport() {
-        mutate {
-            $0.importedIntake = [:]
-            $0.importedExpenditure = [:]
+        mutate { s in
+            s.importedIntake = [:]
+            s.importedExpenditure = [:]
+            s.entries.removeAll { $0.id.hasPrefix("mf-") }
+            let used = Set(s.entries.map(\.foodId))
+            for id in s.customFoods.keys where id.hasPrefix("mf-") && !used.contains(id) { s.customFoods[id] = nil }
         }
     }
+
+    var macroFactorEntryCount: Int { state.entries.lazy.filter { $0.id.hasPrefix("mf-") }.count }
 
 }

@@ -55,6 +55,42 @@ import Testing
         #expect(e.isAdaptive)
     }
 
+    @Test func importsFoodLogCSV() throws {
+        let text = String(decoding: try fixture("macrofactor-foodlog-sample.csv"), as: UTF8.self)
+        #expect(MacroFactorImport.isFoodLogCSV(text))
+        let log = MacroFactorImport.foodLog(from: text)
+        #expect(log.entries.count == 4)
+        #expect(log.foods.count == 3) // os dois ovos são o mesmo alimento
+        let egg = log.foods.first { $0.name == "Egg Scrambled" }!
+        #expect(egg.servingGrams == 61 && egg.servingDescription == "large egg")
+        #expect(abs((egg.per100g[.kcal] ?? 0) - 149.18) < 0.1)
+        let rice = log.foods.first { $0.name.hasPrefix("Arroz") }!
+        #expect(rice.name == "Arroz, \"branco\", cozido" && rice.servingGrams == nil)
+        let e = log.entries
+        #expect(e.map(\.meal) == [.breakfast, .breakfast, .lunch, .supper])
+        #expect(e[2].grams == 150 && e[2].note == nil)
+        #expect(e[3].grams == 45)
+        // Totais do dia batem com a soma das linhas.
+        let foods = Dictionary(uniqueKeysWithValues: log.foods.map { ($0.id, $0) })
+        let t = Diary.totals(e, foods: foods)
+        #expect(abs((t[.kcal] ?? 0) - 554) < 1 && abs((t[.protein] ?? 0) - 52) < 0.5)
+        // Reimportar gera os mesmos ids.
+        #expect(MacroFactorImport.foodLog(from: text).entries.map(\.id) == e.map(\.id))
+        #expect(Set(log.foods.map(\.id)) == Set(MacroFactorImport.foodLog(from: text).foods.map(\.id)))
+    }
+
+    @Test func realFoodLogIfAvailable() throws {
+        guard let path = ProcessInfo.processInfo.environment["MF_CSV"] else { return }
+        let text = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
+        let log = MacroFactorImport.foodLog(from: text)
+        let foods = Dictionary(uniqueKeysWithValues: log.foods.map { ($0.id, $0) })
+        let byDay = Dictionary(grouping: log.entries, by: \.date)
+        let d = byDay["2026-12-04"] ?? []
+        print("MF CSV: \(log.entries.count) entradas, \(log.foods.count) alimentos, \(byDay.count) dias; 04/12 = \(Diary.totals(d, foods: foods)[.kcal] ?? 0) kcal, P \(Diary.totals(d, foods: foods)[.protein] ?? 0)")
+        #expect(!log.entries.isEmpty)
+        print("MF CSV nomes únicos: \(Set(log.foods.map(\.name)).count)")
+    }
+
     @Test func rejectsNonSpreadsheet() {
         #expect(throws: (any Error).self) { try XLSXReader.read(Data("oi".utf8)) }
     }

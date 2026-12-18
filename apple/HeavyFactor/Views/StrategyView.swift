@@ -681,14 +681,14 @@ struct MacroFactorImportView: View {
     var body: some View {
         Form {
             Section {
-                Label("No MacroFactor: More › Data Management › Data Export › Quick Export (ou Granular, até a data de hoje). Salve o .xlsx no app Arquivos.",
+                Label("No MacroFactor: More › Data Management › Data Export. A Granular Export traz a planilha (.xlsx) e o registro de alimentos (.csv): salve os dois no app Arquivos e escolha os dois de uma vez.",
                       systemImage: "square.and.arrow.down")
                     .font(.subheadline)
                 Button {
                     picking = true
                 } label: {
                     HStack {
-                        Label("Escolher a planilha (.xlsx)", systemImage: "tablecells.badge.ellipsis")
+                        Label("Escolher os arquivos (.xlsx e .csv)", systemImage: "tablecells.badge.ellipsis")
                         Spacer()
                         if working { ProgressView() }
                     }
@@ -699,7 +699,7 @@ struct MacroFactorImportView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Text("Entram calorias e macros por dia, micronutrientes, pesagens com % de gordura, medidas e o gasto calculado pelo MacroFactor, que vira o ponto de partida do gasto daqui. Nada que já está no app é apagado: dias com diário ou pesagem aqui ficam como estão. Pode importar de novo sem duplicar.")
+                Text("A planilha traz calorias e macros por dia, micronutrientes, pesagens com % de gordura, medidas e o gasto calculado pelo MacroFactor, que vira o ponto de partida do gasto daqui. O .csv traz cada alimento registrado, que entra no Diário (a refeição sai do horário) e em Meus alimentos. Nada que já está no app é apagado: dias com diário ou pesagem aqui ficam como estão. Pode importar de novo sem duplicar.")
             }
 
             if !report.isEmpty {
@@ -714,7 +714,7 @@ struct MacroFactorImportView: View {
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.footnote) }
             }
-            if !store.state.importedIntake.isEmpty || !store.state.importedExpenditure.isEmpty {
+            if !store.state.importedIntake.isEmpty || !store.state.importedExpenditure.isEmpty || store.macroFactorEntryCount > 0 {
                 Section {
                     NavigationLink { ImportedDaysView() } label: {
                         LabeledContent("Dias de calorias e macros", value: "\(store.state.importedIntake.count)")
@@ -725,8 +725,9 @@ struct MacroFactorImportView: View {
                     NavigationLink { BodyDataView() } label: {
                         LabeledContent("Gordura e medidas", value: "\(store.state.bodyFatLog.count + store.state.measurements.count)")
                     }
+                    LabeledContent("Alimentos registrados", value: "\(store.macroFactorEntryCount)")
                     LabeledContent("Dias de gasto", value: "\(store.state.importedExpenditure.count)")
-                    Button("Remover calorias e gasto importados", role: .destructive) { confirmClear = true }
+                    Button("Remover calorias, alimentos e gasto importados", role: .destructive) { confirmClear = true }
                 } header: {
                     Text("Onde ver")
                 } footer: {
@@ -738,42 +739,68 @@ struct MacroFactorImportView: View {
         .screenBackground()
         .navigationTitle("Importar do MacroFactor")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.spreadsheet, .data]) { result in
-            guard case let .success(url) = result else { return }
-            Task { await importFile(url) }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.spreadsheet, .commaSeparatedText, .data], allowsMultipleSelection: true) { result in
+            guard case let .success(urls) = result, !urls.isEmpty else { return }
+            Task { await importFiles(urls) }
         }
-        .confirmationDialog("Remover as calorias e o gasto vindos do MacroFactor?", isPresented: $confirmClear, titleVisibility: .visible) {
+        .confirmationDialog("Remover as calorias, os alimentos registrados e o gasto vindos do MacroFactor?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Remover", role: .destructive) { store.clearMacroFactorImport() }
         }
     }
 
-    private func importFile(_ url: URL) async {
+    private enum Parsed: Sendable {
+        case sheet(MacroFactorImport.Result)
+        case foods(MacroFactorImport.FoodLog)
+    }
+
+    private func importFiles(_ urls: [URL]) async {
         working = true
         defer { working = false }
         error = nil
-        let parsed: MacroFactorImport.Result
+        let parsed: [Parsed]
         do {
-            parsed = try await Task.detached(priority: .userInitiated) { () throws -> MacroFactorImport.Result in
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                return try MacroFactorImport.parse(Data(contentsOf: url))
+            parsed = try await Task.detached(priority: .userInitiated) { () throws -> [Parsed] in
+                try urls.map { url in
+                    let ok = url.startAccessingSecurityScopedResource()
+                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
+                    if data.starts(with: [0x50, 0x4B]) { return .sheet(try MacroFactorImport.parse(data)) }
+                    let text = String(decoding: data, as: UTF8.self)
+                    guard MacroFactorImport.isFoodLogCSV(text) else { throw XLSXReadError.corrupt("formato") }
+                    return .foods(MacroFactorImport.foodLog(from: text))
+                }
             }.value
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Não reconheci um dos arquivos: use a planilha .xlsx ou o .csv de alimentos da exportação do MacroFactor."
             return
         }
-        guard !parsed.isEmpty else {
-            error = "Não encontrei dados do MacroFactor nessa planilha."
-            return
-        }
-        let sum = store.importMacroFactor(parsed)
         var lines: [String] = []
-        if sum.days > 0 { lines.append("\(sum.days) dias de calorias, macros e micros") }
-        if sum.weights > 0 { lines.append("\(sum.weights) pesagens") }
-        if sum.bodyFat > 0 { lines.append("\(sum.bodyFat) medições de % de gordura") }
-        if sum.measurements > 0 { lines.append("\(sum.measurements) dias de medidas") }
-        if sum.expenditureDays > 0 {
-            lines.append("Gasto de \(sum.expenditureDays) dias\(sum.lastExpenditure.map { ", último \(formatNumber(Double($0))) kcal" } ?? "")")
+        // A planilha primeiro e os alimentos depois: dias com alimentos passam a mostrar os alimentos.
+        for case let .sheet(r) in parsed where !r.isEmpty {
+            let sum = store.importMacroFactor(r)
+            if sum.days > 0 { lines.append("\(sum.days) dias de calorias, macros e micros") }
+            if sum.weights > 0 { lines.append("\(sum.weights) pesagens") }
+            if sum.bodyFat > 0 { lines.append("\(sum.bodyFat) medições de % de gordura") }
+            if sum.measurements > 0 { lines.append("\(sum.measurements) dias de medidas") }
+            if sum.expenditureDays > 0 {
+                lines.append("Gasto de \(sum.expenditureDays) dias\(sum.lastExpenditure.map { ", último \(formatNumber(Double($0))) kcal" } ?? "")")
+            }
+        }
+        for case let .foods(log) in parsed where !log.entries.isEmpty {
+            let sum = store.importMacroFactorFoods(log)
+            if sum.entries > 0 { lines.append("\(sum.entries) alimentos registrados em \(sum.days) dias, no Diário") }
+            if sum.newFoods > 0 { lines.append("\(sum.newFoods) alimentos novos em Meus alimentos") }
+            if sum.skippedDays > 0 { lines.append("\(sum.skippedDays) dias ficaram como estavam, porque já tinham registros seus") }
+        }
+        let anyData = parsed.contains { p in
+            switch p {
+            case let .sheet(r): return !r.isEmpty
+            case let .foods(l): return !l.entries.isEmpty
+            }
+        }
+        guard anyData else {
+            error = "Não encontrei dados do MacroFactor nesses arquivos."
+            return
         }
         report = lines.isEmpty ? ["Nada novo para importar."] : lines + ["Faça um check-in na Estratégia para recalcular as metas com esse histórico."]
     }
@@ -785,7 +812,7 @@ private func nutrientText(_ key: NutrientKey, _ v: Double) -> String {
     "\(formatNumber(v, digits: v < 10 ? 1 : 0)) \(key.unit)"
 }
 
-/// Dia que veio do MacroFactor: só os totais (o MacroFactor não exporta os alimentos).
+/// Dia que veio da planilha do MacroFactor: só os totais (os alimentos vêm do .csv).
 struct ImportedDaySection: View {
     var totals: Nutrients
 
@@ -808,7 +835,7 @@ struct ImportedDaySection: View {
         } header: {
             Label("Importado do MacroFactor", systemImage: "tablecells").font(.subheadline.weight(.semibold))
         } footer: {
-            Text("O MacroFactor exporta só os totais do dia, sem os alimentos. Se você registrar alimentos aqui nesse dia, eles passam a valer no lugar.")
+            Text("Só os totais do dia vieram da planilha. Para ver os alimentos, importe também o .csv da Granular Export em Perfil › Importar do MacroFactor. Se você registrar alimentos aqui nesse dia, eles passam a valer no lugar.")
         }
     }
 }
