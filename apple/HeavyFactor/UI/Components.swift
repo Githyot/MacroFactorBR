@@ -143,7 +143,7 @@ struct DecimalField: View {
                 .focused($focused)
                 .frame(minWidth: 60, maxWidth: 110)
                 .onChange(of: text) { _, new in
-                    value = Double(new.replacingOccurrences(of: ",", with: "."))
+                    value = Double(new.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
                 }
             Text(unit).foregroundStyle(.secondary).frame(minWidth: 28, alignment: .leading)
         }

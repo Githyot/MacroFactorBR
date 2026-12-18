@@ -85,6 +85,13 @@ struct ProfileForm: View {
                 Stepper("Proteína: \(formatNumber(p.proteinPerKg, digits: 1)) g/kg", value: $p.proteinPerKg, in: 1.6...3.0, step: 0.1)
             }
 
+            if filled == nil {
+                Section {
+                    Label(missingHint, systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+
             if let preview {
                 Section("Suas metas") {
                     Grid(horizontalSpacing: Layout.gap, verticalSpacing: 6) {
@@ -97,7 +104,23 @@ struct ProfileForm: View {
                     }
                 }
             }
+
+            if isOnboarding {
+                Section {
+                    Button(action: save) {
+                        Text("Começar").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .disabled(filled == nil)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text("O Apple Saúde é opcional: dá para ligar depois em Perfil › Integrações.")
+                }
+            }
         }
+        .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle(isOnboarding ? "Seu perfil" : "Editar perfil")
@@ -121,9 +144,19 @@ struct ProfileForm: View {
         }
     }
 
+    /// Altura digitada em metros (1,80) vira centímetros.
+    private var heightCm: Double? { height.map { $0 > 0 && $0 < 3 ? $0 * 100 : $0 } }
+
+    private var missingHint: String {
+        var parts: [String] = []
+        if !(30...300).contains(weight ?? 0) { parts.append("o peso (kg)") }
+        if !(120...230).contains(heightCm ?? 0) { parts.append("a altura (cm)") }
+        return "Preencha \(parts.joined(separator: " e ")) para continuar. Não precisa do Apple Saúde."
+    }
+
     /// Perfil completo e com valores plausíveis, ou nil.
     private var filled: Profile? {
-        guard let w = weight, (30...300).contains(w), let h = height, (120...230).contains(h) else { return nil }
+        guard let w = weight, (30...300).contains(w), let h = heightCm, (120...230).contains(h) else { return nil }
         var out = p
         out.weightKg = w
         out.heightCm = h
