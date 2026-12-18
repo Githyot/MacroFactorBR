@@ -48,7 +48,7 @@ jobs:
           mkdir -p shots
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl ui "$UDID" appearance light
-          for s in diary add search portion meal mealEditor; do
+          for s in dashboard diary add search portion meal mealEditor; do
             xcrun simctl terminate "$UDID" br.heavyfactor.app 2>/dev/null || true
             xcrun simctl launch "$UDID" br.heavyfactor.app -HFShot "$s"
             if [ "$s" = search ]; then sleep 40; else sleep 9; fi
