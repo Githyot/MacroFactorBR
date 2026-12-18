@@ -11,6 +11,8 @@ struct WorkoutHistoryView: View {
 
     @State private var editingWorkout: Workout?
     @State private var deleting: Workout?
+    /// Mostra o histórico aos poucos: 15 de início e mais 15 a cada vez que chega ao fim da lista.
+    @State private var shown = 15
 
     var body: some View {
         NavigationStack {
@@ -24,7 +26,8 @@ struct WorkoutHistoryView: View {
                         Text("Os treinos concluídos aparecem aqui, com volume, duração e recordes.")
                             .font(.subheadline).foregroundStyle(.secondary).glassCard()
                     }
-                    ForEach(store.finishedWorkouts.prefix(150)) { w in
+                    let all = store.finishedWorkouts
+                    ForEach(all.prefix(shown)) { w in
                         WorkoutRow(workout: w)
                             .overlay { NavigationLink { WorkoutDetailView(workout: w) } label: { EmptyView() }.opacity(0) }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -37,6 +40,14 @@ struct WorkoutHistoryView: View {
                                 Button("Editar", systemImage: "pencil") { editingWorkout = w }
                                 Button("Apagar", systemImage: "trash", role: .destructive) { deleting = w }
                             }
+                    }
+                    if all.count > shown {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Carregando treinos mais antigos…").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .onAppear { shown += 15 }
                     }
                 }
                 .listRowBackground(Color.clear)
