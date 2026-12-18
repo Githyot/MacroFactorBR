@@ -95,8 +95,10 @@ final class CloudSyncService {
     func schedule(_ store: AppStore) {
         guard !applying, store.state.cloud.enabled else { return }
         pending?.cancel()
+        // Durante o treino não envia a cada série: manda tudo quando o treino acabar.
+        if store.state.activeWorkout != nil { return }
         pending = Task { [weak self, weak store] in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled, let self, let store else { return }
             await self.sync(store)
         }
@@ -109,34 +111,42 @@ final class CloudSyncService {
         status = .working
         defer { running = false }
         do {
+            // Tudo que mexe no JSON inteiro (treinos, diário importado…) roda fora da thread da tela:
+            // antes isso travava o app alguns segundos depois de qualquer mudança.
             let rowData = try await call(store, "rest/v1/user_state?select=data,updated_at&user_id=eq.\(uid)", method: "GET")
-            let rows = (try JSONSerialization.jsonObject(with: rowData) as? [[String: Any]]) ?? []
-            let row = rows.first
-            let stamp = row?["updated_at"] as? String
-            var reference = loadBase()
-
-            if let row, let stamp, stamp != store.state.cloud.lastRemoteStamp, let obj = row["data"] {
+            let lastStamp = store.state.cloud.lastRemoteStamp
+            let localBefore = store.state
+            let baseData = loadBase()
+            let pulled = try await Task.detached(priority: .utility) { () throws -> Pulled in
+                try CloudSyncService.pull(rowData: rowData, lastStamp: lastStamp, local: localBefore, baseData: baseData)
+            }.value
+            var reference = baseData
+            if let merged = pulled.merged, let stamp = pulled.stamp, let remoteRef = pulled.remotePayload {
                 // O Claude (ou outro aparelho) gravou depois do nosso último envio.
-                let remoteData = try JSONSerialization.data(withJSONObject: obj)
-                let (remote, failed) = try PersistedState.decodeRemote(remoteData)
-                let base = reference.flatMap { try? PersistedState.decodeRemote($0).state }
-                let merged = PersistedState.merged(base: base, local: store.state, remote: remote, failed: failed)
                 silently {
                     store.applyCloudMerge(merged)
                     store.applyLatestWeightToProfile()
                     store.updateCloud { $0.lastRemoteStamp = stamp }
                 }
-                reference = try remote.cloudPayload()
-                saveBase(reference!)
+                reference = remoteRef
+                saveBase(remoteRef)
             }
 
-            let mine = try store.state.cloudPayload()
-            if row == nil || mine != reference {
-                let now = Date()
-                let body = try JSONSerialization.jsonObject(with: store.state.cloudPayload(updatedAt: now))
-                let iso = ISO8601DateFormatter().string(from: now)
+            let current = store.state
+            let now = Date()
+            let iso = ISO8601DateFormatter().string(from: now)
+            let (mine, upload) = try await Task.detached(priority: .utility) { () throws -> (Data, Data) in
+                let mine = try current.cloudPayload()
+                let payload = try current.cloudPayload(updatedAt: now)
+                // Corpo montado em bytes: [{"user_id":…,"updated_at":…,"data":<payload>}]
+                var body = Data("[{\"user_id\":\"\(uid)\",\"updated_at\":\"\(iso)\",\"data\":".utf8)
+                body.append(payload)
+                body.append(Data("}]".utf8))
+                return (mine, body)
+            }.value
+            if !pulled.hasRow || mine != reference {
                 let resp = try await call(store, "rest/v1/user_state?on_conflict=user_id", method: "POST",
-                                          json: [["user_id": uid, "data": body, "updated_at": iso]],
+                                          body: upload,
                                           prefer: "resolution=merge-duplicates,return=representation")
                 let written = (try? JSONSerialization.jsonObject(with: resp) as? [[String: Any]])?.first?["updated_at"] as? String
                 saveBase(mine)
@@ -150,6 +160,28 @@ final class CloudSyncService {
         }
     }
 
+    struct Pulled {
+        var hasRow = false
+        var stamp: String?
+        var merged: PersistedState?
+        var remotePayload: Data?
+    }
+
+    /// Lê a linha do servidor e, se o Claude mudou algo, já devolve a mescla pronta (roda fora da tela).
+    nonisolated static func pull(rowData: Data, lastStamp: String?, local: PersistedState, baseData: Data?) throws -> Pulled {
+        let rows = (try JSONSerialization.jsonObject(with: rowData) as? [[String: Any]]) ?? []
+        guard let row = rows.first else { return Pulled() }
+        var out = Pulled(hasRow: true, stamp: row["updated_at"] as? String)
+        if let stamp = out.stamp, stamp != lastStamp, let obj = row["data"] {
+            let remoteData = try JSONSerialization.data(withJSONObject: obj)
+            let (remote, failed) = try PersistedState.decodeRemote(remoteData)
+            let base = baseData.flatMap { try? PersistedState.decodeRemote($0).state }
+            out.merged = PersistedState.merged(base: base, local: local, remote: remote, failed: failed)
+            out.remotePayload = try remote.cloudPayload()
+        }
+        return out
+    }
+
     // MARK: - Rede
 
     private func silently(_ work: () -> Void) {
@@ -158,7 +190,7 @@ final class CloudSyncService {
         applying = false
     }
 
-    private func call(_ store: AppStore, _ path: String, method: String, json: Any? = nil,
+    private func call(_ store: AppStore, _ path: String, method: String, json: Any? = nil, body: Data? = nil,
                       auth: Bool = true, prefer: String? = nil, retry: Bool = true) async throws -> Data {
         let c = store.state.cloud
         guard let url = URL(string: "\(c.projectURL)/\(path)") else { throw CloudError.message("Endereço do projeto inválido.") }
@@ -169,11 +201,12 @@ final class CloudSyncService {
         if let prefer { req.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if auth { req.setValue("Bearer \(try await token(store))", forHTTPHeaderField: "Authorization") }
         if let json { req.httpBody = try JSONSerialization.data(withJSONObject: json) }
+        if let body { req.httpBody = body }
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401, auth, retry {
             accessToken = nil
-            return try await call(store, path, method: method, json: json, auth: auth, prefer: prefer, retry: false)
+            return try await call(store, path, method: method, json: json, body: body, auth: auth, prefer: prefer, retry: false)
         }
         guard (200..<300).contains(code) else { throw CloudError.server(code, data) }
         return data

@@ -540,10 +540,12 @@ final class AppStore {
     // MARK: - Backup
 
     /// Conteúdo do backup: tudo menos o acesso à pasta (que só vale neste aparelho).
-    func backupData() throws -> Data {
+    func backupData() throws -> Data { try AppStore.backupData(of: state) }
+
+    nonisolated static func backupData(of state: PersistedState) throws -> Data {
         var s = state
         s.backupBookmark = nil
-        return try AppStore.encoder.encode(s)
+        return try encoder.encode(s)
     }
 
     /// Restaura um backup mantendo a pasta de backup deste aparelho.

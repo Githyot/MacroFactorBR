@@ -32,7 +32,9 @@ final class BackupService {
         isWorking = true
         defer { isWorking = false }
         do {
-            let data = try store.backupData()
+            // Codificar tudo (centenas de treinos) fora da thread da tela.
+            let snapshot = store.state
+            let data = try await Task.detached(priority: .utility) { try AppStore.backupData(of: snapshot) }.value
             let name = BackupFiles.name(for: DayKey.today)
             let refreshed = try await Task.detached(priority: .utility) {
                 try BackupService.withFolder(bookmark) { (folder: URL) -> Void in
