@@ -77,6 +77,24 @@ struct FoodSearchList: View {
 
             let meals = Array(store.state.savedMeals.values)
             if query.isEmpty {
+                if let suggestion = MealSuggestion.suggest(store.state.entries, meal: currentMeal, today: date, foods: store.foodsById) {
+                    Section {
+                        Button { route = .savedMeal(suggestion) } label: { SavedMealRow(meal: suggestion) }
+                            .tint(.primary)
+                            .swipeActions(edge: .leading) {
+                                Button {
+                                    store.logSavedMeal(suggestion, date: date, meal: currentMeal)
+                                    message = "Prato sugerido adicionado em \(currentMeal.label)."
+                                    if dismissOnAdd { dismiss() }
+                                } label: { Label("Adicionar", systemImage: "plus") }
+                                .tint(MacroColor.carbs)
+                            }
+                    } header: {
+                        Label("Sugerido para \(currentMeal.label.lowercased())", systemImage: "sparkles")
+                    } footer: {
+                        Text("O que você mais come nessa refeição. Toque para conferir e ajustar as quantidades, ou arraste para a direita para adicionar direto.")
+                    }
+                }
                 Section {
                     ForEach(SavedMeal.sorted(meals, for: currentMeal)) { mealRow($0) }
                     Button { route = .mealEditor(SavedMeal(name: "", items: [], meal: currentMeal)) } label: {
@@ -411,7 +429,7 @@ extension Food {
     var shortName: String { name.split(separator: ",").first.map(String.init) ?? name }
 }
 
-/// Folha do prato salvo: escolhe quanto do prato comeu, tira o que não comeu e registra tudo de uma vez.
+/// Folha do prato (salvo ou sugerido): ajusta a quantidade de cada item, tira o que não comeu e registra tudo de uma vez.
 struct SavedMealSheet: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -422,12 +440,16 @@ struct SavedMealSheet: View {
 
     @State private var scale: Double = 1
     @State private var skipped: Set<String> = []
+    @State private var items: [SavedMealItem] = []
+    @State private var loaded = false
     @State private var editing = false
+    @State private var savingAsMeal: SavedMeal?
 
-    private var current: SavedMeal { store.state.savedMeals[savedMeal.id] ?? savedMeal }
+    private var stored: SavedMeal? { store.state.savedMeals[savedMeal.id] }
+    private var isSuggestion: Bool { savedMeal.id == MealSuggestion.suggestedId }
     private var chosen: SavedMeal {
-        var m = current
-        m.items.removeAll { skipped.contains($0.id) }
+        var m = stored ?? savedMeal
+        m.items = items.filter { !skipped.contains($0.id) }
         return m
     }
 
@@ -451,76 +473,86 @@ struct SavedMealSheet: View {
                 } header: {
                     Text("Refeição e porções do prato")
                 } footer: {
-                    Text("Multiplica todos os itens. Para mudar a quantidade de um item só, use Editar.")
+                    Text("Multiplica todos os itens de uma vez.")
                 }
                 Section {
-                    ForEach(current.items) { item in
-                        let food = store.foodsById[item.foodId]
+                    ForEach($items) { $item in
                         let on = !skipped.contains(item.id)
-                        Button {
-                            if on { skipped.insert(item.id) } else { skipped.remove(item.id) }
-                        } label: {
-                            HStack(spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
+                            Button {
+                                if on { skipped.insert(item.id) } else { skipped.remove(item.id) }
+                            } label: {
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
                                     .foregroundStyle(on ? MacroColor.carbs : .secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(food?.name ?? "Alimento removido").fitting(2, scale: 0.85)
-                                    Text(scaledLabel(item)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 8)
-                                let n = food?.per100g.scaled(toGrams: item.grams * scale) ?? [:]
-                                Text("\(formatNumber(n[.kcal] ?? 0)) kcal").monospacedDigit().foregroundStyle(.secondary)
                             }
-                            .opacity(on ? 1 : 0.5)
+                            .buttonStyle(.plain)
+                            .padding(.top, 2)
+                            if let food = store.foodsById[item.foodId] {
+                                SavedMealItemRow(item: $item, food: food).opacity(on ? 1 : 0.45)
+                            } else {
+                                Text("Alimento removido").foregroundStyle(.secondary)
+                            }
                         }
-                        .tint(.primary)
                     }
                 } header: {
                     Text("Itens")
                 } footer: {
-                    Text("Toque num item para deixar de fora só desta vez.")
+                    Text("Mude a quantidade de um item só para hoje (ex.: 250 g de frango em vez de 200). Toque no círculo para deixar um item de fora.")
                 }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .screenBackground()
-            .navigationTitle(current.name)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(isSuggestion ? "Prato sugerido" : (stored ?? savedMeal).name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fechar", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) { Button("Editar") { editing = true } }
+                ToolbarItem(placement: .primaryAction) {
+                    if stored != nil {
+                        Button("Editar") { editing = true }
+                    } else {
+                        Button("Salvar prato") {
+                            savingAsMeal = SavedMeal(name: "", items: items, meal: meal)
+                        }
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    Button {
-                        store.logSavedMeal(chosen, date: date, meal: meal, scale: scale)
-                        dismiss()
-                        onDone()
-                    } label: {
-                        Text("Adicionar \(chosen.items.count) itens em \(meal.label)").frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .disabled(chosen.items.isEmpty)
+                Button {
+                    store.logSavedMeal(chosen, date: date, meal: meal, scale: scale)
+                    dismiss()
+                    onDone()
+                } label: {
+                    Text("Adicionar \(chosen.items.count) itens em \(meal.label)").frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .buttonStyle(.glassProminent)
+                .disabled(chosen.items.isEmpty)
                 .padding(Layout.margin)
             }
             .sheet(isPresented: $editing) {
-                SavedMealEditor(savedMeal: current)
+                if let stored { SavedMealEditor(savedMeal: stored) }
             }
+            .sheet(item: $savingAsMeal) { m in SavedMealEditor(savedMeal: m) }
+            .onAppear {
+                if !loaded { items = (stored ?? savedMeal).items; loaded = true }
+            }
+            .onChange(of: stored) { _, new in if let new { items = new.items } }
         }
-    }
-
-    private func scaledLabel(_ item: SavedMealItem) -> String {
-        var i = item
-        i.grams = (item.grams * scale * 10).rounded() / 10
-        i.quantity = item.quantity.map { $0 * scale }
-        return i.amountLabel
     }
 
     private var header: some View {
         let n = chosen.totals(store.foodsById, scale: scale)
         let kcal = n[.kcal] ?? 0
         return VStack(spacing: 10) {
+            if isSuggestion {
+                Text(savedMeal.name).font(.headline).multilineTextAlignment(.center).fitting(2, scale: 0.8)
+                let times = MealSuggestion.timesEaten(store.state.entries, meal: savedMeal, slot: savedMeal.meal ?? meal, today: DayKey.today)
+                if times > 0 {
+                    Text("Você comeu isso \(times) vezes nas últimas 4 semanas").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Text("\(formatNumber(kcal)) kcal").font(.largeTitle.weight(.bold)).monospacedDigit()
             HStack(spacing: Layout.gap) {
                 macro("Proteína", n[.protein] ?? 0, MacroColor.protein)

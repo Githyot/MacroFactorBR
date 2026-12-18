@@ -95,3 +95,44 @@ public struct SavedMeal: Codable, Hashable, Sendable, Identifiable {
             .trimmingCharacters(in: .whitespaces)
     }
 }
+
+/// Prato sugerido: o que a pessoa mais repete naquela refeição nas últimas semanas.
+public enum MealSuggestion {
+    public static let suggestedId = "suggested"
+
+    /// Combinação de alimentos mais frequente na refeição (pelo menos 2 dias), com as quantidades do dia mais recente.
+    /// Não sugere o que já foi registrado hoje nessa refeição.
+    public static func suggest(_ entries: [DiaryEntry], meal: Meal, today: String, days: Int = 28,
+                               foods: [String: Food] = [:]) -> SavedMeal? {
+        let from = DayKey.adding(-days, to: today)
+        var byDay: [String: [DiaryEntry]] = [:]
+        for e in entries where e.meal == meal && e.date >= from && e.date < today {
+            byDay[e.date, default: []].append(e)
+        }
+        var count: [Set<String>: Int] = [:]
+        var latest: [Set<String>: String] = [:]
+        for (day, list) in byDay {
+            let key = Set(list.map(\.foodId))
+            count[key, default: 0] += 1
+            if day > latest[key] ?? "" { latest[key] = day }
+        }
+        guard let best = count.filter({ $0.value >= 2 }).max(by: { a, b in
+            a.value != b.value ? a.value < b.value : (latest[a.key] ?? "") < (latest[b.key] ?? "")
+        }), let day = latest[best.key], let items = byDay[day] else { return nil }
+        let todayIds = Set(entries.filter { $0.date == today && $0.meal == meal }.map(\.foodId))
+        if best.key.isSubset(of: todayIds) { return nil }
+        let names = items.compactMap { foods[$0.foodId]?.name.split(separator: ",").first.map(String.init) }
+        return SavedMeal(id: suggestedId, name: names.isEmpty ? "Prato sugerido" : names.joined(separator: " + "),
+                         items: items.map(SavedMealItem.init(entry:)), meal: meal,
+                         createdAt: Date(), lastUsedAt: nil)
+    }
+
+    /// Quantos dias a combinação apareceu (para o texto "você comeu isso 5 vezes").
+    public static func timesEaten(_ entries: [DiaryEntry], meal: SavedMeal, slot: Meal, today: String, days: Int = 28) -> Int {
+        let key = Set(meal.items.map(\.foodId))
+        let from = DayKey.adding(-days, to: today)
+        var byDay: [String: Set<String>] = [:]
+        for e in entries where e.meal == slot && e.date >= from && e.date < today { byDay[e.date, default: []].insert(e.foodId) }
+        return byDay.values.filter { $0 == key }.count
+    }
+}

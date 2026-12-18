@@ -30,3 +30,28 @@ import Testing
         #expect(SavedMeal.search([snack, m], query: "whey", foods: foods).map(\.id) == [snack.id])
     }
 }
+
+@Suite struct MealSuggestionTests {
+    func e(_ d: String, _ meal: Meal, _ id: String, _ g: Double) -> DiaryEntry { DiaryEntry(date: d, meal: meal, foodId: id, grams: g) }
+
+    @Test func suggestsMostRepeated() {
+        let entries = [
+            e("2026-12-10", .lunch, "rice", 150), e("2026-12-10", .lunch, "chicken", 200),
+            e("2026-12-12", .lunch, "rice", 150), e("2026-12-12", .lunch, "chicken", 250),
+            e("2026-12-15", .lunch, "pasta", 200),
+            e("2026-12-16", .lunch, "chicken", 220), e("2026-12-16", .lunch, "rice", 140),
+            e("2026-12-16", .dinner, "pasta", 200),
+        ]
+        let s = MealSuggestion.suggest(entries, meal: .lunch, today: "2026-12-18")
+        #expect(s?.id == MealSuggestion.suggestedId)
+        // Quantidades do dia mais recente (16/12), na ordem registrada.
+        #expect(s?.items.map(\.foodId) == ["chicken", "rice"])
+        #expect(s?.items.map(\.grams) == [220, 140])
+        #expect(MealSuggestion.timesEaten(entries, meal: s!, slot: .lunch, today: "2026-12-18") == 3)
+        // Uma vez só não vira sugestão.
+        #expect(MealSuggestion.suggest(entries, meal: .dinner, today: "2026-12-18") == nil)
+        // Já registrado hoje: não sugere de novo.
+        let today = entries + [e("2026-12-18", .lunch, "rice", 150), e("2026-12-18", .lunch, "chicken", 200)]
+        #expect(MealSuggestion.suggest(today, meal: .lunch, today: "2026-12-18") == nil)
+    }
+}
