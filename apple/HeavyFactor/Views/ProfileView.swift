@@ -34,6 +34,13 @@ struct ProfileView: View {
                 Section {
                     NavigationLink { SupplementsView() } label: { Label("Suplementação", systemImage: "pills") }
                     NavigationLink { HevyImportView() } label: { Label("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") }
+                    NavigationLink { ClaudeConnectorView() } label: {
+                        LabeledContent {
+                            Text(store.state.cloud.enabled ? "Ligado" : "Desligado")
+                        } label: {
+                            Label("Claude", systemImage: "sparkles")
+                        }
+                    }
                     if store.state.healthSync {
                         Toggle(isOn: Binding(get: { store.state.workoutsToHealth }, set: { v in store.update { $0.workoutsToHealth = v } })) {
                             Label("Gravar treinos no Saúde", systemImage: "figure.strengthtraining.traditional")

@@ -6,6 +6,7 @@ struct HeavyFactorApp: App {
     @State private var store = AppStore()
     @State private var health = HealthService()
     @State private var backup = BackupService()
+    @State private var cloud = CloudSyncService()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -14,17 +15,25 @@ struct HeavyFactorApp: App {
                 .environment(store)
                 .environment(health)
                 .environment(backup)
+                .environment(cloud)
                 .task {
-                    store.onChange = { [weak store, weak backup] in
+                    store.onChange = { [weak store, weak backup, weak cloud] in
                         guard let store, let backup else { return }
                         backup.scheduleBackup(store)
+                        cloud?.schedule(store)
                     }
                     health.startObserving(store)
                     await health.sync(into: store)
                 }
                 .onChange(of: scenePhase) { _, phase in
                     // Ao voltar para o app, busca pesagens novas (balança, Saúde, outro app).
-                    if phase == .active { Task { await health.sync(into: store) } }
+                    // E traz o que o Claude registrou pelo conector.
+                    if phase == .active {
+                        Task {
+                            await health.sync(into: store)
+                            await cloud.sync(store)
+                        }
+                    }
                     // Ao sair do app, salva o backup do dia na pasta escolhida.
                     if phase == .background, store.state.autoBackup {
                         Task { await backup.backupNow(store) }

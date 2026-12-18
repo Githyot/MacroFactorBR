@@ -45,38 +45,76 @@ struct PersistedState: Codable {
     /// Gasto dinâmico (aprende com o diário e o peso). Desligado = só a fórmula.
     var expenditureDynamic = true
 
+    // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
+    var cloud = CloudSettings()
+
     init() {}
 
     // Campos que faltarem num arquivo antigo ficam com o valor padrão (nada se perde ao atualizar o app).
+    // Um campo ilegível não apaga os outros: fica no padrão e o nome vai para `decodeFailures`.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        profile = try c.decodeIfPresent(Profile.self, forKey: .profile)
-        customFoods = try c.decodeIfPresent([String: Food].self, forKey: .customFoods) ?? [:]
-        entries = try c.decodeIfPresent([DiaryEntry].self, forKey: .entries) ?? []
-        weights = try c.decodeIfPresent([WeightEntry].self, forKey: .weights) ?? []
-        favorites = try c.decodeIfPresent([String].self, forKey: .favorites) ?? []
-        trainingDays = try c.decodeIfPresent(Set<String>.self, forKey: .trainingDays) ?? []
-        healthSync = try c.decodeIfPresent(Bool.self, forKey: .healthSync) ?? false
-        lastHealthSync = try c.decodeIfPresent(Date.self, forKey: .lastHealthSync)
-        autoWeightFromLog = try c.decodeIfPresent(Bool.self, forKey: .autoWeightFromLog) ?? true
-        workouts = try c.decodeIfPresent([Workout].self, forKey: .workouts) ?? []
-        routines = try c.decodeIfPresent([String: Routine].self, forKey: .routines) ?? [:]
-        customExercises = try c.decodeIfPresent([String: Exercise].self, forKey: .customExercises) ?? [:]
-        activeWorkout = try c.decodeIfPresent(Workout.self, forKey: .activeWorkout)
-        workoutsToHealth = try c.decodeIfPresent(Bool.self, forKey: .workoutsToHealth) ?? true
-        supplements = try c.decodeIfPresent([String: Supplement].self, forKey: .supplements) ?? [:]
-        supplementLog = try c.decodeIfPresent(SupplementLog.self, forKey: .supplementLog) ?? [:]
-        appMode = try c.decodeIfPresent(AppMode.self, forKey: .appMode) ?? .dieta
-        backupBookmark = try c.decodeIfPresent(Data.self, forKey: .backupBookmark)
-        backupFolderName = try c.decodeIfPresent(String.self, forKey: .backupFolderName)
-        autoBackup = try c.decodeIfPresent(Bool.self, forKey: .autoBackup) ?? true
-        lastBackupAt = try c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
-        checkIns = try c.decodeIfPresent([CheckIn].self, forKey: .checkIns) ?? []
-        bodyFatLog = try c.decodeIfPresent([BodyFatReading].self, forKey: .bodyFatLog) ?? []
-        measurements = try c.decodeIfPresent([BodyMeasurement].self, forKey: .measurements) ?? []
-        goalHistory = try c.decodeIfPresent([GoalPeriod].self, forKey: .goalHistory) ?? []
-        expenditureDynamic = try c.decodeIfPresent(Bool.self, forKey: .expenditureDynamic) ?? true
+        let failures = decoder.userInfo[.decodeFailures] as? DecodeFailures
+        func get<T: Decodable>(_ type: T.Type, _ key: CodingKeys) -> T? {
+            do { return try c.decodeIfPresent(T.self, forKey: key) } catch {
+                failures?.keys.insert(key.stringValue)
+                return nil
+            }
+        }
+        profile = get(Profile.self, .profile)
+        customFoods = get([String: Food].self, .customFoods) ?? [:]
+        entries = get([DiaryEntry].self, .entries) ?? []
+        weights = get([WeightEntry].self, .weights) ?? []
+        favorites = get([String].self, .favorites) ?? []
+        // O app Expo guarda os dias de treino como objeto {"2026-12-17": true}.
+        if let list = try? c.decodeIfPresent(Set<String>.self, forKey: .trainingDays) {
+            trainingDays = list
+        } else if let obj = try? c.decodeIfPresent([String: Bool].self, forKey: .trainingDays) {
+            trainingDays = Set(obj.filter(\.value).keys)
+        } else if c.contains(.trainingDays) {
+            failures?.keys.insert(CodingKeys.trainingDays.stringValue)
+        }
+        healthSync = get(Bool.self, .healthSync) ?? false
+        lastHealthSync = get(Date.self, .lastHealthSync)
+        autoWeightFromLog = get(Bool.self, .autoWeightFromLog) ?? true
+        workouts = get([Workout].self, .workouts) ?? []
+        routines = get([String: Routine].self, .routines) ?? [:]
+        customExercises = get([String: Exercise].self, .customExercises) ?? [:]
+        activeWorkout = get(Workout.self, .activeWorkout)
+        workoutsToHealth = get(Bool.self, .workoutsToHealth) ?? true
+        supplements = get([String: Supplement].self, .supplements) ?? [:]
+        supplementLog = get(SupplementLog.self, .supplementLog) ?? [:]
+        appMode = get(AppMode.self, .appMode) ?? .dieta
+        backupBookmark = get(Data.self, .backupBookmark)
+        backupFolderName = get(String.self, .backupFolderName)
+        autoBackup = get(Bool.self, .autoBackup) ?? true
+        lastBackupAt = get(Date.self, .lastBackupAt)
+        checkIns = get([CheckIn].self, .checkIns) ?? []
+        bodyFatLog = get([BodyFatReading].self, .bodyFatLog) ?? []
+        measurements = get([BodyMeasurement].self, .measurements) ?? []
+        goalHistory = get([GoalPeriod].self, .goalHistory) ?? []
+        expenditureDynamic = get(Bool.self, .expenditureDynamic) ?? true
+        cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
+}
+
+/// Configuração do conector do Claude (fica só no aparelho).
+struct CloudSettings: Codable, Equatable {
+    var enabled = false
+    var projectURL = ""
+    var anonKey = ""
+    var email = ""
+    var userId: String?
+    /// `updated_at` da linha como o servidor devolveu no último envio: se mudar, o Claude gravou algo.
+    var lastRemoteStamp: String?
+    var lastSyncAt: Date?
+}
+
+/// Caixa para o decoder anotar os campos que não conseguiu ler.
+final class DecodeFailures: @unchecked Sendable { var keys = Set<String>() }
+
+extension CodingUserInfoKey {
+    static let decodeFailures = CodingUserInfoKey(rawValue: "decodeFailures")!
 }
 
 enum AppMode: String, Codable { case dieta, treino }
@@ -112,7 +150,7 @@ final class AppStore {
 
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
+        d.dateDecodingStrategy = FlexibleDate.strategy
         return d
     }()
 
@@ -409,6 +447,7 @@ final class AppStore {
         s.backupBookmark = state.backupBookmark
         s.backupFolderName = state.backupFolderName
         s.lastBackupAt = state.lastBackupAt
+        s.cloud = state.cloud
         mutate { $0 = s }
     }
 
