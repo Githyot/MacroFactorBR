@@ -100,10 +100,15 @@ Na web, o OCR usa Tesseract.js e a voz usa o reconhecimento de fala do navegador
    npx supabase secrets set ANTHROPIC_API_KEY=<sua-chave>
    npx supabase functions deploy ai
    npx supabase functions deploy delete-account
+   npx supabase functions deploy mcp
    ```
 3. Em Authentication › Providers, deixe o login por e-mail ativo. No template "Magic Link", inclua `{{ .Token }}` para o e-mail trazer o código de 6 dígitos.
 
 O banco tem as tabelas do estado do usuário (sincronização), da base compartilhada de alimentos (um produto vira "conferido" com 2 confirmações), dos relatórios de erro e do uso da IA, todas com RLS. A função `ai` usa o Claude e nunca expõe a chave no app. Cada ação tem limite diário (grátis/Pro): foto 3/60, tabela 30/200, texto 40/300, coach 5/30.
+
+## Conector para o Claude
+
+O HeavyFactor tem um conector (servidor MCP) para o Claude ler e gravar diário, metas, pesagens e treinos, como o do Hevy. Configuração e lista de ferramentas em [docs/conector-claude.md](docs/conector-claude.md).
 
 ## Pagamentos (RevenueCat)
 
