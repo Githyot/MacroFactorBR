@@ -171,6 +171,12 @@ public struct ExpenditurePoint: Codable, Hashable, Sendable {
     public var kcal: Int
     /// false quando o dia não teve dados para atualizar (o valor fica congelado).
     public var updated: Bool
+
+    public init(date: String, kcal: Int, updated: Bool) {
+        self.date = date
+        self.kcal = kcal
+        self.updated = updated
+    }
 }
 
 public struct ExpenditureEstimate: Equatable, Sendable {
@@ -188,6 +194,18 @@ public struct ExpenditureEstimate: Equatable, Sendable {
     public var weeklyChangeKg: Double
     /// Quantos dias o gasto já foi corrigido pelos seus dados.
     public var updatedDays: Int
+
+    public init(tdee: Int, formulaTdee: Int, series: [ExpenditurePoint], loggedDays: Int, weighIns: Int, avgIntake: Int?,
+                weeklyChangeKg: Double, updatedDays: Int) {
+        self.tdee = tdee
+        self.formulaTdee = formulaTdee
+        self.series = series
+        self.loggedDays = loggedDays
+        self.weighIns = weighIns
+        self.avgIntake = avgIntake
+        self.weeklyChangeKg = weeklyChangeKg
+        self.updatedDays = updatedDays
+    }
 
     /// Já saiu da fórmula.
     public var isAdaptive: Bool { updatedDays > 0 }
