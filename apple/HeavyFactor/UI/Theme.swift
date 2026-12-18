@@ -56,12 +56,18 @@ struct AppBackground: View {
 
 extension View {
     /// Cartão de vidro (Liquid Glass do iOS 26) com margem interna padrão.
+    /// Cartão de conteúdo. É um fundo sólido e leve: o vidro (Liquid Glass) fica nos controles e nas barras,
+    /// como a Apple recomenda. Vidro em dezenas de cartões numa lista deixa a rolagem pesada.
     func glassCard(padding: CGFloat = Layout.margin, tint: Color? = nil) -> some View {
         self
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(tint.map { Glass.regular.tint($0.opacity(0.18)) } ?? .regular,
-                         in: .rect(cornerRadius: Layout.corner))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Layout.corner, style: .continuous)
+                shape.fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.92))
+                    .overlay { if let tint { shape.fill(tint.opacity(0.14)) } }
+                    .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 0.5) }
+            }
     }
 
     /// Fundo padrão das telas: degradê + rolagem com margens iguais dos dois lados.

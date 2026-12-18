@@ -127,13 +127,13 @@ struct ExerciseThumb: View {
     var body: some View {
         Group {
             if let frames = exercise.frames, frames.count == 2 {
-                TimelineView(.periodic(from: .now, by: animated ? 0.8 : 3600)) { ctx in
-                    let i = animated ? Int(ctx.date.timeIntervalSinceReferenceDate / 0.8) % 2 : 0
-                    AsyncImage(url: URL(string: frames[i])) { img in
-                        img.resizable().scaledToFill()
-                    } placeholder: {
-                        Image(systemName: "dumbbell").foregroundStyle(.secondary)
+                if animated {
+                    TimelineView(.periodic(from: .now, by: 0.8)) { ctx in
+                        let i = Int(ctx.date.timeIntervalSinceReferenceDate / 0.8) % 2
+                        CachedImage(url: frames[i], side: size)
                     }
+                } else {
+                    CachedImage(url: frames[0], side: size)
                 }
             } else {
                 Image(systemName: "dumbbell").foregroundStyle(.secondary)
@@ -142,5 +142,53 @@ struct ExerciseThumb: View {
         .frame(width: size, height: size)
         .background(Color.white)
         .clipShape(.rect(cornerRadius: size * 0.22))
+    }
+}
+
+/// Imagem da internet reduzida ao tamanho da miniatura e guardada na memória e no disco
+/// (o AsyncImage baixava de novo a cada vez que a linha voltava para a tela).
+struct CachedImage: View {
+    var url: String
+    var side: CGFloat
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "dumbbell").foregroundStyle(.secondary)
+            }
+        }
+        .task(id: url) {
+            image = ThumbCache.shared.cached(url)
+            if image == nil { image = await ThumbCache.shared.load(url, side: side) }
+        }
+    }
+}
+
+final class ThumbCache: @unchecked Sendable {
+    static let shared = ThumbCache()
+    private let memory = NSCache<NSString, UIImage>()
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 150 << 20)
+        c.requestCachePolicy = .returnCacheDataElseLoad
+        return URLSession(configuration: c)
+    }()
+
+    init() { memory.countLimit = 400 }
+
+    func cached(_ url: String) -> UIImage? { memory.object(forKey: url as NSString) }
+
+    func load(_ url: String, side: CGFloat) async -> UIImage? {
+        guard let u = URL(string: url), let (data, _) = try? await session.data(from: u) else { return nil }
+        let px = side * 3
+        let img = await Task.detached(priority: .utility) { () -> UIImage? in
+            guard let full = UIImage(data: data) else { return nil }
+            return full.preparingThumbnail(of: CGSize(width: px, height: px * full.size.height / max(full.size.width, 1))) ?? full
+        }.value
+        if let img { memory.setObject(img, forKey: url as NSString) }
+        return img
     }
 }

@@ -35,6 +35,7 @@ struct HeavyFactorApp: App {
                         }
                     }
                     // Ao sair do app, salva o backup do dia na pasta escolhida.
+                    if phase != .active { store.flush() }
                     if phase == .background, store.state.autoBackup {
                         Task { await backup.backupNow(store) }
                     }

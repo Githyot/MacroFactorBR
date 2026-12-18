@@ -176,10 +176,28 @@ struct ExerciseSetsCard: View {
             if let ex = exercise, let s = TrainingMath.suggestNext(ex, last: previous, repRange: item.range) {
                 Label(s.reason, systemImage: "lightbulb").font(.caption).foregroundStyle(.secondary)
             }
-            HStack {
-                Image(systemName: "timer").foregroundStyle(.secondary)
-                Text("Descanso: \(restLabel(item.restSec))").font(.caption).foregroundStyle(.secondary)
+            // Toque para mudar o descanso deste exercício (como no Hevy).
+            Menu {
+                Picker("Descanso", selection: Binding(
+                    get: { item.restSec },
+                    set: { v in store.updateActiveWorkout { $0.exercises[index].restSec = v } }
+                )) {
+                    ForEach([0, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300], id: \.self) { s in
+                        Text(s == 0 ? "Desligado" : restLabel(s)).tag(s)
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "timer")
+                    Text("Descanso: \(item.restSec == 0 ? "desligado" : restLabel(item.restSec))")
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.tint)
+                .padding(.vertical, 4)
+                .contentShape(.rect)
             }
+            .accessibilityHint("Muda o tempo de descanso deste exercício")
 
             Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {

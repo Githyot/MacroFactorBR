@@ -8,20 +8,44 @@ struct TrainingHomeView: View {
     @State private var showPrograms = false
     @State private var showHevy = false
     @State private var confirmReplace: Workout?
+    @State private var showHidden = false
+    /// Pastas recolhidas (guardadas no aparelho).
+    @AppStorage("collapsedRoutineFolders") private var collapsedRaw = ""
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.gap) {
                     quickStart
-                    let groups = Dictionary(grouping: store.sortedRoutines) { $0.folder ?? "Minhas rotinas" }
-                    if groups.isEmpty {
+                    let all = store.sortedRoutines
+                    let visible = all.filter { $0.hidden != true }
+                    let favorites = visible.filter { $0.favorite == true }
+                    let hidden = all.filter { $0.hidden == true }
+                    let groups = Dictionary(grouping: visible.filter { $0.favorite != true }) { $0.folder ?? "Minhas rotinas" }
+                    if all.isEmpty {
                         emptyState
                     }
+                    if !favorites.isEmpty {
+                        folderSection("Favoritas", favorites, icon: "star.fill")
+                    }
                     ForEach(groups.keys.sorted(), id: \.self) { folder in
-                        SectionTitle(title: folder, trailing: "\(groups[folder]!.count)")
-                        AdaptiveGrid(minColumnWidth: 160) {
-                            ForEach(groups[folder]!) { routineCard($0) }
+                        folderSection(folder, groups[folder]!, icon: "folder")
+                    }
+                    if !hidden.isEmpty {
+                        Button {
+                            withAnimation(.snappy) { showHidden.toggle() }
+                        } label: {
+                            Label(showHidden ? "Esconder rotinas ocultas" : "Mostrar rotinas ocultas (\(hidden.count))",
+                                  systemImage: showHidden ? "eye.slash" : "eye")
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                        .padding(.top, 4)
+                        if showHidden {
+                            AdaptiveGrid(minColumnWidth: 160) {
+                                ForEach(hidden) { routineCard($0).opacity(0.6) }
+                            }
                         }
                     }
                 }
@@ -88,13 +112,74 @@ struct TrainingHomeView: View {
         .glassCard()
     }
 
+    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: "\n").map(String.init)) }
+
+    private func toggleFolder(_ name: String) {
+        var c = collapsed
+        if c.contains(name) { c.remove(name) } else { c.insert(name) }
+        collapsedRaw = c.sorted().joined(separator: "\n")
+    }
+
+    /// Pasta que recolhe ao tocar no título.
+    @ViewBuilder
+    private func folderSection(_ name: String, _ routines: [Routine], icon: String) -> some View {
+        let isCollapsed = collapsed.contains(name)
+        Button {
+            withAnimation(.snappy) { toggleFolder(name) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon).foregroundStyle(icon == "star.fill" ? .yellow : .secondary)
+                Text(name).font(.title3.bold()).fitting()
+                Spacer(minLength: 8)
+                Text("\(routines.count)").foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.down")
+                    .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+        .accessibilityHint(isCollapsed ? "Mostra as rotinas" : "Recolhe as rotinas")
+        if !isCollapsed {
+            AdaptiveGrid(minColumnWidth: 160) {
+                ForEach(routines) { routineCard($0) }
+            }
+        }
+    }
+
+    private func setFlag(_ r: Routine, favorite: Bool? = nil, hidden: Bool? = nil) {
+        var copy = r
+        if let favorite { copy.favorite = favorite ? true : nil }
+        if let hidden {
+            copy.hidden = hidden ? true : nil
+            if hidden { copy.favorite = nil }
+        }
+        withAnimation(.snappy) { store.saveRoutine(copy) }
+    }
+
     private func routineCard(_ r: Routine) -> some View {
         let names = r.exercises.prefix(4).compactMap { store.exercisesById[$0.exerciseId]?.name }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
+                if r.favorite == true {
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow).padding(.top, 3)
+                }
                 Text(r.name.isEmpty ? "Sem nome" : r.name).font(.headline).fitting(2, scale: 0.8)
                 Spacer(minLength: 4)
                 Menu {
+                    if r.hidden != true {
+                        if r.favorite == true {
+                            Button("Tirar das favoritas", systemImage: "star.slash") { setFlag(r, favorite: false) }
+                        } else {
+                            Button("Favoritar", systemImage: "star") { setFlag(r, favorite: true) }
+                        }
+                    }
+                    if r.hidden == true {
+                        Button("Mostrar na lista", systemImage: "eye") { setFlag(r, hidden: false) }
+                    } else {
+                        Button("Esconder", systemImage: "eye.slash") { setFlag(r, hidden: true) }
+                    }
                     Button("Editar", systemImage: "pencil") { editing = r }
                     Button("Apagar", systemImage: "trash", role: .destructive) { store.deleteRoutine(r.id) }
                 } label: {

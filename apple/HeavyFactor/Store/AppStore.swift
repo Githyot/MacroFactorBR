@@ -160,9 +160,37 @@ final class AppStore {
     /// Avisado a cada alteração (o backup automático usa para agendar a cópia).
     @ObservationIgnored var onChange: (() -> Void)?
 
+    /// Muda a cada alteração: as contas derivadas (metas, gasto, recordes) são refeitas só quando ela muda.
+    private(set) var revision = 0
+    @ObservationIgnored private var memoRevision = -1
+    @ObservationIgnored private var memoStore: [String: Any] = [:]
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+
     private func mutate(_ change: (inout PersistedState) -> Void) {
         change(&state)
+        revision &+= 1
         onChange?()
+        scheduleSave()
+    }
+
+    /// Grava no disco 0,4 s depois da última alteração (digitar uma série não regrava tudo a cada tecla).
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            self.writeNow()
+        }
+    }
+
+    /// Grava já (ao sair do app).
+    func flush() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        writeNow()
+    }
+
+    private func writeNow() {
         let snapshot = state
         let url = fileURL
         Task.detached(priority: .utility) {
@@ -172,36 +200,49 @@ final class AppStore {
         }
     }
 
+    /// Guarda o resultado de uma conta até a próxima alteração (ou até virar o dia, se `daily`).
+    private func memo<T>(_ key: String, daily: Bool = false, _ make: () -> T) -> T {
+        if memoRevision != revision {
+            memoStore.removeAll(keepingCapacity: true)
+            memoRevision = revision
+        }
+        let k = daily ? key + DayKey.today : key
+        if let v = memoStore[k] as? T { return v }
+        let v = make()
+        memoStore[k] = v
+        return v
+    }
+
     // MARK: - Leitura
 
     var profile: Profile? { state.profile }
 
-    var allFoods: [Food] { FoodDatabase.builtIn + state.customFoods.values.sorted { $0.name < $1.name } }
+    var allFoods: [Food] { memo("allFoods") { FoodDatabase.builtIn + state.customFoods.values.sorted { $0.name < $1.name } }}
 
-    var foodsById: [String: Food] {
+    var foodsById: [String: Food] { memo("foodsById") {
         var out = Dictionary(uniqueKeysWithValues: FoodDatabase.builtIn.map { ($0.id, $0) })
         for (id, f) in state.customFoods { out[id] = f }
         return out
-    }
+    }}
 
     func entries(on date: String) -> [DiaryEntry] { state.entries.filter { $0.date == date } }
 
     func totals(on date: String) -> Nutrients { Diary.totals(entries(on: date), foods: foodsById) }
 
-    var sortedWeights: [WeightEntry] { state.weights.sorted { $0.date < $1.date } }
+    var sortedWeights: [WeightEntry] { memo("sortedWeights") { state.weights.sorted { $0.date < $1.date } }}
 
-    var trendWeight: Double? { WeightMath.trend(state.weights).last?.kg }
+    var trendWeight: Double? { memo("trendWeight") { WeightMath.trend(state.weights).last?.kg }}
 
     /// kcal por dia registrado, para o gasto adaptativo.
-    var intakeByDate: [String: Double] {
+    var intakeByDate: [String: Double] { memo("intakeByDate") {
         let foods = foodsById
         var byDate: [String: [DiaryEntry]] = [:]
         for e in state.entries { byDate[e.date, default: []].append(e) }
         return byDate.mapValues { Diary.totals($0, foods: foods)[.kcal] ?? 0 }
-    }
+    }}
 
     /// Gasto diário: começa na fórmula e aprende com o diário e o peso (atualiza um pouco por dia).
-    var expenditure: ExpenditureEstimate? {
+    var expenditure: ExpenditureEstimate? { memo("expenditure", daily: true) {
         guard let p = state.profile else { return nil }
         let formula = TargetsMath.formulaTdee(p)
         if !state.expenditureDynamic {
@@ -209,9 +250,9 @@ final class AppStore {
                                        loggedDays: 0, weighIns: 0, avgIntake: nil, weeklyChangeKg: 0, updatedDays: 0)
         }
         return Expenditure.estimate(weights: state.weights, intakeByDate: intakeByDate, today: DayKey.today, startTdee: formula)
-    }
+    }}
 
-    var lastCheckIn: CheckIn? { state.checkIns.max { $0.date < $1.date } }
+    var lastCheckIn: CheckIn? { memo("lastCheckIn") { state.checkIns.max { $0.date < $1.date } }}
 
     var sortedCheckIns: [CheckIn] { state.checkIns.sorted { $0.date > $1.date } }
 
@@ -221,19 +262,19 @@ final class AppStore {
     }
 
     /// % de gordura de agora: medições recentes, ou a última projetada pela mudança de peso.
-    var bodyFatNow: (pct: Double?, source: CheckIn.BodyFatSource) {
+    var bodyFatNow: (pct: Double?, source: CheckIn.BodyFatSource) { memo("bodyFatNow", daily: true) {
         guard let p = state.profile else { return (nil, .unknown) }
         return Coach.estimateBodyFat(readings: state.bodyFatLog, trendWeightKg: trendWeight ?? p.weightKg,
                                      weightOn: { self.trendWeight(on: $0) }, previous: lastCheckIn, profile: p, today: DayKey.today)
-    }
+    }}
 
     /// Metas do dia: fixas desde o último check-in (como no MacroFactor). Antes do primeiro, seguem o gasto atual.
-    var targets: Targets? {
+    var targets: Targets? { memo("targets", daily: true) {
         guard let p = state.profile else { return nil }
         if let c = lastCheckIn { return Coach.targets(profile: p, last: c) }
         guard let e = expenditure else { return nil }
         return Coach.liveTargets(profile: p, expenditure: e, weightKg: trendWeight ?? p.weightKg, bodyFatPct: bodyFatNow.pct)
-    }
+    }}
 
     private var firstDataDate: String? {
         (state.weights.map(\.date) + state.entries.map(\.date)).min()
@@ -466,11 +507,7 @@ final class AppStore {
     /// Sem disparar outro backup (evita ciclo).
     func markBackedUp() {
         state.lastBackupAt = .now
-        let snapshot = state
-        let url = fileURL
-        Task.detached(priority: .utility) {
-            if let data = try? AppStore.encoder.encode(snapshot) { try? data.write(to: url, options: .atomic) }
-        }
+        writeNow()
     }
 
     /// Alteração genérica de configurações simples.
@@ -480,19 +517,19 @@ final class AppStore {
 
     // MARK: - Treino
 
-    var exercisesById: [String: Exercise] {
+    var exercisesById: [String: Exercise] { memo("exercisesById") {
         var out = Dictionary(uniqueKeysWithValues: TrainingLibrary.exercises.map { ($0.id, $0) })
         for (id, e) in state.customExercises { out[id] = e }
         return out
-    }
+    }}
 
     var allExercises: [Exercise] { TrainingLibrary.exercises + state.customExercises.values }
 
-    var finishedWorkouts: [Workout] {
+    var finishedWorkouts: [Workout] { memo("finishedWorkouts") {
         state.workouts.filter { $0.endedAt != nil }.sorted { $0.startedAt > $1.startedAt }
-    }
+    }}
 
-    var sortedRoutines: [Routine] { state.routines.values.sorted { ($0.folder ?? "", $0.name) < ($1.folder ?? "", $1.name) } }
+    var sortedRoutines: [Routine] { memo("sortedRoutines") { state.routines.values.sorted { ($0.folder ?? "", $0.name) < ($1.folder ?? "", $1.name) } }}
 
     func addCustomExercise(_ e: Exercise) { mutate { $0.customExercises[e.id] = e } }
 

@@ -213,6 +213,10 @@ public struct Routine: Codable, Hashable, Identifiable, Sendable {
     public var exercises: [RoutineExercise]
     public var folder: String?
     public var createdAt: String
+    /// Aparece no topo da aba Treino.
+    public var favorite: Bool?
+    /// Some da aba Treino (continua salva; "Mostrar ocultas" traz de volta).
+    public var hidden: Bool?
 
     public init(id: String = UUID().uuidString, name: String, exercises: [RoutineExercise] = [], folder: String? = nil) {
         self.id = id
