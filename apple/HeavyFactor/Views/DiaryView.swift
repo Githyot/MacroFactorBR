@@ -36,15 +36,21 @@ struct DiaryView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    let isTraining = store.state.trainingDays.contains(date)
-                    Button {
-                        store.setTrainingDay(date, !isTraining)
-                    } label: {
-                        Label(isTraining ? "Dia de treino" : "Descanso",
-                              systemImage: isTraining ? "dumbbell.fill" : "bed.double")
+                // Só faz diferença com o ciclo de carboidrato ligado (Estratégia): dia de treino tem mais carbo.
+                if store.profile?.carbCycling == true {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        let isTraining = store.state.trainingDays.contains(date)
+                        Menu {
+                            Picker("Este dia é", selection: Binding(get: { isTraining }, set: { store.setTrainingDay(date, $0) })) {
+                                Label("Dia de treino", systemImage: "dumbbell.fill").tag(true)
+                                Label("Dia de descanso", systemImage: "bed.double").tag(false)
+                            }
+                            Text("Ciclo de carboidrato: dia de treino tem mais carbo e calorias, descanso tem menos. A média da semana não muda.")
+                        } label: {
+                            Label(isTraining ? "Dia de treino" : "Dia de descanso",
+                                  systemImage: isTraining ? "dumbbell.fill" : "bed.double")
+                        }
                     }
-                    .help("Marca dia de treino (usado no ciclo de carboidrato)")
                 }
             }
             .sheet(item: $addingMeal) { meal in
@@ -77,6 +83,16 @@ struct DiaryView: View {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
+            }
+            if store.profile?.carbCycling == true {
+                GridRow {
+                    let training = store.state.trainingDays.contains(date)
+                    Label(training ? "Metas de dia de treino (mais carbo)" : "Metas de dia de descanso (menos carbo)",
+                          systemImage: training ? "dumbbell.fill" : "bed.double")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .gridCellColumns(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .glassCard()
