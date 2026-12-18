@@ -74,8 +74,15 @@ No painel do Supabase:
 
 ### 3. App
 
-Entre na sua conta no app (Perfil › Conta e dados) para os dados subirem para a nuvem. A mesma tela mostra o
-endereço do conector.
+- **Android, web e desktop**: entre na sua conta (Perfil › Conta e dados) para os dados subirem para a
+  nuvem. A mesma tela mostra o endereço do conector.
+- **iPhone (app Swift)**: em Perfil › Claude, cole o endereço do projeto (`https://<ref>.supabase.co`) e a
+  chave `anon` (Project Settings › API), digite o e-mail, toque em "Receber código por e-mail", digite o
+  código e toque em "Entrar e ligar o conector". O backup no iCloud continua igual; o app envia uma cópia
+  5 s depois de cada mudança e busca o que o Claude gravou ao abrir ou voltar para o app. "Desligar o
+  conector" pode apagar a cópia da nuvem.
+
+Use um app só por conta (ou o Expo ou o de iPhone): o app Expo substitui a cópia inteira no formato dele.
 
 ### 4. Claude
 
