@@ -34,6 +34,7 @@ struct ProfileView: View {
                 Section {
                     NavigationLink { SupplementsView() } label: { Label("Suplementação", systemImage: "pills") }
                     NavigationLink { HevyImportView() } label: { Label("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") }
+                    NavigationLink { MacroFactorImportView() } label: { Label("Importar do MacroFactor", systemImage: "tablecells") }
                     NavigationLink { ClaudeConnectorView() } label: {
                         LabeledContent {
                             Text(store.state.cloud.enabled ? "Ligado" : "Desligado")

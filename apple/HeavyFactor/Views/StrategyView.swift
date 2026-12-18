@@ -1,6 +1,7 @@
 import Charts
 import HeavyFactorCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let ptBR = Locale(identifier: "pt_BR")
 
@@ -586,6 +587,7 @@ struct BodyDataView: View {
             }
 
             Section {
+                NavigationLink { MacroFactorImportView() } label: { Label("Importar do MacroFactor", systemImage: "tablecells") }
                 Button {
                     Task { await export() }
                 } label: {
@@ -599,7 +601,7 @@ struct BodyDataView: View {
                     ShareLink(item: exportURL) { Label("Compartilhar \(exportURL.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
             } header: {
-                Text("Exportar dados")
+                Text("Importar e exportar")
             } footer: {
                 Text("Mesmas abas da exportação do MacroFactor: calorias e macros, micronutrientes, peso na balança, medidas, peso de tendência, gasto e passos, mais os check-ins. Abre no Numbers, Excel e Google Planilhas.")
             }
@@ -661,5 +663,103 @@ struct MeasurementEditor: View {
             }
             .onAppear { date = DayKey.date(measurement.date) }
         }
+    }
+}
+
+// MARK: - Importar do MacroFactor
+
+/// Lê a planilha exportada pelo MacroFactor (ou pelo próprio HeavyFactor) e junta ao histórico.
+struct MacroFactorImportView: View {
+    @Environment(AppStore.self) private var store
+    @State private var picking = false
+    @State private var working = false
+    @State private var report: [String] = []
+    @State private var error: String?
+    @State private var confirmClear = false
+
+    var body: some View {
+        Form {
+            Section {
+                Label("No MacroFactor: More › Data Management › Data Export › Quick Export (ou Granular, até a data de hoje). Salve o .xlsx no app Arquivos.",
+                      systemImage: "square.and.arrow.down")
+                    .font(.subheadline)
+                Button {
+                    picking = true
+                } label: {
+                    HStack {
+                        Label("Escolher a planilha (.xlsx)", systemImage: "tablecells.badge.ellipsis")
+                        Spacer()
+                        if working { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(working)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } footer: {
+                Text("Entram calorias e macros por dia, micronutrientes, pesagens com % de gordura, medidas e o gasto calculado pelo MacroFactor, que vira o ponto de partida do gasto daqui. Nada que já está no app é apagado: dias com diário ou pesagem aqui ficam como estão. Pode importar de novo sem duplicar.")
+            }
+
+            if !report.isEmpty {
+                Section("Importado") {
+                    ForEach(report, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.subheadline) }
+                }
+            }
+            if let error {
+                Section { Text(error).foregroundStyle(.red).font(.footnote) }
+            }
+            if !store.state.importedIntake.isEmpty || !store.state.importedExpenditure.isEmpty {
+                Section {
+                    LabeledContent("Dias de calorias importados", value: "\(store.state.importedIntake.count)")
+                    LabeledContent("Dias de gasto importados", value: "\(store.state.importedExpenditure.count)")
+                    Button("Remover calorias e gasto importados", role: .destructive) { confirmClear = true }
+                } footer: {
+                    Text("Pesagens, gordura e medidas importadas ficam no histórico e podem ser apagadas uma a uma.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Importar do MacroFactor")
+        .navigationBarTitleDisplayMode(.inline)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.spreadsheet, .data]) { result in
+            guard case let .success(url) = result else { return }
+            Task { await importFile(url) }
+        }
+        .confirmationDialog("Remover as calorias e o gasto vindos do MacroFactor?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Remover", role: .destructive) { store.clearMacroFactorImport() }
+        }
+    }
+
+    private func importFile(_ url: URL) async {
+        working = true
+        defer { working = false }
+        error = nil
+        let parsed: MacroFactorImport.Result
+        do {
+            parsed = try await Task.detached(priority: .userInitiated) { () throws -> MacroFactorImport.Result in
+                let ok = url.startAccessingSecurityScopedResource()
+                defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                return try MacroFactorImport.parse(Data(contentsOf: url))
+            }.value
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        guard !parsed.isEmpty else {
+            error = "Não encontrei dados do MacroFactor nessa planilha."
+            return
+        }
+        let sum = store.importMacroFactor(parsed)
+        var lines: [String] = []
+        if sum.days > 0 { lines.append("\(sum.days) dias de calorias, macros e micros") }
+        if sum.weights > 0 { lines.append("\(sum.weights) pesagens") }
+        if sum.bodyFat > 0 { lines.append("\(sum.bodyFat) medições de % de gordura") }
+        if sum.measurements > 0 { lines.append("\(sum.measurements) dias de medidas") }
+        if sum.expenditureDays > 0 {
+            lines.append("Gasto de \(sum.expenditureDays) dias\(sum.lastExpenditure.map { ", último \(formatNumber(Double($0))) kcal" } ?? "")")
+        }
+        report = lines.isEmpty ? ["Nada novo para importar."] : lines + ["Faça um check-in na Estratégia para recalcular as metas com esse histórico."]
     }
 }

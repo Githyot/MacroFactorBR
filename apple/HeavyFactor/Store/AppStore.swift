@@ -44,6 +44,10 @@ struct PersistedState: Codable {
     var goalHistory: [GoalPeriod] = []
     /// Gasto dinâmico (aprende com o diário e o peso). Desligado = só a fórmula.
     var expenditureDynamic = true
+    /// Totais por dia importados do MacroFactor (dias sem diário aqui). Contam no gasto e na exportação.
+    var importedIntake: [String: Nutrients] = [:]
+    /// Gasto diário calculado pelo MacroFactor: o app continua a partir dele.
+    var importedExpenditure: [String: Int] = [:]
 
     // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
     var cloud = CloudSettings()
@@ -94,6 +98,8 @@ struct PersistedState: Codable {
         measurements = get([BodyMeasurement].self, .measurements) ?? []
         goalHistory = get([GoalPeriod].self, .goalHistory) ?? []
         expenditureDynamic = get(Bool.self, .expenditureDynamic) ?? true
+        importedIntake = get([String: Nutrients].self, .importedIntake) ?? [:]
+        importedExpenditure = get([String: Int].self, .importedExpenditure) ?? [:]
         cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
 }
@@ -197,7 +203,10 @@ final class AppStore {
         let foods = foodsById
         var byDate: [String: [DiaryEntry]] = [:]
         for e in state.entries { byDate[e.date, default: []].append(e) }
-        return byDate.mapValues { Diary.totals($0, foods: foods)[.kcal] ?? 0 }
+        var out = byDate.mapValues { Diary.totals($0, foods: foods)[.kcal] ?? 0 }
+        // Dias importados do MacroFactor valem onde o diário daqui está vazio.
+        for (d, n) in state.importedIntake where out[d] == nil { out[d] = n[.kcal] ?? 0 }
+        return out
     }
 
     /// Gasto diário: começa na fórmula e aprende com o diário e o peso (atualiza um pouco por dia).
@@ -208,7 +217,8 @@ final class AppStore {
             return ExpenditureEstimate(tdee: Int(formula.rounded()), formulaTdee: Int(formula.rounded()), series: [],
                                        loggedDays: 0, weighIns: 0, avgIntake: nil, weeklyChangeKg: 0, updatedDays: 0)
         }
-        return Expenditure.estimate(weights: state.weights, intakeByDate: intakeByDate, today: DayKey.today, startTdee: formula)
+        return Expenditure.estimate(weights: state.weights, intakeByDate: intakeByDate, today: DayKey.today, startTdee: formula,
+                                    seed: state.importedExpenditure)
     }
 
     var lastCheckIn: CheckIn? { state.checkIns.max { $0.date < $1.date } }
@@ -315,7 +325,8 @@ final class AppStore {
         let foods = foodsById
         var byDate: [String: [DiaryEntry]] = [:]
         for e in state.entries { byDate[e.date, default: []].append(e) }
-        let daily = byDate.mapValues { Diary.totals($0, foods: foods) }
+        var daily = byDate.mapValues { Diary.totals($0, foods: foods) }
+        for (d, n) in state.importedIntake where daily[d] == nil { daily[d] = n }
         let input = DataExport.Input(dailyNutrients: daily, weights: state.weights, bodyFat: state.bodyFatLog,
                                      measurements: state.measurements, expenditure: expenditure?.series ?? [],
                                      steps: steps, checkIns: state.checkIns)
@@ -637,4 +648,60 @@ final class AppStore {
         applyLatestWeightToProfile()
         return sum
     }
+
+    // MARK: - Importar do MacroFactor
+
+    struct MacroFactorSummary {
+        var days = 0
+        var weights = 0
+        var bodyFat = 0
+        var measurements = 0
+        var expenditureDays = 0
+        var lastExpenditure: Int?
+    }
+
+    /// Junta a planilha do MacroFactor sem apagar nada daqui: pesagens, gordura e medidas só entram nos dias vazios;
+    /// os totais diários só valem nos dias sem diário; o gasto do MacroFactor vira o ponto de partida do cálculo.
+    func importMacroFactor(_ r: MacroFactorImport.Result) -> MacroFactorSummary {
+        var sum = MacroFactorSummary()
+        mutate { s in
+            let diaryDays = Set(s.entries.map(\.date))
+            for (d, n) in r.daily where !diaryDays.contains(d) {
+                if s.importedIntake[d] == nil { sum.days += 1 }
+                s.importedIntake[d] = n
+            }
+            let weightDays = Set(s.weights.map(\.date))
+            for w in r.weights where !weightDays.contains(w.date) {
+                s.weights.append(w)
+                sum.weights += 1
+            }
+            let fatDays = Set(s.bodyFatLog.map(\.date))
+            for f in r.bodyFat where !fatDays.contains(f.date) {
+                s.bodyFatLog.append(f)
+                sum.bodyFat += 1
+            }
+            s.bodyFatLog.sort { $0.date < $1.date }
+            let measureDays = Set(s.measurements.map(\.date))
+            for m in r.measurements where !measureDays.contains(m.date) {
+                s.measurements.append(m)
+                sum.measurements += 1
+            }
+            s.measurements.sort { $0.date < $1.date }
+            for (d, v) in r.expenditure { s.importedExpenditure[d] = v }
+            sum.expenditureDays = r.expenditure.count
+            sum.lastExpenditure = r.expenditure.max { $0.key < $1.key }?.value
+            if let bf = r.bodyFat.last?.pct { s.profile?.bodyFatPct = bf }
+        }
+        applyLatestWeightToProfile()
+        return sum
+    }
+
+    /// Desfaz a importação dos totais e do gasto (pesagens, gordura e medidas ficam).
+    func clearMacroFactorImport() {
+        mutate {
+            $0.importedIntake = [:]
+            $0.importedExpenditure = [:]
+        }
+    }
+
 }
