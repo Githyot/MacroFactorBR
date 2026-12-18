@@ -94,6 +94,57 @@ public enum OpenFoodFacts {
 
     static let fields = "code,product_name,product_name_pt,brands,serving_size,serving_quantity,nutriments"
 
+    /// Busca por nome (Fanta, Fini, lasanha…). `brazil` usa o site brasileiro, que só lista produtos vendidos no Brasil.
+    public static func searchURL(_ query: String, brazil: Bool, pageSize: Int = 30) -> URL? {
+        var c = URLComponents(string: "https://\(brazil ? "br" : "world").openfoodfacts.org/cgi/search.pl")
+        c?.queryItems = [
+            URLQueryItem(name: "search_terms", value: query),
+            URLQueryItem(name: "search_simple", value: "1"),
+            URLQueryItem(name: "action", value: "process"),
+            URLQueryItem(name: "json", value: "1"),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+            URLQueryItem(name: "sort_by", value: "unique_scans_n"),
+            URLQueryItem(name: "fields", value: fields),
+        ]
+        return c?.url
+    }
+
+    /// Produtos com macros da resposta da busca (sem repetir o mesmo código de barras).
+    public static func decodeSearch(_ data: Data) -> [FoodDraft] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let products = json["products"] as? [[String: Any]] else { return [] }
+        var seen = Set<String>()
+        return products.compactMap { p in
+            guard let d = draft(fromProduct: p, barcode: nil), d.name != "Produto sem nome" else { return nil }
+            if let code = d.barcode {
+                if seen.contains(code) { return nil }
+                seen.insert(code)
+            }
+            return d
+        }
+    }
+
+    /// Primeiro os produtos do Brasil; se vierem poucos, completa com os do mundo.
+    public static func search(_ query: String, session: URLSession = .shared) async throws -> [FoodDraft] {
+        var out = try await searchOnce(query, brazil: true, session: session)
+        if out.count < 5 {
+            let codes = Set(out.compactMap(\.barcode))
+            let world = (try? await searchOnce(query, brazil: false, session: session)) ?? []
+            out += world.filter { $0.barcode.map { !codes.contains($0) } ?? true }
+        }
+        return out
+    }
+
+    static func searchOnce(_ query: String, brazil: Bool, session: URLSession) async throws -> [FoodDraft] {
+        guard let url = searchURL(query, brazil: brazil) else { return [] }
+        var req = URLRequest(url: url)
+        req.setValue("HeavyFactor-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 20
+        let (data, response) = try await session.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { return [] }
+        return decodeSearch(data)
+    }
+
     public static func fetch(barcode: String, session: URLSession = .shared) async throws -> FoodDraft? {
         let code = barcode.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? barcode
         guard let url = URL(string: "https://world.openfoodfacts.org/api/v2/product/\(code).json?fields=\(fields)") else { return nil }

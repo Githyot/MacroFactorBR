@@ -426,6 +426,8 @@ final class AppStore {
 
     func markHealthSynced() { mutate { $0.lastHealthSync = .now } }
 
+    func saveFood(_ f: Food) { mutate { $0.customFoods[f.id] = f } }
+
     @discardableResult
     func addFood(_ draft: FoodDraft, source: FoodSource) -> Food {
         let food = Food(name: draft.name, brand: draft.brand, barcode: draft.barcode, source: source,
@@ -870,7 +872,7 @@ enum ScreenshotMode {
     static var tab: AppTab? {
         switch shot {
         case "diary": .diary
-        case "add", "portion", "meal", "mealEditor": .add
+        case "add", "search", "portion", "meal", "mealEditor": .add
         default: nil
         }
     }

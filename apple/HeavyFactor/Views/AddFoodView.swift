@@ -44,6 +44,11 @@ struct FoodSearchList: View {
     @State private var route: AddRoute?
     @State private var lookingUp: String?
     @State private var message: String?
+    /// Produtos da Open Food Facts para o que foi digitado (Fanta, Fini, lasanha…).
+    @State private var offResults: [FoodDraft] = []
+    @State private var offLoading = false
+    @State private var offFailed = false
+    @State private var offQuery = ""
 
     private var currentMeal: Meal { mealPicker?.wrappedValue ?? meal }
 
@@ -101,9 +106,11 @@ struct FoodSearchList: View {
                 if !found.isEmpty {
                     Section("Pratos salvos") { ForEach(found) { mealRow($0) } }
                 }
-                Section("Resultados") {
-                    ForEach(FoodSearch.search(store.allFoods, query: query).prefix(80)) { row($0) }
+                let local = Array(FoodSearch.search(store.allFoods, query: query).prefix(80))
+                if !local.isEmpty {
+                    Section("Resultados") { ForEach(local) { row($0) } }
                 }
+                offSection
             }
         }
         .listStyle(.insetGrouped)
@@ -142,7 +149,9 @@ struct FoodSearchList: View {
                 SavedMealEditor(savedMeal: m)
             }
         }
+        .task(id: query) { await searchOFF() }
         .task {
+            if !dismissOnAdd, ScreenshotMode.shot == "search" { query = "fanta" }
             if !dismissOnAdd, route == nil, let r = ScreenshotMode.initialRoute(store) {
                 try? await Task.sleep(for: .milliseconds(600))
                 route = r
@@ -204,6 +213,97 @@ struct FoodSearchList: View {
             }
             .tint(.yellow)
         }
+    }
+
+    @ViewBuilder
+    private var offSection: some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.count >= 3 {
+            Section {
+                if offLoading && offResults.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Buscando produtos na Open Food Facts…").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                } else if offResults.isEmpty && offQuery == q {
+                    Text(offFailed ? "Não deu para buscar na Open Food Facts agora (sem internet ou muitas buscas seguidas). Tente de novo em instantes ou escaneie o código de barras."
+                                   : "Nenhum produto com tabela na Open Food Facts. Escaneie o código de barras ou fotografe a tabela.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(Array(offResults.enumerated()), id: \.offset) { _, d in offRow(d) }
+            } header: {
+                HStack {
+                    Text("Produtos (Open Food Facts)")
+                    if offLoading && !offResults.isEmpty { ProgressView().controlSize(.mini) }
+                }
+            } footer: {
+                if !offResults.isEmpty {
+                    Text("Base aberta e colaborativa, produtos do Brasil primeiro. Confira a tabela na embalagem se algo parecer estranho.")
+                }
+            }
+        }
+    }
+
+    private func offRow(_ d: FoodDraft) -> some View {
+        Button { pick(d) } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(d.name).fitting(2, scale: 0.85)
+                    Text([d.brand, d.servingDescription].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(formatNumber(d.per100g[.kcal] ?? 0)) kcal").monospacedDigit()
+                    MacroLine(n: d.per100g, suffix: "/100 g")
+                }
+                .fitting(1, scale: 0.7)
+            }
+        }
+        .tint(.primary)
+    }
+
+    /// Guarda o produto em "Meus alimentos" (uma vez só, pelo código de barras) e abre a porção.
+    private func pick(_ d: FoodDraft) {
+        if let code = d.barcode,
+           let existing = store.state.customFoods.values.first(where: { $0.barcode == code }) {
+            if existing.archived == true {
+                var f = existing
+                f.archived = nil
+                store.saveFood(f)
+                route = .portion(f)
+            } else {
+                route = .portion(existing)
+            }
+            return
+        }
+        route = .portion(store.addFood(d, source: .openfoodfacts))
+    }
+
+    /// Espera a pessoa parar de digitar e busca na Open Food Facts (a API limita a 10 buscas por minuto).
+    private func searchOFF() async {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 3 else {
+            offResults = []
+            offQuery = ""
+            return
+        }
+        if q == offQuery { return }
+        try? await Task.sleep(for: .milliseconds(900))
+        if Task.isCancelled { return }
+        offLoading = true
+        offFailed = false
+        defer { offLoading = false }
+        do {
+            let r = try await OpenFoodFacts.search(q)
+            if Task.isCancelled { return }
+            offResults = r
+        } catch {
+            if Task.isCancelled { return }
+            offResults = []
+            offFailed = true
+        }
+        offQuery = q
     }
 
     private func mealRow(_ m: SavedMeal) -> some View {
