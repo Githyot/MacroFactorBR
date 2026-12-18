@@ -213,7 +213,9 @@ final class AppStore {
             memoRevision = revision
         }
         let k = daily ? key + DayKey.today : key
-        if let v = memoStore[k] as? T { return v }
+        // Procura pela chave: um `nil` guardado (ex.: metas sem perfil) também é resultado válido.
+        // (Com `memoStore[k] as? T` e T opcional, a chave ausente virava `nil` e a conta nunca rodava.)
+        if let i = memoStore.index(forKey: k), let v = memoStore[i].value as? T { return v }
         let v = make()
         memoStore[k] = v
         return v
