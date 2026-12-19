@@ -18,10 +18,14 @@ def pulldown(m, w_top=38, w_bot=36, pole_bot=(-1, -0.3, 0.6), behind=False, unil
         sh, *_ = sh_of(base)
         bot_h = (sh[0] - 8, sh[1] + 12)
     elif close:
-        bot_h = (sh[0] + 16, sh[1] + 2)
+        base["lean"] = -18   # pegada fechada: tronco um pouco mais para trás, cotovelos descem junto às costelas
+        sh, *_ = sh_of(base)
+        bot_h = (sh[0] + 12, sh[1] - 8)   # triângulo/neutra vão até o alto do peito
     else:
         bot_h = (sh[0] + 13, sh[1] + 4)
-    top = merge(base, **arms({"hand": (sh[0] + 9, sh[1] + 54), "w": w_top, "pole": (-0.3, -0.2, 1)}))
+    # pegada fechada: o braço desce de frente (plano do corpo), então o cotovelo já começa apontando à frente
+    top_pole = (-0.2, 1, 0.4) if close else (-0.3, -0.2, 1)
+    top = merge(base, **arms({"hand": (sh[0] + 9, sh[1] + 54), "w": w_top, "pole": top_pole}))
     bot = merge(base, **arms({"hand": bot_h, "w": w_bot, "pole": pole_bot}))
     if unilateral:
         rest = {"sh": 25, "abd": 10, "el": 55}
@@ -32,17 +36,21 @@ def pulldown(m, w_top=38, w_bot=36, pole_bot=(-1, -0.3, 0.6), behind=False, unil
                 continue
             lever(m, (sh[0] - 36, sh[1] + 70, zz * 42), "ha" + s, f"pv{s}", r=2.6)
     else:
-        m.extra("bc", (lambda P: P["haR"]) if unilateral else (lambda P: mid(P["haL"], P["haR"])))
-        cable(m, (6, 200, 0), to="bc")
-        if not unilateral:
-            m.prop("tube", p=["haL", "haR"], r=1.4, c="steel")
+        top_p = m.fix("pdtop", (6, 200, 0))
+        if close:
+            cable(m, top_p, to=v_handle(m, top_p))
+        else:
+            m.extra("bc", (lambda P: P["haR"]) if unilateral else (lambda P: mid(P["haL"], P["haR"])))
+            cable(m, top_p, to="bc")
+            if not unilateral:
+                m.prop("tube", p=["haL", "haR"], r=1.4, c="steel")
     lift(m, top, bot)
 
 
 ex("puxada-pegada-aberta", cam=-90)(lambda m: pulldown(m, 46, 44, (-1, -0.2, 0.9)))
 ex("puxada-supinada", cam=-90)(lambda m: pulldown(m, 18, 18, (-1, -0.6, 0.15)))
-ex("puxada-triangulo", cam=-35)(lambda m: pulldown(m, 6, 6, (-0.4, 0.8, 0.35), close=True))
-ex("puxada-neutra", cam=-35)(lambda m: pulldown(m, 10, 10, (-1, -0.4, 0.2), close=True))
+ex("puxada-triangulo", cam=-35)(lambda m: pulldown(m, 6, 6, (-1, -0.6, 0.35), close=True))
+ex("puxada-neutra", cam=-35)(lambda m: pulldown(m, 10, 10, (-1, -0.6, 0.3), close=True))
 ex("puxada-nuca", cam=-90)(lambda m: pulldown(m, 42, 40, (-1, 0.2, 0.9), behind=True))
 ex("puxada-unilateral-polia", cam=-35)(lambda m: pulldown(m, 22, 20, (-1, -0.5, 0.3), unilateral=True))
 ex("puxada-articulada", cam=-35)(lambda m: pulldown(m, 40, 38, (-1, -0.3, 0.6), lever_=True))
@@ -206,7 +214,8 @@ def cable_row(m, w=6, wide=False, unilateral=False, elastic=False):
     tube(m, [(0, 30, 0), (0, 1.5, 0)], z="back")
     plat = 104
     slab(m, (plat, 6, 0), (plat - 4, 34, 0), t=5, w=44, c="frame", z="back")
-    lg = legs({"ankle": (plat - 12, 22), "foot": 80, "w": 13, "pole": (0, 1, 0.1)})
+    # joelho guiado no mundo (para cima): no referencial do tronco ele mudava quando o tronco inclinava
+    lg = legs({"ankle": (plat - 12, 22), "foot": 80, "w": 13, "wpole": (0.2, 1, 0.12)})
     a = {"hip": hip, "lean": 18, "head": -6, **lg}
     b = {"hip": hip, "lean": -6, "head": 0, **lg}
     sh_a, *_ = sh_of(a)
@@ -224,10 +233,14 @@ def cable_row(m, w=6, wide=False, unilateral=False, elastic=False):
         m.extra("bfR", lambda P: P["toR"]); m.extra("bfL", lambda P: P["toL"])
         band(m, "bfR", "haR"); band(m, "bfL", "haL")
     else:
-        m.extra("crh", (lambda P: P["haR"]) if unilateral else (lambda P: mid(P["haR"], P["haL"])))
-        cable(m, (plat + 4, 30, 0), to="crh")
-        if not unilateral:
-            m.prop("tube", p=["haR", "haL"], r=1.3, c="steel")
+        low_p = m.fix("crp", (plat + 4, 30, 0))
+        if not unilateral and not wide:
+            cable(m, low_p, to=v_handle(m, low_p, name="crv"))
+        else:
+            m.extra("crh", (lambda P: P["haR"]) if unilateral else (lambda P: mid(P["haR"], P["haL"])))
+            cable(m, low_p, to="crh")
+            if not unilateral:
+                m.prop("tube", p=["haR", "haL"], r=1.3, c="steel")
     lift(m, a, b)
 
 

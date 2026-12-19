@@ -7,13 +7,14 @@ Saída: apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/exercise-motions
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import M
+from feet import FEET
 import proto, lib_push, lib_pull, lib_arms, lib_legs, lib_core  # noqa: F401 (registram em M)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "apple", "HeavyFactorCore", "Sources", "HeavyFactorCore", "Resources")
 lib = json.load(open(os.path.join(ROOT, "exercises.json")))
 byid = {e["id"]: e for e in lib}
-missing = sorted(i for i in set(M) - set(byid) if not i.startswith("_"))
+missing = sorted(i for i in (set(M) | set(FEET)) - set(byid) if not i.startswith("_"))
 assert not missing, f"ids fora da biblioteca: {missing}"
 
 
@@ -35,6 +36,8 @@ out = {}
 for i, m in sorted(M.items()):
     d = m.bake()
     d["bound"] = bound(d)
+    if i in FEET:   # onde pôr os pés e o que cada variação enfatiza (mostrado no app abaixo da animação)
+        d["feet"] = {"pt": FEET[i][0], "en": FEET[i][1]}
     out[i] = d
 
 MDIR = os.path.join(ROOT, "motions")

@@ -290,6 +290,19 @@ private struct ExerciseHowTo: View {
                 }
                 .glassCard()
             }
+            if let feet = MotionLibrary.motion(exercise.id)?.feet?[lang == .pt ? "pt" : "en"], !feet.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(lang == .pt ? "Posição dos pés" : "Foot position", systemImage: "shoeprints.fill").font(.headline)
+                    ForEach(Array(feet.enumerated()), id: \.offset) { _, tip in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("•").foregroundStyle(.secondary)
+                            Text(tip).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassCard()
+            }
             if let guide {
                 guideCard(guide)
             } else {

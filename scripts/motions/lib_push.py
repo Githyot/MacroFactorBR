@@ -150,10 +150,11 @@ def _(m):
     hip, lean = (0, 58), -6
     seat(m, hip, lean)
     base = {"hip": hip, "lean": lean, "head": 0, **legs({"ankle": (44, STAND_ANKLE_Y), "foot": 0, "w": 22})}
-    st = merge(base, **arms({"sh": 70, "abd": 0, "el": 150}))
-    midp = merge(base, **arms({"sh": 40, "abd": 70, "el": 100}))
-    sh, *_ = sh_of(base)
-    en = merge(base, **arms({"hand": (sh[0] + 3, sh[1] + 56), "w": 22, "pole": (-1, 0, 1)}))
+    # começa com os halteres na frente do rosto (palmas para você), abre os cotovelos girando o braço
+    # e termina empurrando acima da cabeça
+    st = merge(base, **arms({"sh": 88, "abd": 6, "el": 120, "rot": 0}))
+    midp = merge(base, **arms({"sh": 45, "abd": 62, "el": 100, "rot": 55}))
+    en = merge(base, **arms({"sh": 15, "abd": 162, "el": 12, "rot": 90}))
     dumbbell(m, "R", grip="fwd"); dumbbell(m, "L", grip="fwd")
     m.timeline(st, (midp, 0.5, "in"), (en, 0.5, "out"), hold(en, 0.4), (midp, 1.0, "io"), (st, 1.0, "io"), hold(st, 0.3))
 
@@ -345,10 +346,13 @@ def _(m):
 @ex("pullover-halter", cam=35)
 def _(m):
     base = lying(m, 0)
-    st = merge(base, **arms({"sh": 92, "abd": 8, "el": 22}))
-    en = merge(base, **arms({"sh": 168, "abd": 10, "el": 30}))
-    db_at(m, "pdb", lambda P: add(mid(P["haR"], P["haL"]), norm(sub(mid(P["haR"], P["haL"]), mid(P["elR"], P["elL"]))), 3),
-          lambda P: sub(mid(P["haR"], P["haL"]), mid(P["elR"], P["elL"])), r=8, half=8)
+    # um halter só, seguro pelas duas mãos juntas (palmas no disco de cima), cotovelos levemente abertos
+    def at_angle(sh_, el_):
+        P = solve(merge(base, **arms({"sh": sh_, "abd": 0, "el": el_})))
+        return merge(base, **arms({"hand": (P["haR"][0], P["haR"][1]), "w": 4, "pole": (0, 0.2, 1)}))
+    st, en = at_angle(92, 18), at_angle(166, 26)
+    arm_dir = lambda P: sub(mid(P["haR"], P["haL"]), mid(P["shR"], P["shL"]))
+    db_at(m, "pdb", lambda P: add(mid(P["haR"], P["haL"]), norm(arm_dir(P)), 6), arm_dir, r=8, half=8)
     lift(m, st, en, concentric_first=False)
 
 

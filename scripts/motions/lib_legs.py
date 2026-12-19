@@ -124,7 +124,7 @@ def machine_squat(m, kind="hack"):
     """Hack, hack invertido, pêndulo e V-squat: costas (ou peito) no encosto que corre no trilho."""
     plat = (24, 14)
     slab(m, (plat[0] - 30, plat[1] - 4, 0), (plat[0] + 30, plat[1] + 18, 0), t=4, w=70, c="steel", z="back")
-    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": 20, "w": 15, "toeout": 15, "pole": (0, 1, 0.2)})
+    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": 20, "w": 15, "toeout": 15, "wpole": (1, 0.1, 0.25)})
     if kind == "invertido":
         top = {"hip": (-8, 94), "lean": 24, "head": 0, **ft}
         bot = {"hip": (-32, 62), "lean": 50, "head": -10, **ft}
@@ -583,7 +583,7 @@ def calf_stand(m, load="maquina", one=False, bent=False):
     toe = (24, step + 0.5)
     def pose_for(fa):
         lr = {"toe": toe, "foot": fa, "w": 11, "toeout": 4}
-        an = add(add((toe[0], toe[1], 0), dir2(fa - 90), -L["sole"] * 0.55), dir2(fa), -L["toe"])
+        an = add(add((toe[0], toe[1], 0), dir2(fa - 90), -L["sole"] * 0.694), dir2(fa), -9.96)
         hip = add(an, (-2.5, L["thigh"] + L["shin"] - 0.8, 0))
         p = {"hip": (hip[0], hip[1]), "lean": 80 if bent else 2, "head": 20 if bent else 0, "legR": lr,
              "legL": {"hip": 10, "knee": 80, "pf": 20} if one else lr}

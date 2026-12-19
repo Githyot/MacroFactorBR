@@ -6,11 +6,11 @@
 // exercício fica vermelho forte; os auxiliares, rosa claro; os demais, cinza claro.
 
 export const PALETTE = {
-  bg: '#F3F4F6', floor: '#E4E7EC',
+  bg: '#F3F4F6', floor: '#E4E7EC', contact: '#B9C0CB',
   gap: '#6B7382', gapFar: '#8E95A2',
   base: '#DDE1E7', baseFar: '#C3C8D1',
   hi: '#E0312B', hiFar: '#C34A44', hi2: '#F5ADA5', hi2Far: '#DDA29B',
-  steel: '#2B2F36', plate: '#2B2F36', plateHub: '#9AA1AC', pad: '#262A31', frame: '#AEB5BF', cable: '#59606C', band: '#3BA55C',
+  steel: '#2B2F36', plate: '#2B2F36', plateHub: '#9AA1AC', pad: '#262A31', frame: '#AEB5BF', cable: '#59606C', band: '#3BA55C', hand: '#C9CED6',
 };
 export const PITCH = 10; // câmera um pouco acima, olhando para baixo (graus)
 
@@ -141,8 +141,11 @@ function patch(c, S, cam, mus, tone, gap) {
     const b = bul * Math.sin(Math.PI * t) * Math.max(0, Math.cos(rad((lo + hi) / 2)));
     left.push(cam.p(surface(S, u, beta + lo, b))); right.push(cam.p(surface(S, u, beta + hi, b)));
   }
-  if (widest < 14) return;
+  // perto da borda o músculo some aos poucos (antes sumia de uma vez e piscava)
+  const alpha = clamp01((widest - 4) / 16);
+  if (alpha <= 0) return;
   const q = left.concat(right.reverse());
+  c.globalAlpha = alpha;
   polyPath(c, q, true); c.fillStyle = tone(id); c.fill(); c.strokeStyle = gap; c.lineWidth = 0.7; c.stroke();
   if (kind === 'abs') {
     c.strokeStyle = gap; c.lineWidth = 0.8; c.beginPath();
@@ -155,14 +158,17 @@ function patch(c, S, cam, mus, tone, gap) {
     if (Math.abs(d) < 86) { const p1 = cam.p(surface(S, 0.08, beta + d, bul)), p2 = cam.p(surface(S, 0.58, beta + d, bul)); c.moveTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); }
     c.stroke();
   }
+  c.globalAlpha = 1;
 }
 
 // ---------- boneco ----------
 function bodyPieces(P, cam, muscles, out) {
   const S = PALETTE, prim = muscles.primary || [], sec = muscles.secondary || [];
   const center = cam.depth(P.hip) * 0.5 + cam.depth(P.sh) * 0.5;
-  const toneFor = (far) => (id) => prim.includes(id) ? (far ? S.hiFar : S.hi) : sec.includes(id) ? (far ? S.hi2Far : S.hi2) : (far ? S.baseFar : S.base);
-  const isFar = (z) => z < center - 7;
+  // 0 = perto, 1 = longe: rampa (não degrau) para a cor não piscar quando o membro cruza o meio do corpo
+  const farT = (z) => clamp01((center - 3 - z) / 8);
+  const tone = (n, f, t) => mixHex(S[n], S[f], t);
+  const toneFor = (t) => (id) => prim.includes(id) ? tone('hi', 'hiFar', t) : sec.includes(id) ? tone('hi2', 'hi2Far', t) : tone('base', 'baseFar', t);
 
   const limb = (name, a, b, mk, side) => {
     const d = norm(sub(b, a)), len = Math.hypot(...sub(b, a)), f = perp(sub(P[mk], a), d);
@@ -170,9 +176,9 @@ function bodyPieces(P, cam, muscles, out) {
     const Sg = { a, d, len, f, r, rA: rr, rL: rr };
     const z = cam.depth(mix(a, b, 0.5));
     out.push({ z, draw: (c) => {
-      const far = isFar(z), gap = far ? S.gapFar : S.gap;
+      const t = farT(z), gap = tone('gap', 'gapFar', t);
       capsule2(c, cam.p(a), cam.p(b), rr(0), rr(1), gap);
-      for (const m of MUSCLES) if (m[1] === name) patch(c, Sg, cam, m, toneFor(far), gap);
+      for (const m of MUSCLES) if (m[1] === name) patch(c, Sg, cam, m, toneFor(t), gap);
     } });
   };
   for (const [s, sd] of [['R', 1], ['L', -1]]) {
@@ -181,12 +187,15 @@ function bodyPieces(P, cam, muscles, out) {
     limb('thigh', P['hp' + s], P['kn' + s], 'at' + s, sd);
     limb('shin', P['kn' + s], P['an' + s], 'as' + s, sd);
     const hz = cam.depth(P['ha' + s]);
-    out.push({ z: hz + 0.5, draw: (c) => { const far = isFar(hz); circle(c, cam.p(P['ha' + s]), 4.3, far ? S.baseFar : S.base, far ? S.gapFar : S.gap, 1.4); } });
+    out.push({ z: hz + 0.5, draw: (c) => { const t = farT(hz); circle(c, cam.p(P['ha' + s]), 4.3, tone('base', 'baseFar', t), tone('gap', 'gapFar', t), 1.4); } });
     const fz = cam.depth(mix(P['he' + s], P['to' + s], 0.5));
     out.push({ z: fz, draw: (c) => {
-      const far = isFar(fz), g = far ? S.gapFar : S.gap;
-      capsule2(c, cam.p(P['he' + s]), cam.p(P['to' + s]), 3.6, 2.8, g);
-      capsule2(c, cam.p(P['an' + s]), cam.p(mix(P['he' + s], P['to' + s], 0.3)), 3.4, 3.6, g);
+      const t = farT(fz), g = tone('gap', 'gapFar', t), he = P['he' + s], to = P['to' + s], ba = P['ba' + s] || mix(he, to, 0.68);
+      capsule2(c, cam.p(P['an' + s]), cam.p(mix(he, ba, 0.4)), 3.4, 3.6, g);
+      capsule2(c, cam.p(he), cam.p(ba), 3.6, 3.1, g);
+      capsule2(c, cam.p(ba), cam.p(to), 2.8, 2.3, g);
+      // articulações do pé: calcanhar, bola do pé e ponta (ficam claras para ver onde o pé apoia)
+      for (const [q, r] of [[he, 2.0], [ba, 1.9], [to, 1.5]]) circle(c, cam.p(q), r, tone('base', 'baseFar', t));
     } });
   }
   // tronco
@@ -202,10 +211,10 @@ function bodyPieces(P, cam, muscles, out) {
     const all = [];
     for (let u = -0.15; u <= 1.081; u += 0.0825) for (let a = 0; a < 360; a += 15) all.push(cam.p(surface(St, u, a, 0.02)));
     c.fillStyle = S.gap; polyPath(c, hull(all), false); c.fill();
-    for (const m of MUSCLES) if (m[1] === 'torso') patch(c, St, cam, m, toneFor(false), S.gap);
+    for (const m of MUSCLES) if (m[1] === 'torso') patch(c, St, cam, m, toneFor(0), S.gap);
   } });
   const gz = cam.depth(add(hip, Fh, -9));
-  out.push({ z: Math.max(gz, tz + 0.1), draw: (c) => { for (const m of GLUTES) patch(c, St, cam, m, toneFor(false), S.gap); } });
+  out.push({ z: Math.max(gz, tz + 0.1), draw: (c) => { for (const m of GLUTES) patch(c, St, cam, m, toneFor(0), S.gap); } });
   const headZ = cam.depth(P.head);
   out.push({ z: Math.max(headZ, tz + 0.2), draw: (c) => { circle(c, cam.p(P.head), 10.6, S.base, S.gap, 1.6); } });
   return center;
@@ -244,8 +253,7 @@ function propPieces(m, P, cam, center, out) {
       const ring = (o, r) => { const q = []; for (let k = 0; k < 24; k++) { const t = (k / 24) * Math.PI * 2; q.push(cam.p(add(add(o, e1, Math.cos(t) * r), e2, Math.sin(t) * r))); } return q; };
       const z = zfix ?? cam.depth(ctr);
       out.push({ z, draw: (c) => {
-        const ghost = p.ghost && z > center + 12;
-        c.globalAlpha = ghost ? 0.32 : 1;
+        c.globalAlpha = p.ghost ? 1 - 0.68 * clamp01((z - center - 8) / 8) : 1;
         const s = dot(n, cam.toCam) > 0 ? 1 : -1, th = p.r > 10 ? 2.2 : 1.2;
         polyPath(c, ring(add(ctr, n, -s * th), p.r), false); c.fillStyle = shadeColor(S[p.c || 'plate'], 0.75); c.fill();
         polyPath(c, ring(add(ctr, n, s * th), p.r), false); c.fillStyle = S[p.c || 'plate']; c.fill();
@@ -258,6 +266,13 @@ function propPieces(m, P, cam, center, out) {
     }
   }
 }
+// mistura de duas cores (perto → longe), para a cor mudar aos poucos e não piscar
+function mixHex(a, b, t) {
+  const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16);
+  const ch = (n, s) => (n >> s) & 255, f = (s) => Math.round(ch(A, s) + (ch(B, s) - ch(A, s)) * t);
+  return `rgb(${f(16)},${f(8)},${f(0)})`;
+}
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
 function shadeColor(hex, k) {
   const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
   const f = (x) => Math.max(0, Math.min(255, Math.round(x * k)));
@@ -280,6 +295,14 @@ export function draw(c, m, P, muscles, size, theta) {
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2, rz = (z1 - z0) / 2;
   const fl = []; for (let k = 0; k < 40; k++) { const t = (k / 40) * Math.PI * 2; fl.push(cam.p([cx + Math.cos(t) * rx, 0, cz + Math.sin(t) * rz])); }
   polyPath(c, fl, false); c.fillStyle = S.floor; c.fill();
+  // pontos de apoio no chão (pé, joelho, mão, cotovelo): marca escura sob o que encosta no piso
+  for (const k of ['he', 'ba', 'to', 'kn', 'ha', 'el']) for (const sd of ['R', 'L']) {
+    const q = P[k + sd]; if (!q || q[1] > 8) continue;
+    c.globalAlpha = clamp01((8 - q[1]) / 3);
+    const ring = []; for (let i = 0; i < 16; i++) { const t = (i / 16) * Math.PI * 2; ring.push(cam.p([q[0] + Math.cos(t) * 4.5, 0, q[2] + Math.sin(t) * 4.5])); }
+    polyPath(c, ring, false); c.fillStyle = S.contact; c.fill();
+  }
+  c.globalAlpha = 1;
   const pieces = [];
   const center = bodyPieces(P, cam, muscles, pieces);
   propPieces(m, P, cam, center, pieces);

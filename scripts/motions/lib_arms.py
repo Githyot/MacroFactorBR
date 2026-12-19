@@ -340,25 +340,29 @@ def wrist_curl(m, equip="barra", inverse=False):
     def ctr(P, s):
         f = norm(sub(P["ha" + s], P["el" + s]))
         up = (0.0, 1.0, 0.0)
-        ang = math.radians(50 * P["_k"][0] * sgn)
+        ang = math.radians(55 * P["_k"][0] * sgn)
         d = norm(add(mul(f, math.cos(ang)), mul(up, math.sin(ang))))
-        return add(P["ha" + s], d, 5)
+        return add(P["ha" + s], d, 9)   # mão comprida o bastante para o punho dobrar à vista
+    # mão (do punho até a pegada): é ela que mostra o movimento do punho
+    for s in ("R", "L"):
+        m.extra("gp" + s, (lambda s: lambda P: ctr(P, s))(s))
+        m.prop("tube", p=["ha" + s, "gp" + s], r=2.6, c="hand", z="front")
     if equip == "barra":
-        barbell(m, center=lambda P: mid(ctr(P, "R"), ctr(P, "L")), axis=lambda P: (0, 0, 1), plate=14)
+        barbell(m, center=lambda P: mid(ctr(P, "R"), ctr(P, "L")), axis=lambda P: (0, 0, 1), plate=9)
     else:
         for s in ("R", "L"):
             db_at(m, "wd" + s, (lambda s: lambda P: ctr(P, s))(s), lambda P: (0, 0, 1))
     lift(m, a, b, up=0.8, down=1.4)
 
 
-ex("rosca-punho", cam=35)(lambda m: wrist_curl(m))
-ex("rosca-punho-inversa", cam=35)(lambda m: wrist_curl(m, inverse=True))
-ex("rosca-punho-halter", cam=35)(lambda m: wrist_curl(m, "halter"))
+ex("rosca-punho", cam=60)(lambda m: wrist_curl(m))
+ex("rosca-punho-inversa", cam=60)(lambda m: wrist_curl(m, inverse=True))
+ex("rosca-punho-halter", cam=60)(lambda m: wrist_curl(m, "halter"))
 
 
 @ex("farmer-walk", cam=35)
 def _(m):
     base = standing(head=0, **arms({"sh": 0, "abd": 10, "el": 4}))
-    keys = [merge(k, **arms({"sh": 0, "abd": 10, "el": 4})) for k in gait(base, arms_on=False)]
+    keys = gait(base, arms_on=False, stride=0.85, arm_fn=lambda p: merge(p, **arms({"sh": 0, "abd": 10, "el": 4})))
     dumbbell(m, "R", grip="fwd"); dumbbell(m, "L", grip="fwd")
-    cycle(m, keys, 1.2)
+    gait_loop(m, keys, 1.2)

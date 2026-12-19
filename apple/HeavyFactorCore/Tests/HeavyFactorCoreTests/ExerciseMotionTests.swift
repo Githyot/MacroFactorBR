@@ -42,6 +42,13 @@ import Testing
         #expect((ha - c).length < 0.5)
     }
 
+    @Test func legPressTrazPosicaoDosPes() throws {
+        let m = try #require(MotionLibrary.motion("leg-press"))
+        #expect(m.feet?["pt"]?.isEmpty == false)
+        #expect(m.feet?["en"]?.count == m.feet?["pt"]?.count)
+        #expect(MotionLibrary.motion("rosca-direta")?.feet == nil)
+    }
+
     @Test func todasAsAnimacoesSaoDeExerciciosDaBiblioteca() {
         let ids = Set(TrainingLibrary.exercises.map(\.id))
         let motions = MotionLibrary.ids

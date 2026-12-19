@@ -206,11 +206,15 @@ def leg(hp, T, A, R, side, spec):
         fa = spec["foot"]
         t = spec["toe"]
         t = (t[0], t[1], t[2]) if len(t) == 3 else (t[0], t[1], side * spec.get("w", L["hipw"]))
-        spec["ankle"] = add(add(t, dir2(fa - 90), -L["sole"] * 0.55), dir2(fa), -L["toe"])
+        # "toe" é o ponto de apoio da bola do pé (metatarso); os dedos deitam na superfície
+        spec["ankle"] = add(add(t, dir2(fa - 90), -L["sole"] * 0.694), dir2(fa), -9.96)
     if "ankle" in spec:
         a = spec["ankle"]
         tgt = (a[0], a[1], a[2]) if len(a) == 3 else (a[0], a[1], side * spec.get("w", L["hipw"]))
-        if "pole" in spec:
+        if "wpole" in spec:   # direção do joelho no mundo (x frente, y cima, z para fora do lado)
+            w_ = spec["wpole"]
+            pole = norm((w_[0], w_[1], w_[2] * side))
+        elif "pole" in spec:
             pole = _frame_vec(spec["pole"], T, A, out)
         else:
             # padrão: joelho para a frente do peito; com o tronco muito inclinado (peito para baixo),
@@ -266,7 +270,13 @@ def solve(pose):
         P["au" + side] = add(shs, wa, 10)
         P["af" + side] = add(el, wf, 10)
         kn, an, he, to, wt, ws = leg(hps, T, A, R, s, pose["leg" + side])
+        # metatarso (bola do pé): com o calcanhar no ar e a bola no chão, os dedos ficam apoiados no chão
+        ba = mid(he, to, 0.68)
+        if (ba[1] < 4.5 or "toe" in pose["leg" + side]) and to[1] < ba[1] - 0.5:
+            hz = norm((to[0] - he[0], 0.0, to[2] - he[2]))
+            to = add(ba, hz, dist(ba, to))
         P["kn" + side], P["an" + side], P["he" + side], P["to" + side] = kn, an, he, to
+        P["ba" + side] = ba
         P["at" + side] = add(hps, wt, 10)
         P["as" + side] = add(kn, ws, 10)
     return P
@@ -304,6 +314,7 @@ def to_ik(pose, key, P=None):
         spec["toeout"] = 0
     w = perp(sub(mid_, root), norm(sub(end, root)))
     spec = {k: v for k, v in spec.items() if k in ("foot", "toeout")}
+    spec.pop("wpole", None)
     spec[tgt_key] = tuple(end)
     spec["pole"] = tuple(dot(w, e) for e in frame)
     return dict(pose, **{key: spec})
@@ -324,6 +335,7 @@ def match_modes(a, b):
 
 class Motion:
     def __init__(self, cam=0):
+        self.fps = FPS   # quadros por segundo da animação assada (ciclos rápidos usam mais)
         self.cam = cam   # ângulo inicial da câmera (0 = de lado, 90 = de frente, −90 = de costas, 35 = diagonal)
         self.extras = {}
         self.fixed = {}
@@ -354,11 +366,12 @@ class Motion:
         poses = [self.start] + [p for p, _, _ in self.phases]
         durs = [d for _, d, _ in self.phases]
         eases = [e for _, _, e in self.phases]
-        n = max(2, round(sum(durs) * FPS))
+        fps = self.fps
+        n = max(2, round(sum(durs) * fps))
         pairs = [match_modes(poses[k], poses[k + 1]) for k in range(len(durs))]
         frames, names = [], None
         for i in range(n):
-            t = i / FPS
+            t = i / fps
             acc = 0.0
             for k, d in enumerate(durs):
                 if t < acc + d or k == len(durs) - 1:
@@ -375,7 +388,7 @@ class Motion:
             if names is None:
                 names = [k for k in P if not k.startswith("_")]
             frames.append([round(c, 1) for nm in names for c in P[nm]])
-        return {"cam": self.cam, "dur": round(n / FPS, 2), "names": names, "frames": frames,
+        return {"cam": self.cam, "dur": round(n / fps, 3), "names": names, "frames": frames,
                 "fixed": {k: list(v) for k, v in self.fixed.items()}, "props": self.props}
 
 

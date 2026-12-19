@@ -28,6 +28,7 @@
   canvas { touch-action: pan-y; cursor: grab; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) body { background: #111; color: #eee; } :root:not([data-theme=light]) .cap { background: #1b1b1d; border-color: #2a2a2d; } :root:not([data-theme=light]) .bar { background: #111; } :root:not([data-theme=light]) .bar input { background: #1b1b1d; border-color: #2a2a2d; } }
   :root[data-theme=dark] body { background: #111; color: #eee; } :root[data-theme=dark] .cap { background: #1b1b1d; border-color: #2a2a2d; } :root[data-theme=dark] .bar { background: #111; } :root[data-theme=dark] .bar input { background: #1b1b1d; border-color: #2a2a2d; }
+.feet{margin-top:6px;font-size:12px;color:#444}.feet summary{cursor:pointer;font-weight:600}.feet ul{margin:4px 0 0;padding-left:16px}.feet li{margin:2px 0}
 </style>
 </head>
 <body>
@@ -70,6 +71,12 @@ function build() {
     cap.querySelector('b').textContent = INFO[id].name;
     cap.querySelector('span').textContent = [INFO[id].primary, ...INFO[id].secondary].join(' · ');
     k.text = (INFO[id].name + ' ' + id + ' ' + INFO[id].primary + ' ' + INFO[id].secondary.join(' ')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (m.feet) {
+      const fd = document.createElement('details'); fd.className = 'feet';
+      fd.innerHTML = '<summary>Posição dos pés</summary><ul></ul>';
+      for (const t of m.feet.pt) { const li = document.createElement('li'); li.textContent = t; fd.querySelector('ul').appendChild(li); }
+      cap.appendChild(fd);
+    }
     const vs = cap.querySelector('.views');
     for (const [label, th] of VIEWS) {
       const bt = document.createElement('button'); bt.textContent = label;

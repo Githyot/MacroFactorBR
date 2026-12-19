@@ -11,12 +11,14 @@ public struct ExerciseMotion: Decodable, Sendable {
     /// Duração de uma repetição completa, em segundos.
     public var dur: Double
     public var names: [String]
-    /// Quadros a 10 por segundo: x, y, z de cada nome, em sequência.
+    /// Quadros igualmente espaçados em `dur` (10 por segundo; 30 nas marchas): x, y, z de cada nome, em sequência.
     public var frames: [[Double]]
     public var fixed: [String: [Double]]
     public var props: [MotionProp]
     /// Caixa de tudo o que aparece: x0, y0, z0, x1, y1, z1 (cm).
     public var bound: [Double]
+    /// Posição e inclinação dos pés (aparelhos e exercícios de perna), por idioma ("pt", "en").
+    public var feet: [String: [String]]?
 }
 
 public struct MotionProp: Decodable, Sendable {
@@ -99,10 +101,14 @@ public struct MotionColor: Sendable, Equatable {
     }
     init(r: Double, g: Double, b: Double) { self.r = r; self.g = g; self.b = b }
     func shaded(_ k: Double) -> MotionColor { MotionColor(r: min(1, r * k), g: min(1, g * k), b: min(1, b * k)) }
+    /// Mistura com outra cor (t = 0 esta, t = 1 a outra).
+    func mixed(_ o: MotionColor, _ t: Double) -> MotionColor {
+        MotionColor(r: r + (o.r - r) * t, g: g + (o.g - g) * t, b: b + (o.b - b) * t)
+    }
 }
 
 public enum MotionPalette {
-    public static let bg = MotionColor(0xF3F4F6), floor = MotionColor(0xE4E7EC)
+    public static let bg = MotionColor(0xF3F4F6), floor = MotionColor(0xE4E7EC), contact = MotionColor(0xB9C0CB)
     static let gap = MotionColor(0x6B7382), gapFar = MotionColor(0x8E95A2)
     static let base = MotionColor(0xDDE1E7), baseFar = MotionColor(0xC3C8D1)
     public static let hi = MotionColor(0xE0312B), hi2 = MotionColor(0xF5ADA5)
@@ -110,7 +116,7 @@ public enum MotionPalette {
     static let steel = MotionColor(0x2B2F36), plateHub = MotionColor(0x9AA1AC)
     static let roles: [String: MotionColor] = [
         "steel": steel, "plate": steel, "pad": MotionColor(0x262A31), "frame": MotionColor(0xAEB5BF),
-        "cable": MotionColor(0x59606C), "band": MotionColor(0x3BA55C),
+        "cable": MotionColor(0x59606C), "band": MotionColor(0x3BA55C), "hand": MotionColor(0xC9CED6),
     ]
     static func role(_ name: String?, _ fallback: String) -> MotionColor { roles[name ?? fallback] ?? steel }
 }
@@ -274,6 +280,16 @@ extension ExerciseMotion {
             return toScreen(cam.p(V3(cx + cos(t) * rx, 0, cz + sin(t) * rz)))
         }
         var shapes: [MotionShape] = [.poly(floor, fill: MotionPalette.floor, stroke: nil, lineWidth: 0, smooth: false, alpha: 1)]
+        // pontos de apoio no chão (pé, joelho, mão, cotovelo): marca escura sob o que encosta no piso
+        for k in ["he", "ba", "to", "kn", "ha", "el"] { for sd in ["R", "L"] {
+            guard let q = P[k + sd], q.y <= 8 else { continue }
+            let ring = (0..<16).map { i -> P2 in
+                let t = Double(i) / 16 * 2 * .pi
+                return toScreen(cam.p(V3(q.x + cos(t) * 4.5, 0, q.z + sin(t) * 4.5)))
+            }
+            shapes.append(.poly(ring, fill: MotionPalette.contact, stroke: nil, lineWidth: 0, smooth: false,
+                                alpha: min(1, max(0, (8 - q.y) / 3))))
+        } }
         let center = b.body(P)
         b.props(props, P, center)
         for piece in b.pieces.enumerated().sorted(by: { ($0.element.z, $0.offset) < ($1.element.z, $1.offset) }) {
@@ -303,17 +319,18 @@ private struct Builder {
 
     func s(_ q: V3) -> P2 { map(cam.p(q)) }
 
-    func tone(_ id: String, _ far: Bool) -> MotionColor {
-        if primary.contains(id) { return far ? MotionPalette.hiFar : MotionPalette.hi }
-        if secondary.contains(id) { return far ? MotionPalette.hi2Far : MotionPalette.hi2 }
-        return far ? MotionPalette.baseFar : MotionPalette.base
+    /// far: 0 = perto, 1 = longe (rampa, para a cor não piscar quando o membro cruza o meio do corpo).
+    func tone(_ id: String, _ far: Double) -> MotionColor {
+        if primary.contains(id) { return MotionPalette.hi.mixed(MotionPalette.hiFar, far) }
+        if secondary.contains(id) { return MotionPalette.hi2.mixed(MotionPalette.hi2Far, far) }
+        return MotionPalette.base.mixed(MotionPalette.baseFar, far)
     }
 
     func capsule(_ a: V3, _ b: V3, _ ra: Double, _ rb: Double, _ fill: MotionColor) -> MotionShape {
         .capsule(s(a), s(b), ra * scale, rb * scale, fill: fill)
     }
 
-    func patch(_ S: Segment, _ m: MusclePatch, far: Bool, gap: MotionColor) -> [MotionShape] {
+    func patch(_ S: Segment, _ m: MusclePatch, far: Double, gap: MotionColor) -> [MotionShape] {
         guard m.halfWidth > 0 else { return [] }
         let um = (m.u0 + m.u1) / 2
         let (f, r) = S.frame(um)
@@ -333,9 +350,11 @@ private struct Builder {
             left.append(s(S.surface(u, beta + lo, bul)))
             right.append(s(S.surface(u, beta + hi, bul)))
         }
-        guard widest >= 14 else { return [] }
-        var out: [MotionShape] = [.poly(left + right.reversed(), fill: tone(m.id, far), stroke: gap, lineWidth: 0.7 * scale, smooth: true, alpha: 1)]
-        if m.abs {
+        // perto da borda o músculo some aos poucos (antes sumia de uma vez e piscava)
+        let alpha = min(1, max(0, (widest - 4) / 16))
+        guard alpha > 0 else { return [] }
+        var out: [MotionShape] = [.poly(left + right.reversed(), fill: tone(m.id, far), stroke: gap, lineWidth: 0.7 * scale, smooth: true, alpha: alpha)]
+        if m.abs && alpha > 0.5 {
             var ls: [(P2, P2)] = []
             for u in [0.2, 0.33, 0.46] {
                 let lo = max(d - m.halfWidth * 0.85, -86), hi = min(d + m.halfWidth * 0.85, 86)
@@ -350,14 +369,16 @@ private struct Builder {
     mutating func body(_ P: [String: V3]) -> Double {
         func pt(_ k: String) -> V3 { P[k] ?? V3(0, 0, 0) }
         center = cam.depth(pt("hip")) * 0.5 + cam.depth(pt("sh")) * 0.5
-        let isFar: (Double) -> Bool = { [center] z in z < center - 7 }
+        let farT: (Double) -> Double = { [center] z in min(1, max(0, (center - 3 - z) / 8)) }
+        let gapAt: (Double) -> MotionColor = { MotionPalette.gap.mixed(MotionPalette.gapFar, $0) }
+        let baseAt: (Double) -> MotionColor = { MotionPalette.base.mixed(MotionPalette.baseFar, $0) }
 
         func limb(_ name: String, _ a: V3, _ b: V3, _ mk: String, _ side: Double) {
             let d = (b - a).normalized, len = (b - a).length, f = (pt(mk) - a).perp(d)
             let rad = Anatomy.rad[name] ?? [5, 5, 5, 5, 5]
             let rr: (Double) -> Double = { u in Anatomy.table(Anatomy.ul, rad, u) }
             let seg = Segment(a: a, d: d, len: len, front: { _ in f }, side: side, rA: rr, rL: rr)
-            let z = cam.depth(a.mix(b, 0.5)), far = isFar(z), gap = far ? MotionPalette.gapFar : MotionPalette.gap
+            let z = cam.depth(a.mix(b, 0.5)), far = farT(z), gap = gapAt(far)
             var shapes = [capsule(a, b, rr(0), rr(1), gap)]
             for m in Anatomy.muscles where m.seg == name {
                 shapes += patch(seg, m, far: far, gap: gap)
@@ -369,12 +390,16 @@ private struct Builder {
             limb("farm", pt("el" + sd), pt("ha" + sd), "af" + sd, side)
             limb("thigh", pt("hp" + sd), pt("kn" + sd), "at" + sd, side)
             limb("shin", pt("kn" + sd), pt("an" + sd), "as" + sd, side)
-            let ha = pt("ha" + sd), hz = cam.depth(ha), hf = isFar(hz)
-            pieces.append(Piece(z: hz + 0.5, shapes: [.circle(s(ha), 4.3 * scale, fill: hf ? MotionPalette.baseFar : MotionPalette.base,
-                                                              stroke: hf ? MotionPalette.gapFar : MotionPalette.gap, lineWidth: 1.4 * scale)]))
-            let he = pt("he" + sd), to = pt("to" + sd), an = pt("an" + sd)
-            let fz = cam.depth(he.mix(to, 0.5)), g = isFar(fz) ? MotionPalette.gapFar : MotionPalette.gap
-            pieces.append(Piece(z: fz, shapes: [capsule(he, to, 3.6, 2.8, g), capsule(an, he.mix(to, 0.3), 3.4, 3.6, g)]))
+            let ha = pt("ha" + sd), hz = cam.depth(ha), hf = farT(hz)
+            pieces.append(Piece(z: hz + 0.5, shapes: [.circle(s(ha), 4.3 * scale, fill: baseAt(hf), stroke: gapAt(hf), lineWidth: 1.4 * scale)]))
+            let he = pt("he" + sd), to = pt("to" + sd), an = pt("an" + sd), ba = P["ba" + sd] ?? he.mix(to, 0.68)
+            let fz = cam.depth(he.mix(to, 0.5)), ff = farT(fz), g = gapAt(ff)
+            var foot = [capsule(an, he.mix(ba, 0.4), 3.4, 3.6, g), capsule(he, ba, 3.6, 3.1, g), capsule(ba, to, 2.8, 2.3, g)]
+            // articulações do pé: calcanhar, bola do pé e ponta (ficam claras para ver onde o pé apoia)
+            for (q, r) in [(he, 2.0), (ba, 1.9), (to, 1.5)] {
+                foot.append(.circle(s(q), r * scale, fill: baseAt(ff), stroke: nil, lineWidth: 0))
+            }
+            pieces.append(Piece(z: fz, shapes: foot))
         }
         // tronco
         let hip = pt("hip"), sh = pt("sh"), T = (sh - hip).normalized, len = (sh - hip).length
@@ -393,10 +418,10 @@ private struct Builder {
             u += 0.0825
         }
         torso.append(.poly(convexHull(ring), fill: MotionPalette.gap, stroke: nil, lineWidth: 0, smooth: false, alpha: 1))
-        for m in Anatomy.muscles where m.seg == "torso" { torso += patch(seg, m, far: false, gap: MotionPalette.gap) }
+        for m in Anatomy.muscles where m.seg == "torso" { torso += patch(seg, m, far: 0, gap: MotionPalette.gap) }
         pieces.append(Piece(z: tz, shapes: torso))
         let gz = cam.depth(hip + fh * -9)
-        pieces.append(Piece(z: max(gz, tz + 0.1), shapes: Anatomy.glutes.flatMap { patch(seg, $0, far: false, gap: MotionPalette.gap) }))
+        pieces.append(Piece(z: max(gz, tz + 0.1), shapes: Anatomy.glutes.flatMap { patch(seg, $0, far: 0, gap: MotionPalette.gap) }))
         let head = pt("head")
         pieces.append(Piece(z: max(cam.depth(head), tz + 0.2),
                             shapes: [.circle(s(head), 10.6 * scale, fill: MotionPalette.base, stroke: MotionPalette.gap, lineWidth: 1.6 * scale)]))
@@ -442,7 +467,7 @@ private struct Builder {
                     (0..<24).map { k in let t = Double(k) / 24 * 2 * .pi; return s(o + e1 * (cos(t) * rr) + e2 * (sin(t) * rr)) }
                 }
                 let z = zfix ?? cam.depth(c)
-                let alpha = (p.ghost ?? false) && z > center + 12 ? 0.32 : 1
+                let alpha = (p.ghost ?? false) ? 1 - 0.68 * min(1, max(0, (z - center - 8) / 8)) : 1
                 let sgn: Double = n.dot(cam.toCam) > 0 ? 1 : -1, th = r > 10 ? 2.2 : 1.2
                 let col = MotionPalette.role(p.c, "plate")
                 var shapes: [MotionShape] = [

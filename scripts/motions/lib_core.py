@@ -278,16 +278,11 @@ def walk(m, run=False, mill=False, period=None, lean=0):
     base = standing(lean=lean)
     if mill:
         treadmill(m)
-        base = merge(base, hip=(-2, STAND_HIP_Y + 13))
-        keys = [merge(k, hip=(k["hip"][0], k["hip"][1] + 14)) for k in gait(base, run=run)]
-        for k in keys:
-            for s in ("legR", "legL"):
-                a = k[s]["ankle"]; k[s] = dict(k[s], ankle=(a[0], a[1] + 14))
-    else:
-        keys = gait(base, run=run)
+        base = dict(base, floor=14)
+    keys = gait(base, run=run)
     if run:
-        keys = [merge(k, lean=8, head=-4) for k in keys]
-    cycle(m, keys, period or (0.75 if run else 1.15))
+        keys = [merge(k, head=-4) for k in keys]
+    gait_loop(m, keys, period or (0.72 if run else 1.1))
 
 
 ex("caminhada", cam=0)(lambda m: walk(m))
@@ -545,11 +540,10 @@ def _(m):
 @ex("sled-push", cam=0)
 def _(m):
     base = standing(lean=48, head=20)
-    keys = gait(base, run=True, arms_on=False, stride=0.8)
-    keys = [merge(k, hip=(k["hip"][0] - 8, k["hip"][1] - 10), lean=50, head=20,
-                  **arms({"hand": (58, 100), "w": 26, "pole": (-1, -0.4, 0.4)})) for k in keys]
+    sled_arms = lambda p: merge(p, head=20, **arms({"hand": (58, 100), "w": 26, "pole": (-1, -0.4, 0.4)}))
+    keys = gait(base, run=True, arms_on=False, stride=0.8, lean=48, arm_fn=sled_arms)
     slab(m, (60, 10, 0), (150, 10, 0), t=12, w=70, c="frame", z="back")
     for zz in (-26, 26):
         tube(m, [(70, 16, zz), (58, 100, zz)], r=2.4, z="back")
     m.prop("disc", at=m.fix("slp", (110, 30, 0)), n=None, r=18, hub=3, c="plate")
-    cycle(m, keys, 0.9)
+    gait_loop(m, keys, 0.9)

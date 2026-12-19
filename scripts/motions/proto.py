@@ -234,7 +234,7 @@ def _(m):
     toe = (24, step + 0.5)
     def pose_for(fa):
         ft = legs({"toe": toe, "foot": fa, "w": 11, "toeout": 4})
-        an = add(add((toe[0], toe[1], 0), dir2(fa - 90), -L["sole"] * 0.55), dir2(fa), -L["toe"])
+        an = add(add((toe[0], toe[1], 0), dir2(fa - 90), -L["sole"] * 0.694), dir2(fa), -9.96)
         hip = add(an, (-2.5, L["thigh"] + L["shin"] - 0.8, 0))
         p = {"hip": (hip[0], hip[1]), "lean": 2, "head": 0, **ft}
         sh, *_ = sh_of(p)

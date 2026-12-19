@@ -102,9 +102,25 @@ def barbell(m, center=None, axis=None, plate=22.0, half=48.0, end=70.0, ghost=Tr
         m.prop("disc", at="bpL", n=["bpL", "bpR"], r=plate, hub=3.0, c="plate", ghost=ghost)
 
 
+def _steady(fn):
+    """Eixo de barra/halter sem sentido próprio: mantém o mesmo sentido do quadro anterior. Sem isso o eixo
+    trocava de ponta (vira 180° de um quadro para o outro) e, no app, a interpolação fazia o halter girar."""
+    memo = {"P": None, "v": None, "last": None}
+    def g(P):
+        if memo["P"] is P:
+            return memo["v"]
+        v = norm(fn(P))
+        if memo["last"] is not None and dot(v, memo["last"]) < 0:
+            v = mul(v, -1)
+        memo.update(P=P, v=v, last=v)
+        return v
+    return g
+
+
 def dumbbell(m, side="R", grip="lat", r=6.5, half=10.0):
     """Halter na mão. grip: lat (pegada pronada/supinada, eixo para o lado) ou fwd (neutra)."""
     h, e, a = "ha" + side, "el" + side, "af" + side
+    @_steady
     def axis(P):
         f = norm(sub(P[h], P[e]))
         w = perp(sub(P[a], P[e]), f)
@@ -119,8 +135,21 @@ def dumbbell(m, side="R", grip="lat", r=6.5, half=10.0):
 def cable(m, anchor, to="haR", name=None):
     a = anchor if isinstance(anchor, str) else m.fix(name or f"pul{len(m.fixed)}", anchor)
     m.prop("tube", p=[a, to], r=0.5, c="cable")
-    m.prop("disc", at=a, n=None, r=4.0, hub=1.4, c="steel")
+    # polia: roda + eixo (a bola aparece de qualquer ângulo; a roda some de frente, quando fica de perfil)
+    m.prop("disc", at=a, n=None, r=6.0, hub=2.0, c="steel")
+    m.prop("ball", at=a, r=2.6, c="frame")
     return a
+
+
+def v_handle(m, toward, name="vh", depth=9.0):
+    """Puxador triângulo (pegada neutra fechada): as duas mãos e o vértice onde o cabo prende.
+    toward: ponto (nome) para onde o vértice aponta (a polia)."""
+    def apex(P):
+        c = mid(P["haR"], P["haL"])
+        return add(c, norm(sub(P[toward], c)), depth)
+    m.extra(name, apex)
+    m.prop("tube", p=["haR", name, "haL", "haR"], r=1.2, c="steel")
+    return name
 
 
 def ball(m, at, r=6.0, c="pad"):
@@ -129,6 +158,7 @@ def ball(m, at, r=6.0, c="pad"):
 
 def db_at(m, name, center, axis, r=6.5, half=10.0):
     """Halter solto: centro e eixo calculados a cada quadro."""
+    axis = _steady(axis)
     m.extra(f"{name}1", lambda P: add(center(P), norm(axis(P)), half))
     m.extra(f"{name}2", lambda P: add(center(P), norm(axis(P)), -half))
     m.prop("tube", p=[f"{name}1", f"{name}2"], r=1.3, c="steel")
@@ -197,35 +227,70 @@ def cycle(m, keys, period, ease_kind="lin"):
     return m
 
 
-def gait(base, run=False, arms_on=True, stride=1.0):
-    """Quatro poses de uma passada no lugar (como na esteira). Devolve a lista de poses."""
-    A = STAND_ANKLE_Y
-    if run:
-        s, lift_, hy, sw = 34 * stride, 46, STAND_HIP_Y - 6, 50
-    else:
-        s, lift_, hy, sw = 24 * stride, 16, STAND_HIP_Y - 2.5, 22
-    bx = base.get("hip", (-2, 0))[0]
-    def leg_(x, y, foot, pole=(0, 1, 0.1)):
-        return {"ankle": (bx + x, y), "foot": foot, "w": 10, "pole": pole}
-    def arm_(f):
-        return {"sh": f, "abd": 8, "el": 85 if run else 25 + max(0, f) * 0.6}
+def gait_loop(m, keys, period):
+    """Toca as poses de gait() (a última repete a primeira) em velocidade constante, a 30 quadros/s."""
+    d = period / (len(keys) - 1)
+    m.fps = 30
+    m.timeline(keys[0], *[(k, d, "lin") for k in keys[1:]])
+    return m
+
+
+# Curvas de marcha (% do ciclo → graus), a partir de dados clássicos de biomecânica.
+# 0 % = contato do calcanhar do pé direito. Quadril: + flexão; joelho: + flexão; tornozelo: + flexão plantar.
+GAIT = {
+    "walk": {"hip": [(0, 28), (10, 24), (30, 6), (50, -10), (62, -4), (75, 18), (87, 30), (100, 28)],
+             "knee": [(0, 3), (15, 16), (40, 5), (55, 22), (68, 58), (80, 45), (92, 10), (100, 3)],
+             "ank": [(0, -2), (8, 6), (40, -10), (58, 14), (65, 6), (80, -4), (100, -2)],
+             "arm": 18, "el": (18, 30), "lean": 2, "twist": 5, "bob": 2.0},
+    "run": {"hip": [(0, 28), (18, 10), (38, -16), (48, -8), (62, 22), (78, 44), (90, 38), (100, 28)],
+            "knee": [(0, 18), (14, 38), (38, 14), (52, 70), (66, 112), (80, 70), (92, 25), (100, 18)],
+            "ank": [(0, -4), (14, -14), (38, 24), (55, 26), (68, 18), (84, -4), (100, -4)],
+            "arm": 34, "el": (80, 95), "lean": 7, "twist": 9, "bob": 5.0},
+}
+
+
+def _curve(pts, x):
+    x %= 100
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= x <= x1:
+            t = (x - x0) / (x1 - x0)
+            t = t * t * (3 - 2 * t)
+            return y0 + (y1 - y0) * t
+    return pts[-1][1]
+
+
+def gait(base, run=False, arms_on=True, stride=1.0, n=24, lean=None, arm_fn=None):
+    """Poses de um ciclo de passada no lugar (como na esteira): o pé de apoio desliza para trás e o quadril
+    sobe e desce para o pé de apoio sempre tocar o chão. Devolve n poses igualmente espaçadas (+ a primeira)."""
+    g = GAIT["run" if run else "walk"]
+    ln = g["lean"] if lean is None else lean
+    floor = base.get("floor", 0.0)
     keys = []
-    for k in range(4):
-        R_front = k in (0, 1)
-        if k % 2 == 0:  # contato: um pé à frente (calcanhar), outro atrás (ponta)
-            fr, bk = leg_(s * 0.8, A + 1, 12 if not run else 6), leg_(-s * 0.9, A + 6 + (14 if run else 0), -30 if not run else -50)
-            h = hy - (1.5 if not run else 0)
-            af = sw
-        else:          # apoio médio: um pé embaixo, outro passando dobrado
-            fr, bk = leg_(-2, A, 0), leg_(4, A + lift_, -20 if not run else -35, pole=(0, 1, 0.1))
-            h = hy + (0.5 if not run else 4)
-            af = 0
-        if R_front:
-            lr, ll = (fr, bk) if k == 0 else (fr, bk)
-        else:
-            lr, ll = (bk, fr)
-        p = merge(base, hip=(bx, h), legR=lr, legL=ll)
+    for k in range(n + 1):
+        pc = 100.0 * k / n
+        legs_ = {}
+        for side, off in (("R", 0), ("L", 50)):
+            x = pc + off
+            hip = _curve(g["hip"], x) * stride + ln
+            legs_["leg" + side] = {"hip": hip, "abd": 2, "knee": _curve(g["knee"], x) * (stride if run else 1),
+                                   "pf": _curve(g["ank"], x), "toeout": 6}
+        p = merge(base, lean=ln, twist=-g["twist"] * math.cos(math.radians(pc * 3.6)), **legs_)
+        p = dict(p, legR=legs_["legR"], legL=legs_["legL"])
         if arms_on:
-            p = merge(p, armR=arm_(-af if (k == 0) else (af if k == 2 else 0)), armL=arm_(af if k == 0 else (-af if k == 2 else 0)))
+            for side, off in (("R", 50), ("L", 0)):   # braço acompanha a perna do lado oposto
+                sw = _curve(g["hip"], pc + off)
+                e0, e1 = g["el"]
+                p["arm" + side] = {"sh": (sw - 8) * g["arm"] / 30.0 + ln * 0.3, "abd": 9, "el": e0 + (e1 - e0) * max(0, sw) / 40.0}
+        if arm_fn:
+            p = arm_fn(p)
+        # altura do quadril: o pé mais baixo encosta no chão (na corrida, fase de voo entre os apoios)
+        p["hip"] = (base.get("hip", (-2, 0))[0], 100.0)
+        P = solve(p)
+        low = min(P[q + sd][1] for q in ("he", "to", "an") for sd in "RL")
+        hy = 100.0 - low + 0.8 + floor
+        if run:
+            fl = max(0.0, math.sin(math.radians((pc % 50) / 50 * 360 - 100)))
+            hy += 3.5 * fl
+        p["hip"] = (p["hip"][0], hy)
         keys.append(p)
     return keys
