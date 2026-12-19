@@ -110,10 +110,14 @@ def lerp(a, b, t):
             a, b = v3(a), v3(b)
         return tuple(lerp(x, y, t) for x, y in zip(a, b))
     if isinstance(a, dict) and isinstance(b, dict):
-        out = {k: (lerp(a[k], b[k], t) if k in b else a[k]) for k in a}
-        for k in b:
-            if k not in a:
-                out[k] = b[k]
+        out = {}
+        for k in set(a) | set(b):
+            x, y = a.get(k), b.get(k)
+            if x is None:
+                x = 0.0 if isinstance(y, (int, float)) else y
+            if y is None:
+                y = 0.0 if isinstance(x, (int, float)) else x
+            out[k] = lerp(x, y, t)
         return out
     return a if t < 0.5 else b
 
@@ -308,8 +312,10 @@ class Motion:
                     break
                 acc += d
             P = solve(pose)
+            env = dict(self.fixed)
+            env.update(P)
             for name, fn in self.extras.items():
-                P[name] = v3(fn(P))
+                P[name] = env[name] = v3(fn(env))
             if names is None:
                 names = list(P.keys())
             frames.append([round(c, 1) for nm in names for c in P[nm]])

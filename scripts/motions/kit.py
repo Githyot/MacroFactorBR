@@ -125,3 +125,61 @@ def cable(m, anchor, to="haR", name=None):
 
 def ball(m, at, r=6.0, c="pad"):
     m.prop("ball", at=at, r=r, c=c)
+
+
+def db_at(m, name, center, axis, r=6.5, half=10.0):
+    """Halter solto: centro e eixo calculados a cada quadro."""
+    m.extra(f"{name}1", lambda P: add(center(P), norm(axis(P)), half))
+    m.extra(f"{name}2", lambda P: add(center(P), norm(axis(P)), -half))
+    m.prop("tube", p=[f"{name}1", f"{name}2"], r=1.3, c="steel")
+    m.prop("disc", at=f"{name}1", n=[f"{name}2", f"{name}1"], r=r, hub=1.6, c="plate")
+    m.prop("disc", at=f"{name}2", n=[f"{name}2", f"{name}1"], r=r, hub=1.6, c="plate")
+
+
+def kettlebell(m, side="R", center=None):
+    """Kettlebell pendurado na mão (ou num ponto calculado)."""
+    nm = f"kb{side}"
+    m.extra(nm, center or (lambda P: add(P["ha" + side], (0, -9, 0))))
+    m.prop("ball", at=nm, r=8.5, c="steel")
+
+
+def plate_at(m, name, center, normal, r=16.0):
+    m.extra(name, center)
+    m.extra(name + "n", lambda P: add(center(P), norm(normal(P))))
+    m.prop("disc", at=name, n=[name, name + "n"], r=r, hub=2.6, c="plate")
+
+
+def band(m, a, b):
+    """Elástico entre dois pontos (nomes)."""
+    m.prop("tube", p=[a, b], r=0.9, c="band")
+
+
+def seat(m, hip, lean, seat_len=44, back_len=60, w=36, post=True, back=True):
+    """Banco com encosto (assento horizontal sob o quadril e encosto atrás do tronco)."""
+    T, A, R = torso_frame({"lean": lean})
+    y = hip[1] - 11
+    slab(m, (hip[0] - 14, y - 4, 0), (hip[0] - 14 + seat_len, y - 4, 0), t=8, w=w, z="back")
+    if back:
+        b0 = add(add(hip, A, -12.5), T, -4)
+        slab(m, b0, add(b0, T, back_len), t=8, w=w, z="back")
+    if post:
+        tube(m, [(hip[0] + 6, y - 8, 0), (hip[0] + 6, 1.5, 0)], r=2.6, z="back")
+        tube(m, [(hip[0] - 14, 1.5, 0), (hip[0] + 26, 1.5, 0)], r=2.2, z="back")
+
+
+def tower(m, x, h=205, z=0.0):
+    """Torre de polia/estação (coluna até o chão)."""
+    tube(m, [(x, 1.5, z), (x, h, z)], r=3.2, z="back")
+
+
+def rails(m, x, z=62.0, h=205):
+    """Trilhos do Smith."""
+    for zz in (-z, z):
+        tube(m, [(x, 1.5, zz), (x, h, zz)], r=2.4, z="back")
+    tube(m, [(x, h, -z), (x, h, z)], r=2.4, z="back")
+
+
+def lever(m, pivot, to, name, r=2.2):
+    p = m.fix(name, pivot)
+    m.prop("tube", p=[p, to], r=r, c="steel")
+    m.prop("disc", at=p, n=None, r=3.5, c="steel")

@@ -7,7 +7,7 @@ Saída: apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/exercise-motions
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from kit import M
-import proto  # noqa: F401 (registra em M)
+import proto, lib_push, lib_pull  # noqa: F401 (registram em M)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..", "apple", "HeavyFactorCore", "Sources", "HeavyFactorCore", "Resources")
