@@ -168,6 +168,7 @@ struct FoodSearchList: View {
             }
         }
         .task(id: query) { await searchOFF() }
+        .onAppear { OfflineFoodBase.preload() }
         .task {
             if !dismissOnAdd, ScreenshotMode.shot == "search" { query = "fanta" }
             if !dismissOnAdd, route == nil, let r = ScreenshotMode.initialRoute(store) {
@@ -256,7 +257,7 @@ struct FoodSearchList: View {
                 }
             } footer: {
                 if !offResults.isEmpty {
-                    Text("Base aberta e colaborativa, produtos do Brasil primeiro. Confira a tabela na embalagem se algo parecer estranho.")
+                    Text("Base aberta e colaborativa, produtos do Brasil primeiro e sem precisar de internet. Confira a tabela na embalagem se algo parecer estranho. \(OfflineFoodBase.attribution)")
                 }
             }
         }
@@ -307,6 +308,15 @@ struct FoodSearchList: View {
             return
         }
         if q == offQuery { return }
+        // Primeiro a base do Brasil que vem dentro do app (na hora, sem internet)…
+        var local: [FoodDraft] = []
+        if let base = await OfflineFoodBase.shared() {
+            local = await Task.detached(priority: .userInitiated) { base.search(q).map(\.draft) }.value
+            if Task.isCancelled { return }
+            offResults = local
+            if !local.isEmpty { offQuery = q }
+        }
+        // …depois a busca online, para produtos novos que ainda não estão na base embutida.
         try? await Task.sleep(for: .milliseconds(900))
         if Task.isCancelled { return }
         offLoading = true
@@ -315,11 +325,12 @@ struct FoodSearchList: View {
         do {
             let r = try await OpenFoodFacts.search(q)
             if Task.isCancelled { return }
-            offResults = r
+            let known = Set(local.compactMap(\.barcode))
+            offResults = local + r.filter { $0.barcode == nil || !known.contains($0.barcode!) }
         } catch {
             if Task.isCancelled { return }
-            offResults = []
-            offFailed = true
+            offResults = local
+            offFailed = local.isEmpty
         }
         offQuery = q
     }
@@ -348,6 +359,10 @@ struct FoodSearchList: View {
         message = nil
         if let food = store.food(barcode: code) {
             route = .portion(food)
+            return
+        }
+        if let p = await OfflineFoodBase.shared()?.product(barcode: code) {
+            route = .editor(p.draft, nil, autoCamera: false)
             return
         }
         lookingUp = code
