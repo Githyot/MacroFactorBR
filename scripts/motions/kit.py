@@ -183,3 +183,49 @@ def lever(m, pivot, to, name, r=2.2):
     p = m.fix(name, pivot)
     m.prop("tube", p=[p, to], r=r, c="steel")
     m.prop("disc", at=p, n=None, r=3.5, c="steel")
+
+
+def seated(hip=(0, 58), lean=0, ankle_x=44, w=20, **kw):
+    """Pose base sentada (pés no chão à frente)."""
+    return merge({"hip": hip, "lean": lean, "head": 0, **legs({"ankle": (hip[0] + ankle_x, STAND_ANKLE_Y), "foot": 0, "w": w})}, **kw)
+
+
+def cycle(m, keys, period, ease_kind="lin"):
+    """Ciclo contínuo (marcha, corrida, pedalada): poses-chave igualmente espaçadas, voltando à primeira."""
+    d = period / len(keys)
+    m.timeline(keys[0], *[(k, d, ease_kind) for k in keys[1:]], (keys[0], d, ease_kind))
+    return m
+
+
+def gait(base, run=False, arms_on=True, stride=1.0):
+    """Quatro poses de uma passada no lugar (como na esteira). Devolve a lista de poses."""
+    A = STAND_ANKLE_Y
+    if run:
+        s, lift_, hy, sw = 34 * stride, 46, STAND_HIP_Y - 6, 50
+    else:
+        s, lift_, hy, sw = 24 * stride, 16, STAND_HIP_Y - 2.5, 22
+    bx = base.get("hip", (-2, 0))[0]
+    def leg_(x, y, foot, pole=(0, 1, 0.1)):
+        return {"ankle": (bx + x, y), "foot": foot, "w": 10, "pole": pole}
+    def arm_(f):
+        return {"sh": f, "abd": 8, "el": 85 if run else 25 + max(0, f) * 0.6}
+    keys = []
+    for k in range(4):
+        R_front = k in (0, 1)
+        if k % 2 == 0:  # contato: um pé à frente (calcanhar), outro atrás (ponta)
+            fr, bk = leg_(s * 0.8, A + 1, 12 if not run else 6), leg_(-s * 0.9, A + 6 + (14 if run else 0), -30 if not run else -50)
+            h = hy - (1.5 if not run else 0)
+            af = sw
+        else:          # apoio médio: um pé embaixo, outro passando dobrado
+            fr, bk = leg_(-2, A, 0), leg_(4, A + lift_, -20 if not run else -35, pole=(0, 1, 0.1))
+            h = hy + (0.5 if not run else 4)
+            af = 0
+        if R_front:
+            lr, ll = (fr, bk) if k == 0 else (fr, bk)
+        else:
+            lr, ll = (bk, fr)
+        p = merge(base, hip=(bx, h), legR=lr, legL=ll)
+        if arms_on:
+            p = merge(p, armR=arm_(-af if (k == 0) else (af if k == 2 else 0)), armL=arm_(af if k == 0 else (-af if k == 2 else 0)))
+        keys.append(p)
+    return keys

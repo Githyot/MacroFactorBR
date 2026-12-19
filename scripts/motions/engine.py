@@ -240,7 +240,7 @@ def solve(pose):
     """Pose → pontos 3D nomeados (inclui marcadores da 'frente' de cada segmento: aT, aS, au*, af*, at*, as*)."""
     T, A, R = torso_frame(pose)
     hip = add(pose["shAt"], T, -L["torso"]) if "shAt" in pose else v3(pose["hip"])
-    P = {"hip": hip}
+    P = {"hip": hip, "_k": (float(pose.get("k", 0)), 0.0, 0.0)}  # "k": valor livre para aparelhos (ex.: punho)
     sh = add(hip, T, L["torso"] + pose.get("shrug", 0))
     tw = pose.get("twist", 0)  # gira os ombros em torno do tronco (positivo = ombro direito vai para a frente)
     Rs = rot(R, T, tw) if tw else R
@@ -317,7 +317,7 @@ class Motion:
             for name, fn in self.extras.items():
                 P[name] = env[name] = v3(fn(env))
             if names is None:
-                names = list(P.keys())
+                names = [k for k in P if not k.startswith("_")]
             frames.append([round(c, 1) for nm in names for c in P[nm]])
         return {"cam": self.cam, "dur": round(n / FPS, 2), "names": names, "frames": frames,
                 "fixed": {k: list(v) for k, v in self.fixed.items()}, "props": self.props}
