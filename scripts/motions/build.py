@@ -53,7 +53,9 @@ print(f"{len(out)} animações → {os.path.relpath(MDIR)} ({total // 1024} KB)"
 if "--preview" in sys.argv:
     muscles = {i: {"primary": [byid[i]["primary"]], "secondary": byid[i].get("secondary", []), "name": byid[i]["name"]} for i in out if i in byid}
     html = open(os.path.join(HERE, "preview", "template.html")).read()
-    html = html.replace("/*DATA*/", "const MOTIONS = " + json.dumps(out, separators=(",", ":")) + ";\nconst INFO = " + json.dumps(muscles, ensure_ascii=False) + ";")
+    import base64, gzip
+    gz = base64.b64encode(gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9, mtime=0)).decode()
+    html = html.replace("/*DATA*/", 'const MOTIONS_GZ = "' + gz + '";\nconst INFO = ' + json.dumps(muscles, ensure_ascii=False) + ";")
     html = html.replace("/*RENDER*/", open(os.path.join(HERE, "preview", "render.js")).read().replace("export function", "function").replace("export const", "const"))
     p = os.path.join(HERE, "preview", "index.html")
     open(p, "w").write(html)
