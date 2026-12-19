@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animações próprias dos exercícios</title>
+<meta name="claude:search" content="Galeria de animações vetoriais de exercícios de musculação geradas por código, cada uma num cartão com o nome e os músculos trabalhados. Bonecos em perfil ou de frente fazem o movimento em loop com o músculo principal pintado de vermelho. Parecido com as demonstrações de exercícios de apps de treino.">
+<style>
+  body { margin: 0; color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif; background: #fff; color: #111; }
+  header { padding: 20px 20px 4px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0; color: #666; font-size: 14px; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 10px 20px; background: inherit; }
+  body { background: #fff; } .bar { background: #fff; }
+  .bar input { flex: 1; font: inherit; font-size: 16px; padding: 9px 12px; border-radius: 12px; border: 1px solid #d6d9de; background: #fff; color: inherit; min-width: 0; }
+  .bar span { font-size: 13px; color: #777; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 16px 20px 28px; }
+  .card { border-radius: 16px; overflow: hidden; background: #F3F4F6; }
+  canvas { width: 100%; aspect-ratio: 1; display: block; }
+  .cap { padding: 8px 12px 12px; background: #fff; border: 1px solid #eee; border-top: 0; border-radius: 0 0 16px 16px; }
+  .cap b { font-size: 14px; display: block; }
+  .cap span { font-size: 13px; color: #777; }
+  .map { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+  .map canvas { width: 100%; border-radius: 10px; cursor: default; }
+  .map p { margin: 0; font-size: 13px; color: #777; grid-column: 1 / -1; }
+  .views { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .views button { font: inherit; font-size: 13px; border: 1px solid #d6d9de; background: #fff; border-radius: 999px; padding: 6px 10px; min-height: 32px; cursor: pointer; }
+  canvas { touch-action: pan-y; cursor: grab; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) body { background: #111; color: #eee; } :root:not([data-theme=light]) .cap { background: #1b1b1d; border-color: #2a2a2d; } :root:not([data-theme=light]) .bar { background: #111; } :root:not([data-theme=light]) .bar input { background: #1b1b1d; border-color: #2a2a2d; } }
+  :root[data-theme=dark] body { background: #111; color: #eee; } :root[data-theme=dark] .cap { background: #1b1b1d; border-color: #2a2a2d; } :root[data-theme=dark] .bar { background: #111; } :root[data-theme=dark] .bar input { background: #1b1b1d; border-color: #2a2a2d; }
+.feet{margin-top:6px;font-size:12px;color:#444}.feet summary{cursor:pointer;font-weight:600}.feet ul{margin:4px 0 0;padding-left:16px}.feet li{margin:2px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Animações próprias dos exercícios</h1>
+  <p class="sub">Geradas por código a partir da biomecânica de cada movimento. Vermelho = músculo principal; rosa = secundários. Cadência do guia: desce em 2 s, sobe em 1 s. Arraste a figura para girar.</p>
+</header>
+<div class="bar"><input id="q" type="search" placeholder="Buscar exercício ou músculo" autocomplete="off"><span id="count"></span></div>
+<div class="grid" id="grid"></div>
+<script>
+/*DATA*/
+/*RENDER*/
+const VIEWS = [['Lado', 0], ['Frente', 90], ['Diagonal', 35], ['Costas', -90]];
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const cards = [];
+let MOTIONS;
+const seen = new IntersectionObserver((es) => {
+  for (const e of es) {
+    const k = e.target.__k;
+    k.vis = e.isIntersecting;
+    if (k.vis && !k.mapDone) drawMap(k);
+    if (!k.vis) { k.cv.width = 0; k.cv.height = 0; }
+  }
+}, { rootMargin: '200px' });
+function drawMap(k) {
+  k.mapDone = true;
+  for (const [cv2, th] of [[k.mf, 90], [k.mb, -90]]) {
+    const s = Math.round(cv2.clientWidth * DPR); cv2.width = s; cv2.height = s;
+    draw(cv2.getContext('2d'), MOTIONS._corpo, pose(MOTIONS._corpo, 0), INFO[k.id], s, th);
+  }
+}
+function build() {
+  for (const [id, m] of Object.entries(MOTIONS)) {
+    if (id.startsWith('_')) continue;
+    const el = document.createElement('div'); el.className = 'card';
+    const cv = document.createElement('canvas'); el.appendChild(cv);
+    const cap = document.createElement('div'); cap.className = 'cap';
+    const k = { id, m, cv, el, theta: m.cam, vis: false, mapDone: false };
+    cap.innerHTML = `<b></b><span></span><div class="map"><canvas></canvas><canvas></canvas><p>Frente e costas: principal em vermelho, auxiliares em rosa</p></div><div class="views"></div>`;
+    cap.querySelector('b').textContent = INFO[id].name;
+    cap.querySelector('span').textContent = [INFO[id].primary, ...INFO[id].secondary].join(' · ');
+    k.text = (INFO[id].name + ' ' + id + ' ' + INFO[id].primary + ' ' + INFO[id].secondary.join(' ')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (m.feet) {
+      const fd = document.createElement('details'); fd.className = 'feet';
+      fd.innerHTML = '<summary>Posição dos pés</summary><ul></ul>';
+      for (const t of m.feet.pt) { const li = document.createElement('li'); li.textContent = t; fd.querySelector('ul').appendChild(li); }
+      cap.appendChild(fd);
+    }
+    const vs = cap.querySelector('.views');
+    for (const [label, th] of VIEWS) {
+      const bt = document.createElement('button'); bt.textContent = label;
+      bt.onclick = () => { k.theta = th; };
+      vs.appendChild(bt);
+    }
+    let drag = null;
+    cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, t: k.theta }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => { if (drag) k.theta = drag.t - (e.clientX - drag.x) * 0.6; });
+    cv.addEventListener('pointerup', () => { drag = null; });
+    el.appendChild(cap); document.getElementById('grid').appendChild(el);
+    [k.mf, k.mb] = cap.querySelectorAll('.map canvas');
+    el.__k = k; seen.observe(el);
+    cards.push(k);
+  }
+  document.getElementById('count').textContent = cards.length + ' exercícios';
+}
+document.getElementById('q').addEventListener('input', (e) => {
+  const q = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  let n = 0;
+  for (const k of cards) { const on = !q || k.text.includes(q); k.el.style.display = on ? '' : 'none'; if (on) n++; }
+  document.getElementById('count').textContent = n + ' exercícios';
+});
+function frame(t) {
+  for (const k of cards) {
+    if (!k.vis && !window.__still) continue;
+    const s = Math.round(k.cv.clientWidth * DPR);
+    if (k.cv.width !== s) { k.cv.width = s; k.cv.height = s; }
+    draw(k.cv.getContext('2d'), k.m, pose(k.m, t), INFO[k.id], s, k.theta);
+  }
+}
+window.__frame = frame;
+(async () => {
+  const bin = Uint8Array.from(atob(MOTIONS_GZ), (c) => c.charCodeAt(0));
+  const txt = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  MOTIONS = JSON.parse(txt);
+  window.MOTIONS = MOTIONS;
+  build();
+  if (window.__still) { window.__ready = true; return; }
+  const t0 = performance.now(); (function loop(n) { frame((n - t0) / 1000); requestAnimationFrame(loop); })(t0);
+})();
+</script>
+</body>
+</html>

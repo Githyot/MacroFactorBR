@@ -1,0 +1,48 @@
+name: Base Open Food Facts (Brasil)
+
+# Baixa a exportação do Open Food Facts, recorta os produtos do Brasil e publica
+# o arquivo compactado na branch "off-data". Roda à mão ou num push com [off] na mensagem.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['scripts/off/**', '.github/workflows/off-brasil.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[off]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar e recortar
+        run: |
+          curl -fsSL --retry 3 -o /tmp/off.csv.gz https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
+          ls -l /tmp/off.csv.gz
+          python3 scripts/off/build_br.py /tmp/off.csv.gz off-br.tsv
+          gzip -9 -k off-br.tsv
+          xz -9e -k off-br.tsv
+          ls -l off-br.tsv*
+      - name: Publicar na branch off-data
+        run: |
+          mkdir pub && mv off-br.tsv.gz off-br.tsv.xz pub/ && head -50 off-br.tsv > pub/amostra.tsv
+          cd pub
+          {
+            echo "# Produtos do Brasil (Open Food Facts)"
+            echo
+            echo "Gerado de ${GITHUB_SHA} em $(date -u +%FT%TZ)."
+            echo
+            echo "- Produtos: $(( $(wc -l < ../off-br.tsv) - 1 ))"
+            echo "- TSV aberto: $(stat -c %s ../off-br.tsv) bytes"
+            echo "- gzip -9: $(stat -c %s off-br.tsv.gz) bytes"
+            echo "- xz -9e: $(stat -c %s off-br.tsv.xz) bytes"
+            echo
+            echo "Dados © Open Food Facts contributors, licença ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/)."
+          } > README.md
+          cat README.md
+          git init -q -b off-data
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A && git commit -qm "Produtos do Brasil (Open Food Facts)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" off-data

@@ -1,0 +1,94 @@
+name: iPhone (Swift)
+
+on:
+  push:
+    paths: ['apple/**', '.github/workflows/ios-swift.yml']
+  pull_request:
+    paths: ['apple/**', '.github/workflows/ios-swift.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da release que recebe o .ipa (vazio = só compila)
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-swift-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  core-tests:
+    name: Testes da lógica (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: apple/HeavyFactorCore
+        run: swift test --no-parallel  # o ICU do Foundation no Linux quebra com datas em testes paralelos
+
+  build:
+    name: Compilar o app (Xcode 26)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && env.TAG || github.sha }}
+      - name: Escolher o Xcode 26 mais novo
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Usando $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Compilar para o simulador
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -project HeavyFactor.xcodeproj -scheme HeavyFactor \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -200
+      - name: Gerar .ipa sem assinatura (para Sideloadly/AltStore)
+        working-directory: apple
+        run: |
+          set -o pipefail
+          xcodebuild -project HeavyFactor.xcodeproj -scheme HeavyFactor -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            HF_SUPABASE_ANON_KEY="${{ vars.SUPABASE_ANON_KEY }}" build | tail -50
+          mkdir -p Payload
+          cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
+          # Assinatura ad hoc só para gravar os entitlements (Apple Saúde) no binário:
+          # o AltStore/Sideloadly lê daqui na hora de assinar com o seu Apple ID.
+          # Extensões (Live Activity) primeiro, depois o app.
+          for ext in Payload/HeavyFactor.app/PlugIns/*.appex; do
+            [ -e "$ext" ] && codesign --force --sign - --timestamp=none "$ext"
+          done
+          codesign --force --sign - --entitlements HeavyFactor/HeavyFactor.entitlements \
+            --timestamp=none Payload/HeavyFactor.app
+          codesign -d --entitlements - Payload/HeavyFactor.app
+          # Ícone Liquid Glass (AppIcon.icon do Icon Composer): confere se entrou no app.
+          plutil -p Payload/HeavyFactor.app/Info.plist | grep -A8 CFBundleIcons || echo "AVISO: sem CFBundleIcons"
+          xcrun assetutil --info Payload/HeavyFactor.app/Assets.car | grep -iE '"Name" : "AppIcon|IconImageStack|Appearance' | sort | uniq -c | head -20 || true
+          zip -qry HeavyFactor-unsigned.ipa Payload
+          unzip -tq HeavyFactor-unsigned.ipa
+          ls -lh HeavyFactor-unsigned.ipa
+      # Sem zip em volta: no iPhone o download já é o .ipa, que abre direto no AltStore.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apple/HeavyFactor-unsigned.ipa
+          archive: false
+      - name: Anexar o .ipa à release
+        if: env.TAG != ''
+        working-directory: apple
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp HeavyFactor-unsigned.ipa "HeavyFactor-iPhone-${TAG}-sem-assinatura.ipa"
+          gh release upload "$TAG" "HeavyFactor-iPhone-${TAG}-sem-assinatura.ipa" --clobber --repo "$GITHUB_REPOSITORY"

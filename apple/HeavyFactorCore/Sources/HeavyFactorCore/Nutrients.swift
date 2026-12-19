@@ -1,0 +1,116 @@
+import Foundation
+
+/// Nutrientes acompanhados pelo app. Valores de alimentos são sempre por 100 g (ou 100 ml).
+public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepresentable {
+    case kcal, protein, carbs, sugars, addedSugars, fat, saturatedFat, transFat, fiber
+    case sodium, calcium, iron, potassium, magnesium, zinc
+    case vitaminA, vitaminC, vitaminD, vitaminB12, cholesterol, leucine
+
+    public enum Group: String, Sendable { case energia, macro, micro }
+
+    public var label: String {
+        switch self {
+        case .kcal: "Valor energético"
+        case .protein: "Proteínas"
+        case .carbs: "Carboidratos"
+        case .sugars: "Açúcares totais"
+        case .addedSugars: "Açúcares adicionados"
+        case .fat: "Gorduras totais"
+        case .saturatedFat: "Gorduras saturadas"
+        case .transFat: "Gorduras trans"
+        case .fiber: "Fibra alimentar"
+        case .sodium: "Sódio"
+        case .calcium: "Cálcio"
+        case .iron: "Ferro"
+        case .potassium: "Potássio"
+        case .magnesium: "Magnésio"
+        case .zinc: "Zinco"
+        case .vitaminA: "Vitamina A"
+        case .vitaminC: "Vitamina C"
+        case .vitaminD: "Vitamina D"
+        case .vitaminB12: "Vitamina B12"
+        case .cholesterol: "Colesterol"
+        case .leucine: "Leucina"
+        }
+    }
+
+    public var unit: String {
+        switch self {
+        case .kcal: "kcal"
+        case .sodium, .calcium, .iron, .potassium, .magnesium, .zinc, .vitaminC, .cholesterol: "mg"
+        case .vitaminA, .vitaminD, .vitaminB12: "µg"
+        default: "g"
+        }
+    }
+
+    public var group: Group {
+        switch self {
+        case .kcal: .energia
+        case .sodium, .calcium, .iron, .potassium, .magnesium, .zinc,
+             .vitaminA, .vitaminC, .vitaminD, .vitaminB12, .cholesterol: .micro
+        default: .macro
+        }
+    }
+
+    /// Sódio, açúcar adicionado e gorduras ruins são limites máximos, não metas.
+    public var isUpperLimit: Bool {
+        [.sodium, .addedSugars, .saturatedFat, .transFat].contains(self)
+    }
+
+    /// Valores diários de referência para adultos (ANVISA, IN 75/2020, Anexo II).
+    public var dailyReference: Double? {
+        switch self {
+        case .fiber: 25
+        case .sodium: 2000
+        case .calcium: 1000
+        case .iron: 14
+        case .potassium: 3500
+        case .magnesium: 420
+        case .zinc: 11
+        case .vitaminA: 800
+        case .vitaminC: 100
+        case .vitaminD: 15
+        case .vitaminB12: 2.4
+        default: nil
+        }
+    }
+}
+
+public typealias Nutrients = [NutrientKey: Double]
+
+public extension Dictionary where Key == NutrientKey, Value == Double {
+    /// Escala valores por 100 g para a quantidade consumida.
+    func scaled(toGrams grams: Double) -> Nutrients {
+        let factor = grams / 100
+        return compactMapValues { $0.isFinite ? $0 * factor : nil }
+    }
+
+    static func sum(_ list: [Nutrients]) -> Nutrients {
+        var out: Nutrients = [:]
+        for n in list {
+            for (k, v) in n where v.isFinite { out[k, default: 0] += v }
+        }
+        return out
+    }
+
+    /// Energia pelos fatores de Atwater, usada quando o rótulo não traz kcal.
+    var atwaterKcal: Double {
+        (self[.protein] ?? 0) * 4 + (self[.carbs] ?? 0) * 4 + (self[.fat] ?? 0) * 9
+    }
+}
+
+/// "12,5 g", "1.250 kcal", "–" quando não há valor.
+public func formatAmount(_ value: Double?, unit: String) -> String {
+    guard let value, value.isFinite else { return "–" }
+    let digits = value >= 100 || unit == "kcal" ? 0 : value >= 1 ? 1 : 2
+    return "\(formatNumber(value, digits: digits)) \(unit)"
+}
+
+public func formatNumber(_ value: Double, digits: Int = 0) -> String {
+    let f = NumberFormatter()
+    f.locale = Locale(identifier: "pt_BR")
+    f.numberStyle = .decimal
+    f.maximumFractionDigits = digits
+    f.minimumFractionDigits = 0
+    return f.string(from: NSNumber(value: value)) ?? String(value)
+}

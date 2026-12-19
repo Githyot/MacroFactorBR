@@ -144,6 +144,7 @@ Este é um projeto independente, sem vínculo com MacroFactor, Hevy ou qualquer 
 
 - Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição, NEPA/UNICAMP. Dados em CSV via [raulfdm/taco-api](https://github.com/raulfdm/taco-api) (MIT).
 - Produtos industrializados via [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
+- Produtos vendidos no Brasil da [Open Food Facts](https://world.openfoodfacts.org) (© colaboradores da Open Food Facts, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), recortados por `scripts/off/build_br.py` e levados dentro do app iPhone para busca e código de barras sem internet (`apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/off-br.tsv.gz`). Para atualizar: rodar o fluxo "Base Open Food Facts (Brasil)" e copiar o arquivo da branch `off-data`.
 - Imagens dos exercícios do [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense), carregadas direto do repositório original.
 
 ## Licença

@@ -1,0 +1,91 @@
+{
+  "fill" : {
+    "automatic-gradient" : "srgb:0.25098,0.52157,0.96078,1.00000"
+  },
+  "fill-specializations" : [
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
+    }
+  ],
+  "groups" : [
+    {
+      "name" : "Frente",
+      "layers" : [
+        {
+          "name" : "Chevron",
+          "image-name" : "Chevron.svg",
+          "glass" : true,
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "srgb:0.38039,0.64706,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.25
+      },
+      "position" : {
+        "scale" : 1,
+        "translation-in-points" : [0, -100]
+      }
+    },
+    {
+      "name" : "Fundo",
+      "layers" : [
+        {
+          "name" : "Chevron de trás",
+          "image-name" : "ChevronBack.svg",
+          "glass" : true,
+          "opacity" : 0.6,
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "srgb:0.38039,0.64706,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.4
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      },
+      "position" : {
+        "scale" : 1,
+        "translation-in-points" : [0, -100]
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}

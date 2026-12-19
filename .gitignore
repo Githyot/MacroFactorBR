@@ -64,4 +64,17 @@ yarn-error.*
 # Sistema
 .DS_Store
 Thumbs.db
+
+# App de iPhone em Swift (apple/)
+apple/build/
+apple/build-device/
+apple/Payload/
+apple/HeavyFactorCore/.build/
+apple/HeavyFactorCore/.swiftpm/
+xcuserdata/
+
+# Animações próprias: prévia gerada por scripts/motions/build.py --preview
+scripts/motions/preview/index.html
+__pycache__/
+
 deno.lock
