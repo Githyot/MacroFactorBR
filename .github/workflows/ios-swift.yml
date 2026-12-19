@@ -73,6 +73,9 @@ jobs:
           codesign --force --sign - --entitlements HeavyFactor/HeavyFactor.entitlements \
             --timestamp=none Payload/HeavyFactor.app
           codesign -d --entitlements - Payload/HeavyFactor.app
+          # Ícone Liquid Glass (AppIcon.icon do Icon Composer): confere se entrou no app.
+          plutil -p Payload/HeavyFactor.app/Info.plist | grep -A8 CFBundleIcons || echo "AVISO: sem CFBundleIcons"
+          xcrun assetutil --info Payload/HeavyFactor.app/Assets.car | grep -iE '"Name" : "AppIcon|IconImageStack|Appearance' | sort | uniq -c | head -20 || true
           zip -qry HeavyFactor-unsigned.ipa Payload
           unzip -tq HeavyFactor-unsigned.ipa
           ls -lh HeavyFactor-unsigned.ipa
