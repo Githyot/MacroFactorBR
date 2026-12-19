@@ -42,7 +42,7 @@ export const MUSCLES = [
   ['tibial', 'shin', 0.08, 0.86, 40, 30, 0.06],
 ];
 // Glúteos ficam numa peça própria (atrás do quadril), para aparecerem por cima das coxas vistos de costas.
-const GLUTES = [['gluteos', 'torso', -0.3, 0.2, 145, 33, 0.14], ['gluteos', 'torso', -0.3, 0.2, -145, 33, 0.14]];
+const GLUTES = [['gluteos', 'torso', -0.16, 0.2, 145, 33, 0.1], ['gluteos', 'torso', -0.16, 0.2, -145, 33, 0.1]];
 
 // ---------- vetores ----------
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -106,6 +106,16 @@ function circle(c, p, r, fill, stroke, lw) {
   if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
 }
 
+// Envoltória convexa (cadeia monótona)
+function hull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
 // Superfície de um segmento: ponto (u, ângulo) e janela visível
 function surface(S, u, a, bul) {
   const k = 1 + bul;
@@ -122,14 +132,16 @@ function patch(c, S, cam, mus, tone, gap) {
   const beta = (Math.atan2(dot(Rv, cam.toCam) / S.rL(um), dot(F, cam.toCam) / S.rA(um)) * 180) / Math.PI;
   let d = a0 - beta; d = ((d + 540) % 360) - 180;
   const N = 8, left = [], right = [];
-  let any = false;
+  let widest = 0;
   for (let i = 0; i <= N; i++) {
-    const t = i / N, u = u0 + (u1 - u0) * t, half = hw * Math.pow(Math.sin(Math.PI * t), 0.5), b = bul * Math.sin(Math.PI * t);
+    const t = i / N, u = u0 + (u1 - u0) * t, half = hw * Math.pow(Math.sin(Math.PI * t), 0.5);
     let lo = Math.max(d - half, -88), hi = Math.min(d + half, 88);
-    if (lo > hi) { if (d > 0) { lo = hi = 88; } else { lo = hi = -88; } } else if (hi - lo > 1) any = true;
+    if (lo > hi) { if (d > 0) { lo = hi = 88; } else { lo = hi = -88; } } else widest = Math.max(widest, hi - lo);
+    // estufado some perto da borda da silhueta, para o músculo não "vazar" do contorno
+    const b = bul * Math.sin(Math.PI * t) * Math.max(0, Math.cos(rad((lo + hi) / 2)));
     left.push(cam.p(surface(S, u, beta + lo, b))); right.push(cam.p(surface(S, u, beta + hi, b)));
   }
-  if (!any) return;
+  if (widest < 14) return;
   const q = left.concat(right.reverse());
   polyPath(c, q, true); c.fillStyle = tone(id); c.fill(); c.strokeStyle = gap; c.lineWidth = 0.7; c.stroke();
   if (kind === 'abs') {
@@ -186,11 +198,10 @@ function bodyPieces(P, cam, muscles, out) {
   out.push({ z: tz, draw: (c) => {
     // pescoço e silhueta do tronco (fatias elípticas)
     capsule2(c, cam.p(sh), cam.p(P.neck), 5, 4.6, S.gap);
-    c.fillStyle = S.gap;
-    for (let u = -0.15; u <= 1.081; u += 0.0825) {
-      const q = []; for (let a = 0; a < 360; a += 24) q.push(cam.p(surface(St, u, a, 0.02)));
-      polyPath(c, q, false); c.fill();
-    }
+    // silhueta única: envoltória convexa das fatias (fatias soltas deixavam frestas vistas de lado)
+    const all = [];
+    for (let u = -0.15; u <= 1.081; u += 0.0825) for (let a = 0; a < 360; a += 15) all.push(cam.p(surface(St, u, a, 0.02)));
+    c.fillStyle = S.gap; polyPath(c, hull(all), false); c.fill();
     for (const m of MUSCLES) if (m[1] === 'torso') patch(c, St, cam, m, toneFor(false), S.gap);
   } });
   const gz = cam.depth(add(hip, Fh, -9));

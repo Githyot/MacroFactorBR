@@ -9,7 +9,7 @@ def _(m):
     m.timeline(p, hold(p, 1.0))
 
 
-@ex("supino-reto-barra")
+@ex("supino-reto-barra", cam=35)
 def _(m):
     bench(m, -78, 42, 44)
     base = {"hip": (22, 56), "lean": -90, "head": 0, **legs({"ankle": (60, STAND_ANKLE_Y), "foot": 0, "w": 24})}
@@ -36,7 +36,7 @@ def _(m):
     lift(m, top, bot, concentric_first=False)
 
 
-@ex("agachamento-livre")
+@ex("agachamento-livre", cam=35)
 def _(m):
     def bar(P):
         return add(P["sh"], anterior(P), -9)
@@ -51,7 +51,7 @@ def _(m):
     lift(m, top, bot, concentric_first=False)
 
 
-@ex("levantamento-terra")
+@ex("levantamento-terra", cam=35)
 def _(m):
     barbell(m)
     ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13})
@@ -61,7 +61,7 @@ def _(m):
     m.timeline(bot, (midp, 0.55, "in"), (top, 0.55, "out"), hold(top, 0.5), (midp, 1.0, "io"), (bot, 1.0, "io"), hold(bot, 0.5))
 
 
-@ex("rosca-direta")
+@ex("rosca-direta", cam=35)
 def _(m):
     barbell(m, plate=16)
     bot = standing(head=-6, **arms({"sh": 4, "abd": 6, "el": 8}))
@@ -69,7 +69,7 @@ def _(m):
     lift(m, bot, top)
 
 
-@ex("remada-curvada")
+@ex("remada-curvada", cam=35)
 def _(m):
     barbell(m)
     lean = 58
@@ -166,7 +166,7 @@ def _(m):
     lift(m, top, bot, top=0.5)
 
 
-@ex("stiff")
+@ex("stiff", cam=35)
 def _(m):
     barbell(m)
     ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 12})

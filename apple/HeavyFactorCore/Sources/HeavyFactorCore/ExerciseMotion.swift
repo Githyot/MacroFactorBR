@@ -177,8 +177,8 @@ enum Anatomy {
         .init(id: "tibial", seg: "shin", u0: 0.08, u1: 0.86, angle: 40, halfWidth: 30, bulge: 0.06),
     ]
     static let glutes: [MusclePatch] = [
-        .init(id: "gluteos", seg: "torso", u0: -0.3, u1: 0.2, angle: 145, halfWidth: 33, bulge: 0.14),
-        .init(id: "gluteos", seg: "torso", u0: -0.3, u1: 0.2, angle: -145, halfWidth: 33, bulge: 0.14),
+        .init(id: "gluteos", seg: "torso", u0: -0.16, u1: 0.2, angle: 145, halfWidth: 33, bulge: 0.1),
+        .init(id: "gluteos", seg: "torso", u0: -0.16, u1: 0.2, angle: -145, halfWidth: 33, bulge: 0.1),
     ]
 
     static func table(_ xs: [Double], _ ys: [Double], _ x: Double) -> Double {
@@ -322,16 +322,18 @@ private struct Builder {
         d = (d + 540).truncatingRemainder(dividingBy: 360) - 180
         let n = 8
         var left: [P2] = [], right: [P2] = []
-        var any = false
+        var widest = 0.0
         for i in 0...n {
             let t = Double(i) / Double(n), u = m.u0 + (m.u1 - m.u0) * t
-            let half = m.halfWidth * pow(sin(.pi * t), 0.5), bul = m.bulge * sin(.pi * t)
+            let half = m.halfWidth * pow(sin(.pi * t), 0.5)
             var lo = max(d - half, -88), hi = min(d + half, 88)
-            if lo > hi { lo = d > 0 ? 88 : -88; hi = lo } else if hi - lo > 1 { any = true }
+            if lo > hi { lo = d > 0 ? 88 : -88; hi = lo } else { widest = max(widest, hi - lo) }
+            // estufado some perto da borda da silhueta, para o músculo não "vazar" do contorno
+            let bul = m.bulge * sin(.pi * t) * max(0, cos((lo + hi) / 2 * .pi / 180))
             left.append(s(S.surface(u, beta + lo, bul)))
             right.append(s(S.surface(u, beta + hi, bul)))
         }
-        guard any else { return [] }
+        guard widest >= 14 else { return [] }
         var out: [MotionShape] = [.poly(left + right.reversed(), fill: tone(m.id, far), stroke: gap, lineWidth: 0.7 * scale, smooth: true, alpha: 1)]
         if m.abs {
             var ls: [(P2, P2)] = []
@@ -383,12 +385,14 @@ private struct Builder {
                           rL: { u in Anatomy.table(Anatomy.torsoU, Anatomy.torsoL, u) })
         let tz = center - 3
         var torso: [MotionShape] = [capsule(sh, pt("neck"), 5, 4.6, MotionPalette.gap)]
+        // silhueta única: envoltória convexa das fatias (fatias soltas deixavam frestas vistas de lado)
+        var ring: [P2] = []
         var u = -0.15
         while u <= 1.081 {
-            let ring = stride(from: 0.0, to: 360, by: 24).map { a in s(seg.surface(u, a, 0.02)) }
-            torso.append(.poly(ring, fill: MotionPalette.gap, stroke: nil, lineWidth: 0, smooth: false, alpha: 1))
+            ring += stride(from: 0.0, to: 360, by: 15).map { a in s(seg.surface(u, a, 0.02)) }
             u += 0.0825
         }
+        torso.append(.poly(convexHull(ring), fill: MotionPalette.gap, stroke: nil, lineWidth: 0, smooth: false, alpha: 1))
         for m in Anatomy.muscles where m.seg == "torso" { torso += patch(seg, m, far: false, gap: MotionPalette.gap) }
         pieces.append(Piece(z: tz, shapes: torso))
         let gz = cam.depth(hip + fh * -9)
@@ -475,4 +479,21 @@ extension MotionLibrary {
         secondary.subtract(primary)
         return (primary, secondary)
     }
+}
+
+/// Envoltória convexa (cadeia monótona) dos pontos da tela.
+func convexHull(_ pts: [P2]) -> [P2] {
+    let p = pts.sorted { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
+    guard p.count > 2 else { return p }
+    func cr(_ o: P2, _ a: P2, _ b: P2) -> Double { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+    var lo: [P2] = [], up: [P2] = []
+    for q in p {
+        while lo.count >= 2 && cr(lo[lo.count - 2], lo[lo.count - 1], q) <= 0 { lo.removeLast() }
+        lo.append(q)
+    }
+    for q in p.reversed() {
+        while up.count >= 2 && cr(up[up.count - 2], up[up.count - 1], q) <= 0 { up.removeLast() }
+        up.append(q)
+    }
+    return Array(lo.dropLast() + up.dropLast())
 }

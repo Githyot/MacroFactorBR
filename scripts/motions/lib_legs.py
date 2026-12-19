@@ -171,7 +171,7 @@ def _(m):
         p = {"hip": (hip[0], hip[1]), "lean": -thigh_a, "head": head,
              **legs({"ankle": an, "foot": -25, "w": 11, "pole": (0, 1, 0.1)}),
              "armR": {"sh": 60, "abd": 10, "el": 20},
-             "armL": {"hand": (-30, 100, -26), "pole": (-0.2, -1, 0.3)}}
+             "armL": {"hand": (-30, hip[1] + 22, -26), "pole": (-0.5, -0.6, 0.6)}}
         return p
     top, bot = pose(4, 2, 0), pose(62, 30, 20)
     lift(m, top, bot, concentric_first=False)
@@ -421,10 +421,10 @@ def _(m):
 
 
 def quadruped():
-    hip = (0, 48)
-    sh = (49, 58)
+    hip = (0, 52)
+    sh = (49, 61)
     lean = math.degrees(math.atan2(sh[0] - hip[0], sh[1] - hip[1]))
-    k = {"hip": lean, "knee": 92, "pf": 30}
+    k = {"hip": lean, "knee": 92, "pf": 75}
     return {"hip": hip, "lean": lean, "head": -lean + 70, **legs(k),
             **arms({"hand": (sh[0] + 2, 0.5), "w": 20, "pole": (-1, -0.2, 0.2)})}, lean
 
@@ -459,11 +459,11 @@ def _(m):
     lift(m, a, b, top=0.6)
 
 
-def abductor(m, out=True, lean=-12):
+def abductor(m, out=True, lean=-12, hipflex=84):
     hip = (0, 58)
     seat(m, hip, lean)
     base = {"hip": hip, "lean": lean, "head": 0, **arms({"sh": 30, "abd": 20, "el": 50})}
-    o, i = {"hip": 84, "abd": 42, "knee": 85, "pf": 0}, {"hip": 84, "abd": 4, "knee": 85, "pf": 0}
+    o, i = {"hip": hipflex, "abd": 42, "knee": 85, "pf": 0}, {"hip": hipflex, "abd": 4, "knee": 85, "pf": 0}
     a, b = (merge(base, **legs(i)), merge(base, **legs(o))) if out else (merge(base, **legs(o)), merge(base, **legs(i)))
     sgn = 1 if out else -1
     for s in ("R", "L"):
@@ -475,7 +475,7 @@ def abductor(m, out=True, lean=-12):
 
 
 ex("cadeira-abdutora", cam=90)(lambda m: abductor(m))
-ex("cadeira-abdutora-inclinada", cam=90)(lambda m: abductor(m, lean=30))
+ex("cadeira-abdutora-inclinada", cam=90)(lambda m: abductor(m, lean=30, hipflex=114))
 ex("cadeira-adutora", cam=90)(lambda m: abductor(m, out=False))
 
 
@@ -490,7 +490,7 @@ def _(m):
     def pose(a, arm):
         hip = add(kn, (math.sin(math.radians(a)), math.cos(math.radians(a))), L["thigh"])
         return {"hip": (hip[0], hip[1]), "lean": a, "head": 0, **arms(arm),
-                **legs({"ankle": an, "foot": -95, "w": 11, "pole": (0, 1, 0)})}
+                **legs({"ankle": an, "foot": 175, "w": 11, "pole": (0, 1, 0)})}
     top = pose(0, {"sh": 30, "abd": 8, "el": 90})
     bot = pose(62, {"sh": 75, "abd": 14, "el": 40})
     m.timeline(top, (bot, 2.6, "in"), hold(bot, 0.2), (top, 1.2, "io"), hold(top, 0.5))
@@ -503,7 +503,7 @@ def _(m):
         c = (shp[1] - hip_y) / L["torso"]
         lean = -math.degrees(math.acos(max(-1, min(1, c))))
         return {"shAt": shp, "lean": lean, "head": 60, **legs({"ankle": ank, "foot": 70, "w": 9, "pole": (0, 1, 0)}),
-                **arms({"hand": (shp[0] + 30, 2), "w": 30, "pole": (0, -1, 0.5)})}
+                **arms({"hand": (shp[0] + 30, 2), "w": 30, "pole": (0, 0, 1)})}
     a = pose(30, (76, 26))
     b = pose(34, (44, 26))
     m.extra("bl", lambda P: add(mid(P["heR"], P["heL"]), (2, -14, 0)))
@@ -566,7 +566,7 @@ def bridge(m, frog=False, bar=True):
             return merge(p, **arms({"hand": (h[0], h[1]), "w": 30, "pole": (0.3, 1, 1)}))
         bot, top = hands(bot), hands(top)
     else:
-        arm = {"hand": (shp[0] + 34, 2), "w": 28, "pole": (0, -1, 0.5)}
+        arm = {"hand": (shp[0] + 34, 2), "w": 28, "pole": (0, 0, 1)}
         bot, top = merge(bot, **arms(arm)), merge(top, **arms(arm))
     lift(m, bot, top, top=0.7)
 

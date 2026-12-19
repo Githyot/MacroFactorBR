@@ -41,7 +41,7 @@ def pulldown(m, w_top=38, w_bot=36, pole_bot=(-1, -0.3, 0.6), behind=False, unil
 
 ex("puxada-pegada-aberta", cam=-90)(lambda m: pulldown(m, 46, 44, (-1, -0.2, 0.9)))
 ex("puxada-supinada", cam=-90)(lambda m: pulldown(m, 18, 18, (-1, -0.6, 0.15)))
-ex("puxada-triangulo", cam=-35)(lambda m: pulldown(m, 6, 6, (-1, -0.4, 0.15), close=True))
+ex("puxada-triangulo", cam=-35)(lambda m: pulldown(m, 6, 6, (-0.4, 0.8, 0.35), close=True))
 ex("puxada-neutra", cam=-35)(lambda m: pulldown(m, 10, 10, (-1, -0.4, 0.2), close=True))
 ex("puxada-nuca", cam=-90)(lambda m: pulldown(m, 42, 40, (-1, 0.2, 0.9), behind=True))
 ex("puxada-unilateral-polia", cam=-35)(lambda m: pulldown(m, 22, 20, (-1, -0.5, 0.3), unilateral=True))
@@ -93,8 +93,8 @@ def pullup(m, w=30, pole=(-1, -0.2, 0.9), assisted=False, weighted=False):
 
 
 ex("barra-fixa", cam=-90)(lambda m: pullup(m))
-ex("barra-fixa-supinada", cam=-35)(lambda m: pullup(m, 16, (-1, -0.6, 0.2)))
-ex("barra-fixa-neutra", cam=-35)(lambda m: pullup(m, 12, (-1, -0.5, 0.25)))
+ex("barra-fixa-supinada", cam=-35)(lambda m: pullup(m, 16, (-0.4, 0.8, 0.45)))
+ex("barra-fixa-neutra", cam=-35)(lambda m: pullup(m, 12, (-0.4, 0.8, 0.35)))
 ex("barra-fixa-assistida", cam=-35)(lambda m: pullup(m, assisted=True))
 ex("barra-fixa-lastro", cam=-35)(lambda m: pullup(m, weighted=True))
 
@@ -117,7 +117,7 @@ def _(m):
 def bent_row(m, equip="barra", lean=58, w=None, supinated=False, pendlay=False):
     base = standing(hip=(-18, 80), lean=lean, head=-30, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13}))
     if pendlay:
-        base = merge(base, hip=(-26, 70), lean=84, head=-40)
+        base = merge(base, hip=(-30, 76), lean=84, head=-40)
         lean = 84
     if equip in ("barra", "smith"):
         barbell(m)
@@ -214,7 +214,7 @@ def cable_row(m, w=6, wide=False, unilateral=False, elastic=False):
     if wide:
         ha, hb, pole = (sh_a[0] + 54, sh_a[1] - 8), (sh_b[0] + 10, sh_b[1] - 12), (0.3, -0.4, 1)
     else:
-        ha, hb, pole = (sh_a[0] + 54, sh_a[1] - 10), (sh_b[0] + 8, sh_b[1] - 30), (0, -1, 0.15)
+        ha, hb, pole = (sh_a[0] + 54, sh_a[1] - 10), (sh_b[0] + 8, sh_b[1] - 30), (-1, -0.5, 0.3)
     a = merge(a, **arms({"hand": ha, "w": w, "pole": pole}))
     b = merge(b, **arms({"hand": hb, "w": w, "pole": pole}))
     if unilateral:
@@ -396,7 +396,7 @@ def _(m):
 
 def back_ext(m, plate=False):
     hip = (0, 80)
-    ank = (-57, 18)
+    ank = (-59, 18)
     T0 = norm(sub(hip, ank))
     lean_line = math.degrees(math.atan2(T0[0], T0[1]))
     slab(m, add(hip, (-6, -16, 0)), add(hip, (6, -4, 0)), t=8, w=40, z="back")
@@ -404,7 +404,7 @@ def back_ext(m, plate=False):
     tube(m, [(hip[0] - 2, hip[1] - 18, 0), (ank[0] - 4, 1.5, 0), (ank[0] - 4, ank[1] - 8, 0)], r=2.4, z="back")
     lg = legs({"ankle": ank, "foot": lean_line + 70, "w": 11})
     ar = {"sh": 40, "abd": 4, "el": 140} if plate else {"sh": 30, "abd": 30, "el": 150}
-    bot = {"hip": hip, "lean": 150, "head": 0, **lg, **arms(ar)}
+    bot = {"hip": hip, "lean": 128, "head": 0, **lg, **arms(ar)}
     top = {"hip": hip, "lean": lean_line - 4, "head": 0, **lg, **arms(ar)}
     if plate:
         plate_at(m, "bep", lambda P: add(mid(P["haR"], P["haL"]), anterior(P), 4), lambda P: anterior(P), r=14)

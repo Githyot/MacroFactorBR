@@ -210,7 +210,13 @@ def leg(hp, T, A, R, side, spec):
     if "ankle" in spec:
         a = spec["ankle"]
         tgt = (a[0], a[1], a[2]) if len(a) == 3 else (a[0], a[1], side * spec.get("w", L["hipw"]))
-        pole = _frame_vec(spec.get("pole", (0.0, 1.0, 0.15)), T, A, out)
+        if "pole" in spec:
+            pole = _frame_vec(spec["pole"], T, A, out)
+        else:
+            # padrão: joelho para a frente do peito; com o tronco muito inclinado (peito para baixo),
+            # para a frente no chão, senão o joelho dobraria para baixo/trás
+            fwd = A if A[1] > -0.5 else norm((T[0], 0.0, T[2]))
+            pole = norm(add(fwd, out, 0.15))
         kn, an, p = ik(hp, tgt, L["thigh"], L["shin"], pole)
         u = norm(sub(kn, hp)); s = norm(sub(an, kn))
         wt = p
@@ -266,6 +272,54 @@ def solve(pose):
     return P
 
 
+# ---------- mistura de modos ----------
+
+def _mode(spec):
+    if "toe" in spec:
+        return "toe"
+    if "hand" in spec or "ankle" in spec:
+        return "ik"
+    return "ang"
+
+def to_ik(pose, key, P=None):
+    """Troca a perna/braço de ângulos (ou ponta do pé) por alvo + polo equivalentes, para interpolar sem saltos."""
+    P = P or solve(pose)
+    s = key[-1]
+    side = 1 if s == "R" else -1
+    T, A, R = torso_frame(pose)
+    spec = dict(pose[key])
+    if key.startswith("arm"):
+        tw = pose.get("twist", 0)
+        Rs = rot(R, T, tw) if tw else R
+        As = rot(A, T, tw) if tw else A
+        root, mid_, end = P["sh" + s], P["el" + s], P["ha" + s]
+        frame = (T, As, mul(Rs, side))
+        tgt_key = "hand"
+    else:
+        root, mid_, end = P["hp" + s], P["kn" + s], P["an" + s]
+        frame = (T, A, mul(R, side))
+        tgt_key = "ankle"
+        f = sub(P["to" + s], P["he" + s])
+        spec["foot"] = math.degrees(math.atan2(f[1], f[0] if abs(f[0]) > 1e-6 else 1e-6))
+        spec["toeout"] = 0
+    w = perp(sub(mid_, root), norm(sub(end, root)))
+    spec = {k: v for k, v in spec.items() if k in ("foot", "toeout")}
+    spec[tgt_key] = tuple(end)
+    spec["pole"] = tuple(dot(w, e) for e in frame)
+    return dict(pose, **{key: spec})
+
+def match_modes(a, b):
+    """Duas poses-chave seguidas com o mesmo membro em modos diferentes: converte para alvo (IK)."""
+    for key in ("armR", "armL", "legR", "legL"):
+        ma, mb = _mode(a[key]), _mode(b[key])
+        if ma != mb:
+            if ma != "ik":
+                a = to_ik(a, key)
+            if mb != "ik":
+                b = to_ik(b, key)
+    return a, b
+
+
 # ---------- exercícios ----------
 
 class Motion:
@@ -301,6 +355,7 @@ class Motion:
         durs = [d for _, d, _ in self.phases]
         eases = [e for _, _, e in self.phases]
         n = max(2, round(sum(durs) * FPS))
+        pairs = [match_modes(poses[k], poses[k + 1]) for k in range(len(durs))]
         frames, names = [], None
         for i in range(n):
             t = i / FPS
@@ -308,7 +363,8 @@ class Motion:
             for k, d in enumerate(durs):
                 if t < acc + d or k == len(durs) - 1:
                     local = 0 if d == 0 else min(1.0, (t - acc) / d)
-                    pose = lerp(poses[k], poses[k + 1], ease(local, eases[k]))
+                    pa, pb = pairs[k]
+                    pose = lerp(pa, pb, ease(local, eases[k]))
                     break
                 acc += d
             P = solve(pose)

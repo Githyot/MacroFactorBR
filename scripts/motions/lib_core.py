@@ -104,7 +104,7 @@ def _(m):
 
 # ---------- pranchas e apoios ----------
 
-def plank_body(sh_y, hand_x=None, ank=(0, 12), foot=-95):
+def plank_body(sh_y, hand_x=None, ank=(0, 18), foot=-95):
     Ll = L["thigh"] + L["shin"] - 0.6
     s = (sh_y - ank[1]) / (Ll + L["torso"])
     phi = math.degrees(math.asin(max(-0.95, min(0.95, s))))
@@ -127,13 +127,13 @@ def _(m):
         return {"hip": (0, hy, 0), "lean": 0, "roll": roll, "head": 0,
                 "legR": {"hip": 0, "abd": 2, "knee": 0, "pf": 10}, "legL": {"hip": 0, "abd": 0, "knee": 0, "pf": 10},
                 "armR": {"sh": 0, "abd": 10, "el": 60}, "armL": {"sh": 0, "abd": 92, "el": 90, "rot": 90}}
-    a, b = pose(76, 26), pose(80, 21)
+    a, b = pose(76, 32), pose(80, 27)
     m.timeline(a, (b, 1.6, "io"), (a, 1.6, "io"))
 
 
 @ex("mountain-climber", cam=35)
 def _(m):
-    p = plank_body(58, ank=(0, 12))
+    p = plank_body(58, ank=(0, 18))
     sh, *_ = sh_of(p)
     p = merge(p, **arms({"hand": (sh[0], 4), "w": 22, "pole": (-1, 0, 0.3)}))
     up = {"ankle": (p["hip"][0] - 4, 26), "foot": -60, "w": 9, "pole": (0, 1, 0)}
@@ -143,14 +143,18 @@ def _(m):
 
 @ex("abdominal-trx", cam=0)
 def _(m):
+    """Canivete no TRX: prancha alta com os pés nas alças; os joelhos vêm até o peito e voltam."""
     hand = (0, 3)
     shp = (0, 60)
-    def pose(lean, ank):
-        return {"shAt": shp, "lean": lean, "head": 10, **arms({"hand": hand, "w": 20, "pole": (-1, 0, 0.2)}),
-                **legs({"ankle": ank, "foot": -95, "w": 9, "pole": (0, 1, 0)})}
-    a = pose(96, (-85, 44))
-    b = pose(128, (-32, 50))
-    m.fix("trxA", (-70, 210, 0))
+    def pose(lean, ank, knee_pole):
+        return {"shAt": shp, "lean": lean, "head": 10, **arms({"hand": hand, "w": 20, "pole": (-1, 0, 0.3)}),
+                **legs({"ankle": ank, "foot": -100, "w": 9, "pole": knee_pole})}
+    T = norm((135, 16, 0))
+    lean0 = math.degrees(math.atan2(T[0], T[1]))
+    ank0 = add(shp, T, -(L["torso"] + L["thigh"] + L["shin"] - 2))
+    a = pose(lean0, (ank0[0], ank0[1]), (0, 1, 0))
+    b = pose(122, (-50, 50), (0.85, -0.53, 0))
+    m.fix("trxA", (ank0[0] + 20, 215, 0))
     m.prop("tube", p=["trxA", "anR"], r=0.8, c="cable"); m.prop("tube", p=["trxA", "anL"], r=0.8, c="cable")
     lift(m, a, b, top=0.4)
 
@@ -160,7 +164,7 @@ def _(m):
     kn = (0, 5)
     an = (-40, 7)
     def pose(hip, lean, hand_x):
-        return {"hip": hip, "lean": lean, "head": 10, **legs({"ankle": an, "foot": -95, "w": 11, "pole": (0, 1, 0)}),
+        return {"hip": hip, "lean": lean, "head": 10, **legs({"ankle": an, "foot": 175, "w": 11, "pole": (0, 1, 0)}),
                 **arms({"hand": (hand_x, 9), "w": 14, "pole": (-1, -0.5, 0.2)})}
     a = pose((4, 49), 62, 44)
     b = pose((26, 38), 80, 96)
@@ -174,7 +178,7 @@ def _(m):
     an = (-40, 7)
     tower(m, 40)
     def pose(hip, lean):
-        return {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": an, "foot": -95, "w": 13, "pole": (0, 1, 0)}),
+        return {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": an, "foot": 175, "w": 13, "pole": (0, 1, 0)}),
                 **arms({"sh": 160, "abd": 25, "el": 140})}
     a, b = pose((-2, 50), 16), pose((-8, 46), 72)
     m.extra("apc", lambda P: mid(P["haR"], P["haL"]))
@@ -413,7 +417,7 @@ def _(m):
     tube(m, [(-90, 14, 0), (70, 14, 0)], r=3, z="back")
     slab(m, (50, 18, 0), (58, 36, 0), t=3, w=30, c="steel", z="back")
     m.prop("disc", at=m.fix("fly", (72, 40, 0)), n=None, r=18, hub=3, c="frame")
-    ft = legs({"ankle": (46, 28), "foot": 70, "w": 12, "pole": (0, 1, 0.1)})
+    ft = legs({"ankle": (46, 28), "foot": 70, "w": 12, "pole": (1, 0.4, 0.1)})
     catch = {"hip": (-8, 26), "lean": 28, "head": -6, **ft, **arms({"hand": (48, 50), "w": 16, "pole": (-1, -0.5, 0.4)})}
     drive = {"hip": (-58, 26), "lean": 6, "head": 0, **ft, **arms({"hand": (10, 52), "w": 16, "pole": (-1, -0.5, 0.4)})}
     finish = {"hip": (-62, 26), "lean": -22, "head": 6, **ft, **arms({"hand": (-36, 62), "w": 18, "pole": (-1, 0, 1)})}
@@ -446,12 +450,12 @@ def _(m):
 def front_rack(p, w=22):
     sh, T, A, R = sh_of(p)
     h = add(add(sh, A, 12), T, 2)
-    return merge(p, **arms({"hand": (h[0], h[1]), "w": w, "pole": (0.6, 1, 0.3)}))
+    return merge(p, **arms({"hand": (h[0], h[1]), "w": w, "pole": (-0.3, 1, 0.35)}))
 
 
 def overhead(p, w=30):
     sh, T, A, R = sh_of(p)
-    return merge(p, **arms({"hand": (sh[0] - 2, sh[1] + 57), "w": w, "pole": (-1, 0, 0.6)}))
+    return merge(p, **arms({"hand": (sh[0] - 2, sh[1] + 57), "w": w, "pole": (-0.1, 1, 0.6)}))
 
 
 SQ = legs({"ankle": (0, A0), "foot": 0, "w": 15, "toeout": 18, "pole": (0, 1, 0.2)})
@@ -485,10 +489,10 @@ def _(m):
 def _(m):
     barbell(m)
     ft = legs({"ankle": (0, A0), "foot": 0, "w": 13, "pole": (0, 1, 0.15)})
-    floor = standing(hip=(-22, 54), lean=55, head=-20, **ft, **arms({"hand": (4, 23), "w": 22}))
-    knee = standing(hip=(-16, 72), lean=36, head=-10, **ft, **arms({"hand": (6, 56), "w": 22}))
+    floor = standing(hip=(-22, 54), lean=55, head=-20, **ft, **arms({"hand": (4, 23), "w": 22, "pole": (-0.3, -0.5, 0.8)}))
+    knee = standing(hip=(-16, 72), lean=36, head=-10, **ft, **arms({"hand": (6, 56), "w": 22, "pole": (-0.3, -0.5, 0.8)}))
     ext = standing(hip=(-2, STAND_HIP_Y + 3), lean=-8, head=0, shrug=5,
-                   **legs({"ankle": (0, A0 + 6), "foot": -30, "w": 13}), **arms({"hand": (6, 100), "w": 22, "pole": (0.3, -1, 0.8)}))
+                   **legs({"ankle": (0, A0 + 6), "foot": -30, "w": 13}), **arms({"hand": (6, 100), "w": 22, "pole": (0.3, 0.1, 1)}))
     catch = front_rack(standing(hip=(-20, 66), lean=16, head=-4, **legs({"ankle": (0, A0), "foot": 0, "w": 17, "toeout": 18, "pole": (0, 1, 0.2)})))
     stand = front_rack(standing(hip=(-3, STAND_HIP_Y - 1), lean=4, **ft))
     m.timeline(floor, (knee, 0.5, "in"), (ext, 0.3, "out"), (catch, 0.25, "io"), hold(catch, 0.2), (stand, 0.7, "io"), hold(stand, 0.6),
@@ -529,10 +533,10 @@ def _(m):
     st = standing(**legs({"ankle": (0, A0), "foot": 0, "w": 13}))
     sq = standing(hip=(-20, 46), lean=52, head=0, **legs({"ankle": (0, A0), "foot": 0, "w": 15, "pole": (0, 1, 0.2)}),
                   **arms({"hand": (hx, 4), "w": 22, "pole": (-1, 0, 0.3)}))
-    pl = plank_body(58, ank=(-56, 12))
+    pl = plank_body(58, ank=(-56, 18))
     sh, *_ = sh_of(pl)
     dx = hx - sh[0]
-    pl = merge(pl, hip=(pl["hip"][0] + dx, pl["hip"][1]), legR=dict(pl["legR"], ankle=(-56 + dx, 12)), legL=dict(pl["legL"], ankle=(-56 + dx, 12)),
+    pl = merge(pl, hip=(pl["hip"][0] + dx, pl["hip"][1]), legR=dict(pl["legR"], ankle=(-56 + dx, 18)), legL=dict(pl["legL"], ankle=(-56 + dx, 18)),
                **arms({"hand": (hx, 4), "w": 24, "pole": (-1, 0, 0.6)}))
     air = merge(st, hip=(st["hip"][0], st["hip"][1] + 18), **legs({"ankle": (0, A0 + 18), "foot": -35, "w": 13}), **arms({"sh": 170, "abd": 14, "el": 8}))
     m.timeline(st, (sq, 0.5, "io"), (pl, 0.35, "io"), hold(pl, 0.3), (sq, 0.35, "io"), (st, 0.35, "out"), (air, 0.3, "out"), (st, 0.3, "in"), hold(st, 0.5))
