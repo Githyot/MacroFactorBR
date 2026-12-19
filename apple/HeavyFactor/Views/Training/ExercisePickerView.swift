@@ -118,7 +118,7 @@ struct CustomExerciseForm: View {
     }
 }
 
-/// Miniatura animada: alterna os 2 quadros do Free Exercise DB (como um GIF).
+/// Miniatura: o nosso boneco quando há animação própria; senão alterna os 2 quadros do Free Exercise DB.
 struct ExerciseThumb: View {
     var exercise: Exercise
     var size: CGFloat
@@ -126,7 +126,13 @@ struct ExerciseThumb: View {
 
     var body: some View {
         Group {
-            if let frames = exercise.frames, frames.count == 2 {
+            if let motion = MotionLibrary.motion(exercise.id) {
+                if animated {
+                    MotionPlayer(motion: motion, exercise: exercise, showControls: false)
+                } else {
+                    MotionStill(motion: motion, exercise: exercise, time: motion.dur * 0.35)
+                }
+            } else if let frames = exercise.frames, frames.count == 2 {
                 if animated {
                     TimelineView(.periodic(from: .now, by: 0.8)) { ctx in
                         let i = Int(ctx.date.timeIntervalSinceReferenceDate / 0.8) % 2

@@ -283,6 +283,13 @@ private struct ExerciseHowTo: View {
                 Button("Trocar animação", systemImage: "arrow.triangle.2.circlepath") { pickingAnimation = true }
                     .font(.caption)
             }
+            if MotionLibrary.body != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(lang == .pt ? "Músculos trabalhados" : "Muscles worked").font(.headline)
+                    MuscleMapView(exercise: exercise)
+                }
+                .glassCard()
+            }
             if let guide {
                 guideCard(guide)
             } else {
