@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import { Button, Card, colors, Field, Muted, styles, Title, ToggleRow, useTheme } from '../components/ui';
 import { todayIso } from '../domain/foods';
-import { hasBackend } from '../services/config';
+import { config, hasBackend } from '../services/config';
 import { shareText } from '../services/files';
 import { connectHealth, healthProviderName, isHealthAvailable } from '../services/health';
 import { supabase } from '../services/supabase';
@@ -121,6 +121,20 @@ export default function AccountScreen() {
           </>
         )}
       </Card>
+
+      {hasBackend ? (
+        <Card>
+          <Title>Claude</Title>
+          <Muted style={{ marginBottom: 8 }}>
+            Converse com o Claude sobre sua dieta e seus treinos: ele lê o diário, as metas, as pesagens e os treinos, e pode registrar refeições,
+            ajustar metas e criar rotinas quando você pedir. No Claude, vá em Configurações › Conectores › Adicionar conector personalizado e cole o
+            endereço abaixo. O login usa este mesmo e-mail{email ? '' : ' (entre na conta acima antes)'}.
+          </Muted>
+          <Text selectable style={{ color: colors.text, fontFamily: 'monospace', fontSize: 13 }}>
+            {`${config.supabaseUrl.replace(/\/$/, '')}/functions/v1/mcp`}
+          </Text>
+        </Card>
+      ) : null}
 
       {healthProviderName ? (
         <Card>

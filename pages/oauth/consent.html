@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>HeavyFactor · Conectar ao Claude</title>
+    <!--
+      Página de autorização do conector do HeavyFactor para o Claude (OAuth 2.1 do Supabase Auth).
+      O Supabase manda o navegador para cá com ?authorization_id=...; a pessoa entra com o código do
+      e-mail (mesma conta do app) e permite ou recusa. Sem authorization_id, a página lista os apps
+      conectados e permite desconectar.
+      config.js e supabase.js são gerados no deploy (.github/workflows/pages.yml).
+    -->
+    <style>
+      :root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --fg: #141414; --muted: #6b6b6b; --line: #e3e3e0; --accent: #1f6feb; --danger: #c0392b; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #0d0d0d; --card: #181818; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2a2a2a; --accent: #4c8dff; --danger: #ff6b5b; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; }
+      main { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px; }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      p { margin: 8px 0; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .logos { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-weight: 700; font-size: 18px; }
+      .logos span.dot { color: var(--muted); }
+      label { display: block; font-size: 14px; color: var(--muted); margin: 16px 0 6px; }
+      input { width: 100%; padding: 12px 14px; font-size: 17px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+      button { width: 100%; margin-top: 14px; padding: 13px; font-size: 16px; font-weight: 600; border-radius: 12px; border: 0; cursor: pointer; background: var(--accent); color: #fff; }
+      button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+      button.danger { background: transparent; color: var(--danger); border: 1px solid var(--line); width: auto; margin: 0; padding: 6px 12px; font-size: 14px; }
+      button:disabled { opacity: 0.6; cursor: default; }
+      ul { padding-left: 20px; margin: 10px 0; }
+      li { margin: 4px 0; }
+      .grant { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+      .error { color: var(--danger); font-size: 14px; min-height: 1em; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="logos"><span>HeavyFactor</span><span class="dot">⇄</span><span id="client-title">Claude</span></div>
+
+      <section id="loading"><p class="muted">Carregando…</p></section>
+
+      <section id="login" hidden>
+        <h1>Entre na sua conta</h1>
+        <p class="muted">Use o mesmo e-mail do app HeavyFactor. Vamos mandar um link de acesso.</p>
+        <form id="email-form">
+          <label for="email">E-mail</label>
+          <input id="email" type="email" autocomplete="email" required />
+          <button type="submit">Enviar link</button>
+        </form>
+        <form id="code-form" hidden>
+          <p>Abra o e-mail e toque no link <strong>neste mesmo navegador</strong>. Esta página continua sozinha.</p>
+          <label for="code">Ou, se o e-mail trouxe um código, digite aqui</label>
+          <input id="code" inputmode="numeric" autocomplete="one-time-code" required />
+          <button type="submit">Entrar</button>
+          <button type="button" class="secondary" id="other-email">Usar outro e-mail</button>
+        </form>
+      </section>
+
+      <section id="consent" hidden>
+        <h1>Permitir acesso?</h1>
+        <p><strong id="client-name"></strong> quer acessar sua conta do HeavyFactor (<span id="user-email"></span>).</p>
+        <p>Ele vai poder:</p>
+        <ul>
+          <li>ler seu perfil, metas, diário alimentar, pesagens, treinos, rotinas e suplementação;</li>
+          <li>registrar refeições e pesagens, ajustar metas e criar rotinas de treino, quando você pedir.</li>
+        </ul>
+        <p class="muted">Ao permitir, você volta para <span id="redirect-host"></span>. Dá para desconectar quando quiser nesta mesma página.</p>
+        <button id="approve">Permitir</button>
+        <button id="deny" class="secondary">Recusar</button>
+      </section>
+
+      <section id="manage" hidden>
+        <h1>Apps conectados</h1>
+        <p class="muted">Conta: <span id="manage-email"></span></p>
+        <div id="grants"></div>
+        <p id="no-grants" class="muted" hidden>Nenhum app conectado.</p>
+        <button id="sign-out" class="secondary">Sair</button>
+      </section>
+
+      <p id="error" class="error" role="alert"></p>
+    </main>
+
+    <script src="../supabase.js"></script>
+    <script src="../config.js"></script>
+    <script>
+      (function () {
+        const $ = (id) => document.getElementById(id);
+        const show = (id) => ['loading', 'login', 'consent', 'manage'].forEach((s) => ($(s).hidden = s !== id));
+        const fail = (msg) => ($('error').textContent = msg || '');
+        const cfg = window.HEAVYFACTOR || {};
+        if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || !window.supabase) {
+          show('');
+          fail('Página sem configuração do servidor. Veja docs/conector-claude.md.');
+          return;
+        }
+        const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit' } });
+        const authorizationId = new URLSearchParams(location.search).get('authorization_id');
+
+        // Só seguimos redirecionamentos http(s) devolvidos pelo próprio Supabase.
+        function go(url) {
+          try {
+            const u = new URL(url);
+            if (u.protocol === 'https:' || u.protocol === 'http:') return location.assign(u.href);
+          } catch (e) {}
+          fail('Endereço de retorno inválido.');
+        }
+
+        async function start() {
+          fail('');
+          const { data } = await sb.auth.getSession();
+          if (!data.session) return show('login');
+          return authorizationId ? loadConsent() : loadGrants();
+        }
+
+        async function loadConsent() {
+          show('loading');
+          const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
+          if (error) {
+            show('');
+            return fail('Este pedido de conexão expirou ou é inválido. Volte ao Claude e tente conectar de novo.');
+          }
+          // Já autorizado antes: o Supabase devolve direto o endereço de retorno.
+          if (!data.authorization_id) return go(data.redirect_url);
+          const name = (data.client && data.client.name) || 'Um app';
+          $('client-title').textContent = name;
+          $('client-name').textContent = name;
+          $('user-email').textContent = (data.user && data.user.email) || '';
+          try { $('redirect-host').textContent = new URL(data.redirect_uri).host; } catch (e) { $('redirect-host').textContent = data.redirect_uri; }
+          show('consent');
+        }
+
+        async function decide(approve) {
+          $('approve').disabled = $('deny').disabled = true;
+          const fn = approve ? sb.auth.oauth.approveAuthorization : sb.auth.oauth.denyAuthorization;
+          const { data, error } = await fn.call(sb.auth.oauth, authorizationId);
+          if (error) {
+            $('approve').disabled = $('deny').disabled = false;
+            return fail(error.message);
+          }
+          go(data.redirect_url);
+        }
+
+        async function loadGrants() {
+          show('loading');
+          const { data: u } = await sb.auth.getUser();
+          $('manage-email').textContent = (u.user && u.user.email) || '';
+          const { data, error } = await sb.auth.oauth.listGrants();
+          show('manage');
+          if (error) return fail(error.message);
+          const box = $('grants');
+          box.replaceChildren();
+          $('no-grants').hidden = data.length > 0;
+          for (const g of data) {
+            const row = document.createElement('div');
+            row.className = 'grant';
+            const text = document.createElement('div');
+            const title = document.createElement('strong');
+            title.textContent = g.client.name;
+            const when = document.createElement('div');
+            when.className = 'muted';
+            when.textContent = 'desde ' + new Date(g.granted_at).toLocaleDateString('pt-BR');
+            text.append(title, when);
+            const btn = document.createElement('button');
+            btn.className = 'danger';
+            btn.textContent = 'Desconectar';
+            btn.onclick = async () => {
+              btn.disabled = true;
+              const { error: e } = await sb.auth.oauth.revokeGrant({ clientId: g.client.id });
+              if (e) { btn.disabled = false; return fail(e.message); }
+              loadGrants();
+            };
+            row.append(text, btn);
+            box.append(row);
+          }
+        }
+
+        $('email-form').onsubmit = async (ev) => {
+          ev.preventDefault();
+          fail('');
+          const btn = ev.submitter || ev.target.querySelector('button');
+          btn.disabled = true;
+          // O link volta para esta mesma página (com o authorization_id), já com a sessão.
+          const back = location.origin + location.pathname + location.search;
+          const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(), options: { shouldCreateUser: true, emailRedirectTo: back } });
+          btn.disabled = false;
+          if (error) return fail(error.message);
+          $('email-form').hidden = true;
+          $('code-form').hidden = false;
+          $('code').focus();
+        };
+        $('code-form').onsubmit = async (ev) => {
+          ev.preventDefault();
+          fail('');
+          const { error } = await sb.auth.verifyOtp({ email: $('email').value.trim(), token: $('code').value.trim(), type: 'email' });
+          if (error) return fail('Código incorreto ou expirado.');
+          start();
+        };
+        $('other-email').onclick = () => { $('code-form').hidden = true; $('email-form').hidden = false; };
+        $('approve').onclick = () => decide(true);
+        $('deny').onclick = () => decide(false);
+        $('sign-out').onclick = async () => { await sb.auth.signOut(); show('login'); };
+
+        sb.auth.onAuthStateChange((event) => {
+          if (event === 'SIGNED_IN' && !$('login').hidden) start();
+        });
+        start().catch((e) => fail(String(e && e.message || e)));
+      })();
+    </script>
+  </body>
+</html>

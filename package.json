@@ -51,7 +51,9 @@
     "web": "expo start --web",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "mcp:build": "npx --yes esbuild@0.25.12 scripts/mcp-domain.ts --bundle --format=esm --platform=neutral --target=es2022 --legal-comments=none --banner:js=\"// Gerado por npm run mcp:build a partir de src/ (não edite à mão).\" --outfile=supabase/functions/mcp/domain.generated.js",
+    "mcp:test": "npx --yes deno@2 test --allow-env --no-check=remote supabase/functions/mcp"
   },
   "private": true
 }

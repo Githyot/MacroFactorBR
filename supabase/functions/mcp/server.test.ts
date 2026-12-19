@@ -1,0 +1,243 @@
+// Testes do conector (rodam em Deno: npm run mcp:test).
+
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+
+import { createHandler, Deps, metadataUrl } from './server.ts';
+
+const RESOURCE = 'https://ref.supabase.co/functions/v1/mcp';
+const NOW = new Date('2026-12-18T15:00:00Z'); // 12h em São Paulo
+
+function expoState() {
+  return {
+    profile: { sex: 'male', birthDate: '1995-05-10', heightCm: 178, weightKg: 80, activity: 'moderate', goal: 'bulk', proteinPerKg: 2, mealsPerDay: 4, trainingLevel: 'intermediate', trainingDays: 4 },
+    customFoods: {
+      'meu-whey': { id: 'meu-whey', name: 'Whey Marca X', source: 'label', per100g: { kcal: 400, protein: 80, carbs: 8, fat: 6 }, createdAt: '2026-12-01T00:00:00.000Z' },
+    },
+    entries: [
+      { id: 'e1', date: '2026-12-18', meal: 'breakfast', foodId: 'meu-whey', grams: 30 },
+      { id: 'e2', date: '2026-12-17', meal: 'lunch', foodId: 'meu-whey', grams: 60 },
+    ],
+    weights: [
+      { date: '2026-12-10', kg: 79.6 },
+      { date: '2026-12-17', kg: 80 },
+    ],
+    recipes: {},
+    favorites: [],
+    savedMeals: [],
+    trainingDays: { '2026-12-18': true },
+    habits: {},
+    supplements: {},
+    supplementLog: {},
+    checkIns: [],
+    measurements: [],
+    photos: [],
+    prices: {},
+    aiUsage: {},
+    workouts: [
+      {
+        id: 'w1',
+        name: 'Peito e tríceps',
+        startedAt: '2026-12-16T21:00:00.000Z',
+        endedAt: '2026-12-16T22:10:00.000Z',
+        exercises: [
+          { exerciseId: 'supino-reto-barra', restSec: 120, sets: [
+            { type: 'warmup', weightKg: 40, reps: 12, done: true },
+            { type: 'normal', weightKg: 80, reps: 8, done: true },
+            { type: 'normal', weightKg: 85, reps: 6, done: true },
+          ] },
+        ],
+      },
+    ],
+    routines: {},
+    customExercises: {},
+    settings: { routineFolders: ['Push Pull Legs'] },
+    updatedAt: '2026-12-18T10:00:00.000Z',
+  };
+}
+
+function setup(initial: Record<string, unknown> | null = expoState()) {
+  let row = initial ? { data: structuredClone(initial), updatedAt: '2026-12-18T10:00:00.000000+00:00' } : null;
+  let saves = 0;
+  let ids = 0;
+  const deps: Deps = {
+    resourceUrl: RESOURCE,
+    authorizationServer: 'https://ref.supabase.co/auth/v1',
+    authenticate: (token) => Promise.resolve(token === 'bom' ? { userId: 'u1' } : null),
+    load: () => Promise.resolve(row ? structuredClone(row) : null),
+    save: (_u, _t, data, prev, next) => {
+      if (!row || row.updatedAt !== prev) return Promise.resolve(false);
+      saves++;
+      row = { data, updatedAt: next };
+      return Promise.resolve(true);
+    },
+    now: () => NOW,
+    newId: () => `id${++ids}`,
+  };
+  const handle = createHandler(deps);
+  const rpc = async (method: string, params: unknown = {}, token = 'bom') => {
+    const res = await handle(
+      new Request(RESOURCE, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }),
+    );
+    return { status: res.status, body: res.status === 202 ? undefined : await res.json(), res };
+  };
+  const call = async (name: string, args: unknown = {}) => {
+    const { body } = await rpc('tools/call', { name, arguments: args });
+    return body.result as { isError: boolean; structuredContent: Record<string, any>; content: { text: string }[] };
+  };
+  return { handle, rpc, call, row: () => row, saves: () => saves };
+}
+
+Deno.test('sem token responde 401 apontando para o metadata do recurso', async () => {
+  const { rpc } = setup();
+  const { status, res } = await rpc('initialize', {}, '');
+  assertEquals(status, 401);
+  const www = res.headers.get('www-authenticate')!;
+  assert(www.includes(`resource_metadata="${metadataUrl(RESOURCE)}"`));
+  assert(/^[\x20-\x7e]*$/.test(www), 'WWW-Authenticate precisa ser só ASCII');
+  const { status: s2 } = await rpc('initialize', {}, 'ruim');
+  assertEquals(s2, 401);
+});
+
+Deno.test('metadata do recurso protegido aponta para o Supabase Auth', async () => {
+  const { handle } = setup();
+  const res = await handle(new Request(metadataUrl(RESOURCE)));
+  const body = await res.json();
+  assertEquals(body.resource, RESOURCE);
+  assertEquals(body.authorization_servers, ['https://ref.supabase.co/auth/v1']);
+});
+
+Deno.test('initialize negocia a versão e notificações recebem 202', async () => {
+  const { rpc, handle } = setup();
+  const { body } = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+  assertEquals(body.result.protocolVersion, '2025-06-18');
+  assertEquals(body.result.serverInfo.name, 'heavyfactor');
+  const res = await handle(new Request(RESOURCE, { method: 'POST', headers: { authorization: 'Bearer bom' }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }));
+  assertEquals(res.status, 202);
+  const get = await handle(new Request(RESOURCE, { headers: { authorization: 'Bearer bom' } }));
+  assertEquals(get.status, 405);
+});
+
+Deno.test('tools/list tem ferramentas de leitura e escrita com anotações', async () => {
+  const { rpc } = setup();
+  const { body } = await rpc('tools/list');
+  const names = body.result.tools.map((t: { name: string }) => t.name);
+  for (const n of ['get_overview', 'get_diary', 'get_nutrition_summary', 'get_weight_history', 'get_workouts', 'get_exercise_history', 'log_foods', 'log_weight', 'update_goals', 'save_routine']) {
+    assert(names.includes(n), n);
+  }
+  const log = body.result.tools.find((t: { name: string }) => t.name === 'log_foods');
+  assertEquals(log.annotations.readOnlyHint, false);
+});
+
+Deno.test('get_overview calcula metas e o que foi comido hoje no fuso de São Paulo', async () => {
+  const { call } = setup();
+  const r = await call('get_overview');
+  assertEquals(r.isError, false);
+  const o = r.structuredContent;
+  assertEquals(o.today, '2026-12-18');
+  assertEquals(o.targets.protein, 160);
+  assertEquals(o.eaten_today.protein, 24);
+  assertEquals(o.last_weight.kg, 80);
+  assertEquals(o.last_workout.name, 'Peito e tríceps');
+});
+
+Deno.test('get_diary e get_nutrition_summary', async () => {
+  const { call } = setup();
+  const d = (await call('get_diary', { start_date: '2026-12-17', end_date: '2026-12-18' })).structuredContent;
+  assertEquals(d.days.length, 2);
+  assertEquals(d.days[0].meals['Almoço'][0].protein, 48);
+  const s = (await call('get_nutrition_summary', { start_date: '2026-12-01', end_date: '2026-12-18' })).structuredContent;
+  assertEquals(s.logged_days, 2);
+  assertEquals(s.daily_averages.protein.value, 36);
+  const bad = await call('get_diary', { start_date: '2026-01-01', end_date: '2026-12-18' });
+  assertEquals(bad.isError, true);
+});
+
+Deno.test('treinos: histórico do exercício ignora aquecimento', async () => {
+  const { call } = setup();
+  const w = (await call('get_workouts')).structuredContent;
+  assertEquals(w.total, 1);
+  assertEquals(w.workouts[0].volume_kg, 80 * 8 + 85 * 6);
+  const h = (await call('get_exercise_history', { name: 'supino reto barra' })).structuredContent;
+  assertEquals(h.exercise.id, 'supino-reto-barra');
+  assertEquals(h.personal_records.heaviestKg, 85);
+  assertEquals(h.sessions[0].sets.length, 2);
+});
+
+Deno.test('log_foods grava no diário, cadastra alimento novo e marca updatedAt', async () => {
+  const { call, row, saves } = setup();
+  const found = (await call('search_foods', { query: 'arroz cozido' })).structuredContent;
+  const rice = found.foods[0];
+  assert(rice.id.startsWith('taco-'));
+  const r = await call('log_foods', {
+    meal: 'lunch',
+    items: [
+      { food_id: rice.id, grams: 150, note: '3 colheres' },
+      { name: 'Frango da marmita', per100g: { kcal: 165, protein: 31, carbs: 0, fat: 3.6 }, grams: 200 },
+    ],
+  });
+  assertEquals(r.isError, false);
+  assertEquals(r.structuredContent.added.length, 2);
+  assertEquals(saves(), 1);
+  const data = row()!.data as any;
+  assertEquals(data.entries.length, 4);
+  const novo = data.entries[3];
+  assertEquals(novo.date, '2026-12-18');
+  assertEquals(data.customFoods[novo.foodId].name, 'Frango da marmita');
+  assertEquals(data.customFoods[novo.foodId].createdAt, '2026-12-18T15:00:00Z');
+  assertEquals(data.updatedAt, NOW.toISOString());
+  assertEquals(row()!.updatedAt, NOW.toISOString());
+});
+
+Deno.test('escrita com conflito tenta de novo; erros de validação não gravam', async () => {
+  const s = setup();
+  const bad = await s.call('log_foods', { meal: 'lunch', items: [{ food_id: 'nao-existe', grams: 100 }] });
+  assertEquals(bad.isError, true);
+  assertEquals(s.saves(), 0);
+  const w = await s.call('log_weight', { kg: 81.2 });
+  assertEquals(w.isError, false);
+  const data = s.row()!.data as any;
+  assertEquals(data.weights.at(-1), { date: '2026-12-18', kg: 81.2 });
+  assertEquals(data.profile.weightKg, 81.2);
+});
+
+Deno.test('update_goals recalcula metas', async () => {
+  const { call } = setup();
+  const r = (await call('update_goals', { goal: 'cut', protein_per_kg: 2.2 })).structuredContent;
+  assert(r.after.kcal < r.before.kcal);
+  assertEquals(r.after.protein, 176);
+});
+
+Deno.test('save_routine cria rotina compatível com os dois apps', async () => {
+  const { call, row } = setup();
+  const r = await call('save_routine', {
+    name: 'Push A',
+    folder: 'PPL',
+    exercises: [{ exercise_id: 'supino-reto-barra', sets: 4, rep_min: 6, rep_max: 10, rest_sec: 150 }],
+  });
+  assertEquals(r.isError, false);
+  const data = row()!.data as any;
+  const routine = Object.values(data.routines)[0] as any;
+  assertEquals(routine.exercises[0].repRange, [6, 10]);
+  assert(routine.exercises[0].uid);
+  assertEquals(data.settings.routineFolders, ['Push Pull Legs', 'PPL']);
+  const bad = await call('save_routine', { name: 'X', exercises: [{ exercise_id: 'inventado', sets: 3, rep_min: 8, rep_max: 12 }] });
+  assertEquals(bad.isError, true);
+});
+
+Deno.test('lê o formato do app de iPhone (trainingDays em lista, birthDate ISO)', async () => {
+  const st: any = expoState();
+  st.trainingDays = ['2026-12-18'];
+  st.profile.birthDate = '1995-05-10T03:00:00Z';
+  delete st.updatedAt;
+  const { call } = setup(st);
+  const o = (await call('get_overview')).structuredContent;
+  assertEquals(o.targets.today.training_day, true);
+  assertEquals(o.profile.birthDate, '1995-05-10');
+});
+
+Deno.test('sem dados sincronizados explica o que fazer', async () => {
+  const { call } = setup(null);
+  const r = await call('get_overview');
+  assertEquals(r.isError, true);
+  assert(r.content[0].text.includes('entre com o mesmo e-mail'));
+});

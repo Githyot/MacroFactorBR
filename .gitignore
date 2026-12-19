@@ -76,3 +76,5 @@ xcuserdata/
 # Animações próprias: prévia gerada por scripts/motions/build.py --preview
 scripts/motions/preview/index.html
 __pycache__/
+
+deno.lock

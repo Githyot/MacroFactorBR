@@ -1,0 +1,53 @@
+# Publica no GitHub Pages a página de autorização do conector do Claude (pages/).
+# Precisa de: Settings › Pages › Source = GitHub Actions, e das variáveis do repositório
+# SUPABASE_URL e SUPABASE_ANON_KEY (Settings › Secrets and variables › Actions › Variables).
+# A chave anon é pública por natureza (vai dentro do app); a segurança vem da RLS.
+name: Página do conector
+
+on:
+  push:
+    branches: [main]
+    paths: ['pages/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Monta o site
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Defina as variáveis SUPABASE_URL e SUPABASE_ANON_KEY do repositório."
+            exit 1
+          fi
+          mkdir -p _site /tmp/sb
+          cp -r pages/. _site/
+          # Mesma versão do supabase-js usada no app e nas funções.
+          (cd /tmp/sb && npm pack @supabase/supabase-js@2.118.0 --silent && tar xzf supabase-supabase-js-2.118.0.tgz)
+          cp /tmp/sb/package/dist/umd/supabase.js _site/supabase.js
+          node -e 'const c={supabaseUrl:process.env.SUPABASE_URL.replace(/\/$/,""),supabaseAnonKey:process.env.SUPABASE_ANON_KEY};require("fs").writeFileSync("_site/config.js","window.HEAVYFACTOR="+JSON.stringify(c)+";\n")'
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

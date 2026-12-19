@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, Theme, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
+import { AppState } from 'react-native';
 
 import { useHeaderOptions } from '../components/navTheme';
 import { colors, useTheme } from '../components/ui';
@@ -35,9 +36,14 @@ function useBackgroundServices() {
         stopSync = undefined;
       }
     });
+    // Ao voltar para o app, busca o que mudou na nuvem (ex.: refeições registradas pelo Claude).
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && stopSync) pullAndMerge().catch((e) => console.warn('sync', e));
+    });
     return () => {
       stopSync?.();
       sub?.data.subscription.unsubscribe();
+      appState.remove();
     };
   }, [hydrated]);
 }
