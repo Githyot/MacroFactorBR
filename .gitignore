@@ -72,3 +72,7 @@ apple/Payload/
 apple/HeavyFactorCore/.build/
 apple/HeavyFactorCore/.swiftpm/
 xcuserdata/
+
+# Animações próprias: prévia gerada por scripts/motions/build.py --preview
+scripts/motions/preview/index.html
+__pycache__/

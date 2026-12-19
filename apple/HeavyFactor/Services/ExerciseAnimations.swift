@@ -64,6 +64,9 @@ enum ExerciseAnimations {
 
     static func choose(_ item: ExerciseDB.Item, for e: Exercise) { save(e.id, item, manual: true) }
 
+    /// A pessoa escolheu uma animação do ExerciseDB à mão (no lugar da nossa).
+    static func hasManualChoice(_ e: Exercise) -> Bool { saved(e.id)?.manual == true }
+
     static func resetChoice(for e: Exercise) { save(e.id, nil, manual: false) }
 
     static func gif(_ urlString: String) async -> Data? {
@@ -109,8 +112,24 @@ struct AnimatedGIF: UIViewRepresentable {
     }
 }
 
-/// Animação do exercício num quadrado branco; enquanto carrega (ou se não houver), mostra os 2 quadros antigos.
+/// Animação do exercício: a nossa (boneco 3D girável) quando existe e a pessoa não trocou pela do ExerciseDB;
+/// senão o GIF do ExerciseDB num quadrado branco (enquanto carrega, os 2 quadros antigos).
 struct ExerciseAnimationView: View {
+    var exercise: Exercise
+    var reload: Int = 0
+
+    var body: some View {
+        let _ = reload
+        if !ExerciseAnimations.hasManualChoice(exercise), let motion = MotionLibrary.motion(exercise.id) {
+            MotionPlayer(motion: motion, exercise: exercise)
+        } else {
+            ExerciseGIFView(exercise: exercise, reload: reload)
+        }
+    }
+}
+
+/// GIF do ExerciseDB num quadrado branco.
+struct ExerciseGIFView: View {
     var exercise: Exercise
     var reload: Int = 0
     @State private var data: Data?
@@ -184,7 +203,8 @@ struct ExerciseAnimationPicker: View {
                 Text("Animações do ExerciseDB (uso pessoal), baixadas na hora.")
             }
             Section {
-                Button("Voltar para a escolha automática", systemImage: "arrow.uturn.backward") {
+                Button(MotionLibrary.has(exercise.id) ? "Usar a animação própria do app" : "Voltar para a escolha automática",
+                       systemImage: "arrow.uturn.backward") {
                     ExerciseAnimations.resetChoice(for: exercise)
                     onChange()
                     dismiss()

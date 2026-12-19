@@ -283,6 +283,26 @@ private struct ExerciseHowTo: View {
                 Button("Trocar animação", systemImage: "arrow.triangle.2.circlepath") { pickingAnimation = true }
                     .font(.caption)
             }
+            if MotionLibrary.body != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(lang == .pt ? "Músculos trabalhados" : "Muscles worked").font(.headline)
+                    MuscleMapView(exercise: exercise)
+                }
+                .glassCard()
+            }
+            if let feet = MotionLibrary.motion(exercise.id)?.feet?[lang == .pt ? "pt" : "en"], !feet.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(lang == .pt ? "Posição dos pés" : "Foot position", systemImage: "shoeprints.fill").font(.headline)
+                    ForEach(Array(feet.enumerated()), id: \.offset) { _, tip in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("•").foregroundStyle(.secondary)
+                            Text(tip).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassCard()
+            }
             if let guide {
                 guideCard(guide)
             } else {
