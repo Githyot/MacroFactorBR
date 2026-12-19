@@ -115,7 +115,7 @@ struct FoodSearchList: View {
                 if !favorites.isEmpty {
                     Section("Favoritos") { ForEach(favorites) { row($0) } }
                 }
-                let mine = store.state.customFoods.values.filter { $0.archived != true }.sorted { $0.name < $1.name }
+                let mine = store.state.customFoods.values.filter { $0.archived != true && $0.source != .tbca }.sorted { $0.name < $1.name }
                 if !mine.isEmpty {
                     Section("Meus alimentos") { ForEach(mine) { row($0) } }
                 }
@@ -214,7 +214,7 @@ struct FoodSearchList: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(food.name).fitting(2, scale: 0.85)
-                    Text([food.brand, food.category].compactMap { $0 }.joined(separator: " · "))
+                    Text([food.source == .tbca ? "TBCA" : nil, food.brand, food.category].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

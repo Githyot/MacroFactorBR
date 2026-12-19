@@ -160,7 +160,7 @@ public enum SupplementMath {
     /// Pó de proteína, hipercalórico etc.
     public static func isSupplementFood(_ f: Food) -> Bool {
         if f.kind == .supplement { return true }
-        if f.kind == .recipe || f.kind == .dish || f.source == .taco { return false }
+        if f.kind == .recipe || f.kind == .dish || f.source == .taco || f.source == .tbca { return false }
         return FoodSearch.normalize(f.name).has("\\b(whey|albumina|caseina|hipercalorico|mass|protein|proteina (isolada|concentrada|hidrolisada|em po|vegana|vegetal|de soja|de ervilha))\\b")
     }
 

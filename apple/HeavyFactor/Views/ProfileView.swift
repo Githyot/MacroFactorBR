@@ -63,6 +63,8 @@ struct ProfileView: View {
 
                 backupSection
 
+                foodBasesSection
+
                 Section {
                     Button("Registrar peso", systemImage: "plus") { showWeight = true }
                     ForEach(store.sortedWeights.reversed()) { w in
@@ -120,6 +122,43 @@ struct ProfileView: View {
             .confirmationDialog("Apagar perfil, diário, alimentos e pesagens deste aparelho?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Apagar tudo", role: .destructive) { store.resetAll() }
             }
+        }
+    }
+
+    /// Bases de alimentos e de onde vêm (crédito obrigatório da TBCA/USP e da Open Food Facts).
+    private var foodBasesSection: some View {
+        Section {
+            LabeledContent("TACO (Unicamp)", value: "\(FoodDatabase.builtIn.count) alimentos")
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent("TBCA (USP)") {
+                    switch store.tbcaStatus {
+                    case let .downloading(done, total):
+                        Text(total > 0 ? "baixando \(done) de \(total)" : "buscando a lista…").monospacedDigit()
+                    default:
+                        Text(store.tbcaFoods.isEmpty ? "não baixada" : "\(store.tbcaFoods.count) alimentos")
+                    }
+                }
+                if case let .downloading(done, total) = store.tbcaStatus, total > 0 {
+                    ProgressView(value: Double(done), total: Double(total))
+                }
+                if case let .failed(msg) = store.tbcaStatus {
+                    Text(msg).font(.caption).foregroundStyle(.orange)
+                }
+            }
+            if case .downloading = store.tbcaStatus {
+                Button("Pausar download", systemImage: "pause.circle") { store.cancelTBCA() }
+            } else if !store.tbcaComplete {
+                Button(store.tbcaFoods.isEmpty ? "Baixar TBCA" : "Continuar download", systemImage: "arrow.down.circle") {
+                    store.downloadTBCA()
+                }
+            } else {
+                Button("Atualizar TBCA", systemImage: "arrow.clockwise") { store.downloadTBCA(refresh: true) }
+            }
+            LabeledContent("Produtos do Brasil (Open Food Facts)", value: "embutidos")
+        } header: {
+            Text("Bases de alimentos")
+        } footer: {
+            Text("A TBCA é baixada do site da USP neste iPhone (uma vez, uns minutos com internet) e fica guardada só aqui. Traz medidas caseiras e mais micronutrientes que a TACO.\n\nFontes: \(TBCA.credit). TACO, 4ª ed., NEPA/Unicamp. \(OfflineFoodBase.attribution)")
         }
     }
 

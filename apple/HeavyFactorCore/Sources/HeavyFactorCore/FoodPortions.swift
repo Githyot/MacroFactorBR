@@ -222,7 +222,9 @@ public enum FoodPortions {
             out.append(FoodPortion(food.servingDescription.flatMap { $0.isEmpty ? nil : $0 } ?? "porção (\(formatNumber(s)) g)", s))
         }
         let name = fold(food.name)
-        if let rule = rules.first(where: { r in r.all.allSatisfy(name.contains) && !r.none.contains(where: name.contains) }) {
+        if let own = food.portions, !own.isEmpty {
+            out += own
+        } else if let rule = rules.first(where: { r in r.all.allSatisfy(name.contains) && !r.none.contains(where: name.contains) }) {
             out += rule.portions
         } else {
             out += byCategory(food.category)
@@ -230,12 +232,16 @@ public enum FoodPortions {
         var seen = Set<String>()
         out = out.filter { seen.insert($0.name).inserted && $0.grams > 0 }
         // Bebidas: ml (1 ml ≈ 1 g) no lugar de onça.
-        if isLiquid(food, portions: out) { return out + [.milliliter, .gram] }
+        // A TBCA põe "copo (200 mL)" até em abacate: aí só a categoria decide se é bebida.
+        let liquid = food.source == .tbca ? (food.category.map { fold($0).hasPrefix("bebidas") } ?? false)
+                                          : isLiquid(food, portions: out)
+        if liquid { return out + [.milliliter, .gram] }
         return out + [.gram, .ounce]
     }
 
     /// Bebida (refrigerante, suco, leite…): alguma medida ou o rótulo fala em ml/litro.
     public static func isLiquid(_ food: Food) -> Bool {
+        if food.source == .tbca { return food.category.map { fold($0).hasPrefix("bebidas") } ?? false }
         let base = food.servingGrams.map { [FoodPortion(food.servingDescription ?? "", $0)] } ?? []
         return isLiquid(food, portions: base + (rules.first { r in
             let n = fold(food.name)

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum FoodSource: String, Codable, Sendable { case taco, label, openfoodfacts, manual, recipe, shared, ai }
+public enum FoodSource: String, Codable, Sendable { case taco, label, openfoodfacts, manual, recipe, shared, ai, tbca }
 public enum FoodKind: String, Codable, Sendable { case food, supplement, recipe, dish }
 
 public struct Food: Codable, Identifiable, Hashable, Sendable {
@@ -16,6 +16,8 @@ public struct Food: Codable, Identifiable, Hashable, Sendable {
     public var servingDescription: String?
     public var archived: Bool?
     public var createdAt: Date?
+    /// Medidas caseiras da própria fonte (a TBCA traz colher, copo, prato…). nil = as regras do app.
+    public var portions: [FoodPortion]?
 
     public init(
         id: String = UUID().uuidString, name: String, brand: String? = nil, barcode: String? = nil,
@@ -225,6 +227,23 @@ public enum FoodSearch {
         "^whey protein concentrado",
     ]
 
+    /// Nome e texto de busca já normalizados, guardados entre buscas (com a TBCA são ~6.500 alimentos por tecla).
+    nonisolated(unsafe) private static var cache: [String: (String, String, String)] = [:]
+    private static let cacheLock = NSLock()
+
+    static func normalized(_ f: Food) -> (name: String, hay: String) {
+        let key = f.id
+        cacheLock.lock()
+        if let c = cache[key], c.0 == f.name { cacheLock.unlock(); return (c.1, c.2) }
+        cacheLock.unlock()
+        let name = normalize(f.name)
+        let hay = "\(name) \(normalize(f.brand ?? "")) \(f.barcode ?? "") \(normalize(f.category ?? ""))"
+        cacheLock.lock()
+        cache[key] = (f.name, name, hay)
+        cacheLock.unlock()
+        return (name, hay)
+    }
+
     /// Sinônimos regionais, plural e gênero; ordena pelo que começa com a busca e pelos nomes mais genéricos.
     public static func search(_ all: [Food], query: String) -> [Food] {
         let foods = all.filter { $0.archived != true }
@@ -234,12 +253,11 @@ public enum FoodSearch {
         let wantsRaw = q.has("\\bcru")
         var scored: [(Food, Int)] = []
         for f in foods {
-            let name = normalize(f.name)
-            let hay = "\(name) \(normalize(f.brand ?? "")) \(f.barcode ?? "") \(normalize(f.category ?? ""))"
+            let (name, hay) = normalized(f)
             guard terms.allSatisfy({ alts in alts.contains { hay.contains($0) } }) else { continue }
             var score = name.count
             if terms[0].contains(where: { name.hasPrefix($0) }) { score -= 100 }
-            if f.source != .taco { score -= 20 }
+            if f.source != .taco && f.source != .tbca { score -= 20 }
             if everyday.contains(where: { name.has($0) }) { score -= 25 }
             if !wantsRaw, name.has("\\bcrua?\\b") { score += 15 }
             for part in ["gema", "clara", "po", "desidratad", "pele"] where name.has("\\b\(part)") && !q.contains(part) {
