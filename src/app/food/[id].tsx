@@ -98,7 +98,11 @@ export default function FoodDetailScreen() {
   const row = (k: NutrientKey, color: string, target?: number, kind: 'min' | 'max' = 'min', label = NUTRIENT_BY_KEY[k].label) =>
     has(k) ? <BreakdownRow key={k} label={label} value={n[k] ?? 0} target={target} unit={NUTRIENT_BY_KEY[k].unit} color={color} kind={kind} /> : null;
   const kcalGoal = goals?.kcal ?? 0;
-  const MICRO_KEYS: NutrientKey[] = ['sodium', 'potassium', 'calcium', 'iron', 'magnesium', 'zinc', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12'];
+  const MICRO_KEYS: NutrientKey[] = [
+    'sodium', 'potassium', 'calcium', 'iron', 'magnesium', 'zinc', 'phosphorus', 'copper', 'manganese', 'selenium', 'iodine',
+    'vitaminA', 'vitaminC', 'vitaminD', 'vitaminE', 'vitaminK', 'thiamin', 'riboflavin', 'niacin', 'pantothenicAcid', 'vitaminB6',
+    'folate', 'biotin', 'vitaminB12', 'choline',
+  ];
   const unitLabel = measure ? measure.label : cooked ? 'g cozido' : 'g';
 
   return (
@@ -108,9 +112,21 @@ export default function FoodDetailScreen() {
           options={{
             title: 'Alimento',
             headerRight: () => (
-              <Pressable onPress={() => toggleFavorite(food.id)} hitSlop={10} accessibilityLabel={isFav ? 'Remover dos favoritos' : 'Favoritar'} style={{ paddingHorizontal: 12 }}>
-                <Ionicons name={isFav ? 'heart' : 'heart-outline'} size={24} color={isFav ? colors.protein : colors.text} />
-              </Pressable>
+              <View style={{ flexDirection: 'row' }}>
+                {food.source !== 'recipe' ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/food/new', params: { edit: food.id } })}
+                    hitSlop={10}
+                    accessibilityLabel="Editar alimento"
+                    style={{ paddingHorizontal: 8 }}
+                  >
+                    <Ionicons name="create-outline" size={24} color={colors.text} />
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={() => toggleFavorite(food.id)} hitSlop={10} accessibilityLabel={isFav ? 'Remover dos favoritos' : 'Favoritar'} style={{ paddingHorizontal: 12 }}>
+                  <Ionicons name={isFav ? 'heart' : 'heart-outline'} size={24} color={isFav ? colors.protein : colors.text} />
+                </Pressable>
+              </View>
             ),
           }}
         />
@@ -231,6 +247,9 @@ export default function FoodDetailScreen() {
             {row('saturatedFat', colors.fat, kcalGoal ? (kcalGoal * 0.1) / 9 : undefined, 'max', 'Saturada')}
             {row('transFat', colors.fat, undefined, 'max', 'Trans')}
             {row('cholesterol', colors.fat, undefined, 'max', 'Colesterol')}
+            {row('omega3', colors.fat, micro.omega3?.target, 'min', 'Ômega-3')}
+            {row('epaDha', colors.fat, micro.epaDha?.target, 'min', 'EPA + DHA')}
+            {row('omega6', colors.fat, micro.omega6?.target, 'min', 'Ômega-6')}
           </Card>
 
           {MICRO_KEYS.some(has) ? (

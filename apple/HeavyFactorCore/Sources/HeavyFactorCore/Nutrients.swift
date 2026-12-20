@@ -5,6 +5,9 @@ public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepre
     case kcal, protein, carbs, sugars, addedSugars, fat, saturatedFat, transFat, fiber
     case sodium, calcium, iron, potassium, magnesium, zinc
     case vitaminA, vitaminC, vitaminD, vitaminB12, cholesterol, leucine
+    case phosphorus, copper, manganese, selenium, iodine
+    case vitaminE, vitaminK, thiamin, riboflavin, niacin, pantothenicAcid, vitaminB6, folate, biotin, choline
+    case omega3, epaDha, omega6
 
     public enum Group: String, Sendable { case energia, macro, micro }
 
@@ -31,14 +34,34 @@ public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepre
         case .vitaminB12: "Vitamina B12"
         case .cholesterol: "Colesterol"
         case .leucine: "Leucina"
+        case .phosphorus: "Fósforo"
+        case .copper: "Cobre"
+        case .manganese: "Manganês"
+        case .selenium: "Selênio"
+        case .iodine: "Iodo"
+        case .vitaminE: "Vitamina E"
+        case .vitaminK: "Vitamina K"
+        case .thiamin: "Tiamina (B1)"
+        case .riboflavin: "Riboflavina (B2)"
+        case .niacin: "Niacina (B3)"
+        case .pantothenicAcid: "Ácido pantotênico (B5)"
+        case .vitaminB6: "Vitamina B6"
+        case .folate: "Folato (B9)"
+        case .biotin: "Biotina (B7)"
+        case .choline: "Colina"
+        case .omega3: "Ômega-3 (total)"
+        case .epaDha: "Ômega-3 EPA + DHA"
+        case .omega6: "Ômega-6"
         }
     }
 
     public var unit: String {
         switch self {
         case .kcal: "kcal"
-        case .sodium, .calcium, .iron, .potassium, .magnesium, .zinc, .vitaminC, .cholesterol: "mg"
-        case .vitaminA, .vitaminD, .vitaminB12: "µg"
+        case .sodium, .calcium, .iron, .potassium, .magnesium, .zinc, .vitaminC, .cholesterol,
+             .phosphorus, .copper, .manganese, .vitaminE, .thiamin, .riboflavin, .niacin,
+             .pantothenicAcid, .vitaminB6, .choline: "mg"
+        case .vitaminA, .vitaminD, .vitaminB12, .selenium, .iodine, .vitaminK, .folate, .biotin: "µg"
         default: "g"
         }
     }
@@ -47,7 +70,9 @@ public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepre
         switch self {
         case .kcal: .energia
         case .sodium, .calcium, .iron, .potassium, .magnesium, .zinc,
-             .vitaminA, .vitaminC, .vitaminD, .vitaminB12, .cholesterol: .micro
+             .vitaminA, .vitaminC, .vitaminD, .vitaminB12, .cholesterol,
+             .phosphorus, .copper, .manganese, .selenium, .iodine, .vitaminE, .vitaminK,
+             .thiamin, .riboflavin, .niacin, .pantothenicAcid, .vitaminB6, .folate, .biotin, .choline: .micro
         default: .macro
         }
     }
@@ -71,6 +96,21 @@ public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepre
         case .vitaminC: 100
         case .vitaminD: 15
         case .vitaminB12: 2.4
+        case .phosphorus: 700
+        case .copper: 0.9
+        case .manganese: 3
+        case .selenium: 60
+        case .iodine: 150
+        case .vitaminE: 15
+        case .vitaminK: 120
+        case .thiamin: 1.2
+        case .riboflavin: 1.2
+        case .niacin: 15
+        case .pantothenicAcid: 5
+        case .vitaminB6: 1.3
+        case .folate: 400
+        case .biotin: 30
+        case .choline: 550
         default: nil
         }
     }

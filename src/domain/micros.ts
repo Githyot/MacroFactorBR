@@ -10,6 +10,8 @@ export type MicroTarget = { key: NutrientKey; target: number; kind: 'min' | 'max
 
 export const TRACKED_MICROS: NutrientKey[] = [
   'fiber', 'sodium', 'calcium', 'iron', 'potassium', 'magnesium', 'zinc', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12',
+  'phosphorus', 'copper', 'manganese', 'selenium', 'iodine', 'vitaminE', 'vitaminK', 'thiamin', 'riboflavin', 'niacin',
+  'pantothenicAcid', 'vitaminB6', 'folate', 'biotin', 'choline', 'omega3', 'epaDha', 'omega6',
 ];
 
 export function microTargets(sex: Sex, age: number): MicroTarget[] {
@@ -27,6 +29,25 @@ export function microTargets(sex: Sex, age: number): MicroTarget[] {
     { key: 'vitaminC', target: m ? 90 : 75, kind: 'min' },
     { key: 'vitaminD', target: age >= 71 ? 20 : 15, kind: 'min' },
     { key: 'vitaminB12', target: 2.4, kind: 'min' },
+    { key: 'phosphorus', target: 700, kind: 'min' },
+    { key: 'copper', target: 0.9, kind: 'min' },
+    { key: 'manganese', target: m ? 2.3 : 1.8, kind: 'min' },
+    { key: 'selenium', target: 55, kind: 'min' },
+    { key: 'iodine', target: 150, kind: 'min' },
+    { key: 'vitaminE', target: 15, kind: 'min' },
+    { key: 'vitaminK', target: m ? 120 : 90, kind: 'min' },
+    { key: 'thiamin', target: m ? 1.2 : 1.1, kind: 'min' },
+    { key: 'riboflavin', target: m ? 1.3 : 1.1, kind: 'min' },
+    { key: 'niacin', target: m ? 16 : 14, kind: 'min' },
+    { key: 'pantothenicAcid', target: 5, kind: 'min' },
+    { key: 'vitaminB6', target: older ? (m ? 1.7 : 1.5) : 1.3, kind: 'min' },
+    { key: 'folate', target: 400, kind: 'min' },
+    { key: 'biotin', target: 30, kind: 'min' },
+    { key: 'choline', target: m ? 550 : 425, kind: 'min' },
+    // Ômega-3 (ALA) e ômega-6: ingestão adequada do IOM; EPA + DHA: 250 mg/dia (EFSA, 2010).
+    { key: 'omega3', target: m ? 1.6 : 1.1, kind: 'min' },
+    { key: 'epaDha', target: 0.25, kind: 'min' },
+    { key: 'omega6', target: m ? (older ? 14 : 17) : older ? 11 : 12, kind: 'min' },
   ];
 }
 

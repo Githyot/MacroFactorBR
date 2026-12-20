@@ -20,6 +20,12 @@ OFF_NUTS = [  # coluna do off-br.tsv -> chave do Nutrients do app (já nas unida
     ("added_sugars", "addedSugars"), ("fat", "fat"), ("sat_fat", "saturatedFat"),
     ("trans_fat", "transFat"), ("fiber", "fiber"), ("sodium_mg", "sodium"),
 ]
+# Micronutrientes e ômegas do off-br.tsv (colunas com o nome da chave do app, já na unidade do app).
+OFF_MICROS = ['calcium', 'iron', 'potassium', 'magnesium', 'zinc', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12', 'cholesterol', 'phosphorus', 'copper', 'manganese', 'selenium', 'iodine', 'vitaminE', 'vitaminK', 'thiamin', 'riboflavin', 'niacin', 'pantothenicAcid', 'vitaminB6', 'folate', 'biotin', 'omega3', 'omega6', 'epaDha']
+# Valor acima disto por 100 g é erro de digitação no rótulo: descarta só o campo.
+UNIT_CAP = {"g": 100, "mg": 20000, "µg": 200000}
+MICRO_UNIT = {k: ("g" if k in ("omega3", "omega6", "epaDha") else "µg" if k in ("vitaminA", "vitaminD", "vitaminB12", "selenium",
+              "iodine", "vitaminK", "folate", "biotin") else "mg") for k in OFF_MICROS}
 CURATED_NUTS = ["kcal", "protein", "carbs", "sugars", "addedSugars", "fat", "saturatedFat", "transFat",
                 "fiber", "sodium", "calcium", "iron", "potassium", "cholesterol"]
 REQUIRED = ("kcal", "protein", "carbs", "fat")
@@ -139,6 +145,10 @@ def load_off(path, stats):
             stats["sem nome"] = stats.get("sem nome", 0) + 1
             continue
         n = {dst: num(r.get(src)) for src, dst in OFF_NUTS}
+        for k in OFF_MICROS:
+            v = num(r.get(k))
+            if v is not None and v <= UNIT_CAP[MICRO_UNIT[k]]:
+                n[k] = v
         problem = macro_problem(n)
         if problem:
             stats[problem] = stats.get(problem, 0) + 1

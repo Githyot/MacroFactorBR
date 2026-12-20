@@ -21,7 +21,25 @@ export type NutrientKey =
   | 'vitaminD'
   | 'vitaminB12'
   | 'cholesterol'
-  | 'leucine';
+  | 'leucine'
+  | 'phosphorus'
+  | 'copper'
+  | 'manganese'
+  | 'selenium'
+  | 'iodine'
+  | 'vitaminE'
+  | 'vitaminK'
+  | 'thiamin'
+  | 'riboflavin'
+  | 'niacin'
+  | 'pantothenicAcid'
+  | 'vitaminB6'
+  | 'folate'
+  | 'biotin'
+  | 'choline'
+  | 'omega3'
+  | 'epaDha'
+  | 'omega6';
 
 export type Nutrients = Partial<Record<NutrientKey, number>>;
 
@@ -54,6 +72,24 @@ export const NUTRIENTS: NutrientInfo[] = [
   { key: 'vitaminB12', label: 'Vitamina B12', unit: 'µg', group: 'micro' },
   { key: 'cholesterol', label: 'Colesterol', unit: 'mg', group: 'micro' },
   { key: 'leucine', label: 'Leucina', unit: 'g', group: 'macro' },
+  { key: 'omega3', label: 'Ômega-3 (total)', unit: 'g', group: 'macro' },
+  { key: 'epaDha', label: 'Ômega-3 EPA + DHA', unit: 'g', group: 'macro' },
+  { key: 'omega6', label: 'Ômega-6', unit: 'g', group: 'macro' },
+  { key: 'phosphorus', label: 'Fósforo', unit: 'mg', group: 'micro' },
+  { key: 'copper', label: 'Cobre', unit: 'mg', group: 'micro' },
+  { key: 'manganese', label: 'Manganês', unit: 'mg', group: 'micro' },
+  { key: 'selenium', label: 'Selênio', unit: 'µg', group: 'micro' },
+  { key: 'iodine', label: 'Iodo', unit: 'µg', group: 'micro' },
+  { key: 'vitaminE', label: 'Vitamina E', unit: 'mg', group: 'micro' },
+  { key: 'vitaminK', label: 'Vitamina K', unit: 'µg', group: 'micro' },
+  { key: 'thiamin', label: 'Tiamina (B1)', unit: 'mg', group: 'micro' },
+  { key: 'riboflavin', label: 'Riboflavina (B2)', unit: 'mg', group: 'micro' },
+  { key: 'niacin', label: 'Niacina (B3)', unit: 'mg', group: 'micro' },
+  { key: 'pantothenicAcid', label: 'Ácido pantotênico (B5)', unit: 'mg', group: 'micro' },
+  { key: 'vitaminB6', label: 'Vitamina B6', unit: 'mg', group: 'micro' },
+  { key: 'folate', label: 'Folato (B9)', unit: 'µg', group: 'micro' },
+  { key: 'biotin', label: 'Biotina (B7)', unit: 'µg', group: 'micro' },
+  { key: 'choline', label: 'Colina', unit: 'mg', group: 'micro' },
 ];
 
 export const NUTRIENT_BY_KEY = Object.fromEntries(NUTRIENTS.map((n) => [n.key, n])) as Record<
@@ -75,7 +111,32 @@ export const DAILY_REFERENCE: Nutrients = {
   vitaminC: 100,
   vitaminD: 15,
   vitaminB12: 2.4,
+  phosphorus: 700,
+  copper: 0.9,
+  manganese: 3,
+  selenium: 60,
+  iodine: 150,
+  vitaminE: 15,
+  vitaminK: 120,
+  thiamin: 1.2,
+  riboflavin: 1.2,
+  niacin: 15,
+  pantothenicAcid: 5,
+  vitaminB6: 1.3,
+  folate: 400,
+  biotin: 30,
+  choline: 550,
 };
+
+/**
+ * Chaves que o app de iPhone até a versão 1.1.126 conhece. Versões antigas recusam o alimento inteiro
+ * quando aparece uma chave nova, então o conector só grava estas num estado do iPhone até todo
+ * mundo atualizar (as versões novas ignoram chave desconhecida).
+ */
+export const LEGACY_SWIFT_NUTRIENT_KEYS: NutrientKey[] = [
+  'kcal', 'protein', 'carbs', 'sugars', 'addedSugars', 'fat', 'saturatedFat', 'transFat', 'fiber', 'sodium', 'calcium',
+  'iron', 'potassium', 'magnesium', 'zinc', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminB12', 'cholesterol', 'leucine',
+];
 
 export const UPPER_LIMIT_KEYS: NutrientKey[] = ['sodium', 'addedSugars', 'saturatedFat', 'transFat'];
 

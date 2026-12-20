@@ -281,7 +281,7 @@ Deno.test('edit_workout corrige e apaga séries; recorde deixa de contar o erro'
   assertEquals(empty.isError, true);
 });
 
-Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e recusa TACO', async () => {
+Deno.test('update_food corrige alimento cadastrado e avisa macros incoerentes', async () => {
   const { call, row } = setup();
   const r = await call('update_food', { food_id: 'meu-whey', name: 'Whey X', per100g: { kcal: 600 } });
   assertEquals(r.isError, false);
@@ -292,9 +292,24 @@ Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e r
   assertEquals((row()!.data as any).customFoods['meu-whey'].name, 'Whey X');
   const ok = (await call('update_food', { food_id: 'meu-whey', per100g: { kcal: 406 } })).structuredContent;
   assertEquals(ok.check.warning, undefined);
-  const found = (await call('search_foods', { query: 'arroz cozido' })).structuredContent;
-  const taco = await call('update_food', { food_id: found.foods[0].id, per100g: { kcal: 1 } });
-  assertEquals(taco.isError, true);
+  const missing = await call('update_food', { food_id: 'nao-existe', per100g: { kcal: 1 } });
+  assertEquals(missing.isError, true);
+});
+
+Deno.test('update_food em alimento da TACO salva uma cópia do usuário com o mesmo id, nos dois formatos', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const id = (await call('search_foods', { query: 'arroz cozido' })).structuredContent.foods[0].id;
+    const r = await call('update_food', { food_id: id, name: 'Arroz da casa', per100g: { kcal: 130, phosphorus: 30 } });
+    assertEquals(r.isError, false);
+    const saved = (row()!.data as any).customFoods[id];
+    assertEquals(saved.id, id);
+    assertEquals(saved.name, 'Arroz da casa');
+    assertEquals(saved.source, 'taco');
+    assertEquals(saved.per100g.kcal, 130);
+    assert(saved.per100g.protein > 0);
+    assert(!/\.\d{3}Z$/.test(saved.createdAt));
+  }
 });
 
 function swiftState() {
@@ -588,4 +603,24 @@ Deno.test('açúcares: grava sugars (aceita sugar) e conserta alimentos antigos 
   assertEquals(data.customFoods.velho.per100g, { kcal: 250, protein: 8, carbs: 50, fat: 2, sugars: 5 });
   await call('update_food', { food_id: f.created.id, per100g: { sugars: 25 } });
   assertEquals((row()!.data as any).customFoods[f.created.id].per100g.sugars, 25);
+});
+
+Deno.test('micronutrientes novos: Expo e iPhone atualizado guardam; iPhone antigo recebe só as chaves que conhece', async () => {
+  const per100g = { kcal: 208, protein: 25, carbs: 0, fat: 12, phosphorus: 578, selenium: 40, omega3: 1.2, epaDha: 0.9 };
+  for (const [state, keeps] of [[expoState(), true], [{ ...swiftState(), nutrientFormat: 2 }, true], [swiftState(), false]] as const) {
+    const { call, row } = setup(state as any);
+    const f = (await call('create_food', { name: 'Sardinha', per100g })).structuredContent;
+    const saved = (row()!.data as any).customFoods[f.created.id].per100g;
+    assertEquals(saved.protein, 25);
+    assertEquals(saved.phosphorus, keeps ? 578 : undefined);
+    assertEquals(saved.epaDha, keeps ? 0.9 : undefined);
+  }
+});
+
+Deno.test('save_supplement grava vitaminas e minerais por dose (e apaga com objeto vazio)', async () => {
+  const { call, row } = setup(expoState());
+  const r = (await call('save_supplement', { name: 'Óleo de peixe', kind: 'suplemento', dose: 1, unit: 'cápsula', nutrients: { epaDha: 0.5, vitaminE: 2 } })).structuredContent;
+  assertEquals((row()!.data as any).supplements[r.saved.id].nutrients, { epaDha: 0.5, vitaminE: 2 });
+  await call('save_supplement', { supplement_id: r.saved.id, name: 'Óleo de peixe', kind: 'suplemento', dose: 1, unit: 'cápsula', nutrients: {} });
+  assertEquals('nutrients' in (row()!.data as any).supplements[r.saved.id], false);
 });

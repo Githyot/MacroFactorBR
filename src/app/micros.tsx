@@ -9,6 +9,9 @@ import { formatAmount, NUTRIENT_BY_KEY, Nutrients, scaleNutrients, sumNutrients 
 import { hasFeature } from '../domain/pro';
 import { supplementNutrients } from '../domain/supplements';
 import { ageFromBirthDate } from '../domain/targets';
+
+/** Nutrientes que a TACO não informa: só rótulos e Open Food Facts trazem. */
+const NOT_IN_TACO = new Set(['vitaminD', 'vitaminB12', 'selenium', 'iodine', 'vitaminE', 'vitaminK', 'folate', 'biotin', 'pantothenicAcid', 'choline']);
 import { usePro } from '../hooks/usePro';
 import { useAllFoods, useAppStore } from '../store/useAppStore';
 
@@ -89,7 +92,7 @@ export default function MicrosScreen() {
             {!m.known ? (
               <Muted style={{ marginBottom: 4 }}>
                 Sem dados suficientes: a maior parte do que você registrou não informa {info.label.toLowerCase()}
-                {m.key === 'vitaminD' || m.key === 'vitaminB12' ? ' (a TACO não traz esse nutriente; rótulos escaneados trazem)' : ''}.
+                {NOT_IN_TACO.has(m.key) ? ' (a TACO não traz esse nutriente; rótulos escaneados trazem)' : ''}.
               </Muted>
             ) : null}
             {m.fromSupplements > 0 ? <Muted style={{ marginBottom: 4 }}>Inclui {formatAmount(m.fromSupplements, info.unit)} de suplementos.</Muted> : null}
