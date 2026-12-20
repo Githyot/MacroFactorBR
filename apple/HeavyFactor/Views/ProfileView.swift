@@ -22,7 +22,10 @@ struct ProfileView: View {
             Form {
                 if let p = store.profile {
                     Section("Você") {
-                        LabeledContent("Peso de tendência", value: "\(formatNumber(p.weightKg, digits: 1)) kg")
+                        LabeledContent("Peso de tendência", value: "\(formatNumber(store.trendWeight ?? p.weightKg, digits: 1)) kg")
+                        if let last = store.sortedWeights.last {
+                            LabeledContent("Última pesagem", value: "\(formatNumber(last.kg, digits: 1)) kg · \(dayLabel(last.date))")
+                        }
                         LabeledContent("Altura", value: "\(formatNumber(p.heightCm)) cm")
                         LabeledContent("Idade", value: "\(TargetsMath.age(birthDate: p.birthDate)) anos")
                         if let bf = p.bodyFatPct { LabeledContent("Gordura corporal", value: "\(formatNumber(bf, digits: 1))%") }
@@ -307,4 +310,11 @@ struct WeightLogSheet: View {
         saving = false
         dismiss()
     }
+}
+
+/// "hoje", "ontem" ou a data curta (ex.: 18 de dez.).
+private func dayLabel(_ day: String) -> String {
+    if day == DayKey.today { return "hoje" }
+    if day == DayKey.adding(-1, to: DayKey.today) { return "ontem" }
+    return DayKey.date(day).formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "pt_BR")))
 }

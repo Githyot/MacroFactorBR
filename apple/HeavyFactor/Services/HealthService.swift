@@ -242,6 +242,9 @@ final class HealthService {
         guard isAvailable, app.state.healthSync, !isSyncing else { return }
         isSyncing = true
         defer { isSyncing = false }
+        // Pede de novo as permissões: tipos novos (passos, por exemplo) só aparecem para quem ligou o Saúde
+        // depois que eles entraram no app. Sem nada novo, o iOS não mostra nada.
+        try? await store.requestAuthorization(toShare: shareTypes, read: readTypes)
         do {
             let weights = try await readWeights()
             app.mergeHealthWeights(weights)

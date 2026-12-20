@@ -59,7 +59,7 @@ struct ProfileForm: View {
                 }
             }
 
-            Section("Corpo") {
+            Section {
                 TextField("Nome (opcional)", text: $p.name)
                 Picker("Sexo", selection: $p.sex) {
                     ForEach(Sex.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -69,6 +69,12 @@ struct ProfileForm: View {
                 DecimalField(title: "Peso", value: $weight, unit: "kg")
                 DecimalField(title: "Altura", value: $height, unit: "cm")
                 DecimalField(title: "Gordura corporal (opcional)", value: $bodyFat, unit: "%")
+            } header: {
+                Text("Corpo")
+            } footer: {
+                if store.profile != nil && store.state.autoWeightFromLog {
+                    Text("Mudar o peso registra a pesagem de hoje. O perfil mostra o peso de tendência, uma média que tira as oscilações de água e sal, por isso ele muda devagar.")
+                }
             }
 
             Section("Rotina") {
