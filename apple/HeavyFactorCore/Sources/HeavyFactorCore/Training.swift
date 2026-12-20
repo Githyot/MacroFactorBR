@@ -401,6 +401,15 @@ public enum TrainingMath {
     /// Faixa de séries semanais por músculo com melhor evidência para hipertrofia.
     public static let weeklySetsRange = 10...20
 
+    /// Músculos sem meta própria de 10–20 séries: já trabalham nas remadas, no terra e nas pegadas.
+    public static let indirectMuscles: Set<Muscle> = [.trapezio, .lombar, .antebraco]
+
+    /// Ordem para as telas de volume: primeiro os músculos com meta, depois os indiretos.
+    public static var volumeMuscles: [Muscle] {
+        let all = Muscle.allCases.filter { $0 != .cardio }
+        return all.filter { !indirectMuscles.contains($0) } + all.filter { indirectMuscles.contains($0) }
+    }
+
     /// Séries efetivas por músculo: o principal conta 1, cada secundário conta meia.
     public static func setsPerMuscle(_ workouts: [Workout], exercises: [String: Exercise], from: String, to: String) -> [Muscle: Double] {
         var out: [Muscle: Double] = [:]

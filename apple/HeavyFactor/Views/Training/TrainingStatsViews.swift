@@ -217,18 +217,22 @@ struct AthleteView: View {
         return VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Séries por músculo (7 dias)", trailing: "meta \(range.lowerBound)–\(range.upperBound)")
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                ForEach(Muscle.allCases.filter { $0 != .cardio }, id: \.self) { m in
+                ForEach(TrainingMath.volumeMuscles, id: \.self) { m in
                     let n = sets[m] ?? 0
+                    let indirect = TrainingMath.indirectMuscles.contains(m)
                     GridRow {
-                        Text(m.label).font(.subheadline).fitting(1, scale: 0.7)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(m.label).font(.subheadline).fitting(1, scale: 0.7)
+                            if indirect { Text("indireto").font(.caption2).foregroundStyle(.secondary) }
+                        }
                         ProgressBar(value: n, goal: Double(range.lowerBound),
-                                    color: n >= Double(range.lowerBound) ? .green : n > 0 ? .orange : .secondary, height: 8)
+                                    color: indirect ? .secondary : n >= Double(range.lowerBound) ? .green : n > 0 ? .orange : .secondary, height: 8)
                         Text(formatNumber(n, digits: 1)).font(.subheadline).monospacedDigit()
                             .frame(minWidth: 34, alignment: .trailing)
                     }
                 }
             }
-            Text("Secundários contam meia série. Abaixo de 10 por semana o estímulo para hipertrofia é menor; acima de 20 o ganho extra é pequeno.")
+            Text("Secundários contam meia série. Abaixo de 10 por semana o estímulo para hipertrofia é menor; acima de 20 o ganho extra é pequeno. Trapézio, lombar e antebraço não têm meta própria: já trabalham nas remadas, no terra e nas pegadas.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .glassCard()
