@@ -71,25 +71,21 @@ struct DiaryView: View {
             let n = e.nutrients(foods[e.foodId])
             return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
         }
-        return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
-            GridRow {
-                MacroCell(label: "Calorias", value: n[.kcal] ?? 0, goal: Double(day?.kcal ?? 0), unit: "kcal", color: MacroColor.kcal)
-                    .gridCellColumns(4)
-            }
-            GridRow {
+        // VStack/HStack em vez de Grid: dentro de uma linha de List, o Grid com células de 4 colunas
+        // calculava a largura errada e o resumo saía da tela (só a Gordura aparecia).
+        return VStack(alignment: .leading, spacing: Layout.gap) {
+            MacroCell(label: "Calorias", value: n[.kcal] ?? 0, goal: Double(day?.kcal ?? 0), unit: "kcal", color: MacroColor.kcal)
+            HStack(alignment: .top, spacing: Layout.gap) {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
                 // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
                 SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4, total: sugarTotal)
             }
-            GridRow {
-                // Fibra: 14 g a cada 1.000 kcal.
-                MacroCell(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: Double(day?.kcal ?? 0)), color: MacroColor.carbs)
-                    .gridCellColumns(4)
-            }
+            // Fibra: 14 g a cada 1.000 kcal.
+            MacroCell(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: Double(day?.kcal ?? 0)), color: MacroColor.carbs)
             if store.profile?.carbCycling == true {
-                GridRow {
+                Group {
                     // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).
                     let training = store.state.trainingDays.contains(date)
                     Menu {
@@ -107,7 +103,6 @@ struct DiaryView: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.tint)
                     }
-                    .gridCellColumns(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
