@@ -576,3 +576,16 @@ Deno.test('get_food_tips: dicas com fonte pelo id, pela base ou pelo nome', asyn
   assert(maca.tips.some((t: any) => t.title === 'Pode comer a casca'));
   assert((await call('get_food_tips', { name: 'whey' })).structuredContent.note);
 });
+
+Deno.test('açúcares: grava sugars (aceita sugar) e conserta alimentos antigos ao gravar', async () => {
+  const st: any = swiftState();
+  st.customFoods.velho = { id: 'velho', name: 'Pão', source: 'manual', per100g: { kcal: 250, protein: 8, carbs: 50, fat: 2, sugar: 5 }, createdAt: '2026-12-01T00:00:00Z' };
+  const { call, row } = setup(st);
+  const f = (await call('create_food', { name: 'Bolo', per100g: { kcal: 400, protein: 5, carbs: 60, fat: 15, sugar: 30 } })).structuredContent;
+  const data = row()!.data as any;
+  assertEquals(data.customFoods[f.created.id].per100g.sugars, 30);
+  assertEquals('sugar' in data.customFoods[f.created.id].per100g, false);
+  assertEquals(data.customFoods.velho.per100g, { kcal: 250, protein: 8, carbs: 50, fat: 2, sugars: 5 });
+  await call('update_food', { food_id: f.created.id, per100g: { sugars: 25 } });
+  assertEquals((row()!.data as any).customFoods[f.created.id].per100g.sugars, 25);
+});

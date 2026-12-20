@@ -436,6 +436,36 @@ function foodInUse(state: AppState, foodId: string): boolean {
   );
 }
 
+const NUTRIENT_KEYS = new Set<string>((D.NUTRIENTS as Json[]).map((n) => n.key));
+const NUTRIENT_ALIASES: Record<string, string> = { sugar: 'sugars' };
+
+/**
+ * Só chaves que os dois apps conhecem (D.NUTRIENTS), com apelidos trocados pelo nome certo.
+ * Uma chave estranha (ex.: "sugar") fazia o iPhone recusar o alimento e, com ele, todo o customFoods.
+ */
+export function cleanNutrients(p: Json): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p ?? {})) {
+    const key = NUTRIENT_ALIASES[k] ?? k;
+    if (!NUTRIENT_KEYS.has(key) || typeof v !== 'number' || !Number.isFinite(v)) continue;
+    if (key !== k && key in (p ?? {})) continue; // o nome certo já veio junto
+    out[key] = Math.round(v * 100) / 100;
+  }
+  return out;
+}
+
+/** Conserta o que versões antigas do conector gravaram fora do formato (roda antes de toda gravação). */
+export function repairState(state: AppState): void {
+  if (state.customFoods && typeof state.customFoods === 'object') {
+    for (const [id, f] of Object.entries(state.customFoods as Record<string, Json>)) {
+      if (f?.per100g && Object.keys(f.per100g).some((k) => !NUTRIENT_KEYS.has(k))) state.customFoods[id] = { ...f, per100g: cleanNutrients(f.per100g) };
+    }
+  }
+  for (const [id, sup] of Object.entries((state.supplements ?? {}) as Record<string, Json>)) {
+    if (sup?.nutrients && Object.keys(sup.nutrients).some((k) => !NUTRIENT_KEYS.has(k))) state.supplements[id] = { ...sup, nutrients: cleanNutrients(sup.nutrients) };
+  }
+}
+
 const PER100G = {
   type: 'object',
   properties: {
@@ -444,7 +474,10 @@ const PER100G = {
     carbs: { type: 'number', minimum: 0, maximum: 100 },
     fat: { type: 'number', minimum: 0, maximum: 100 },
     fiber: { type: 'number', minimum: 0, maximum: 100 },
-    sugar: { type: 'number', minimum: 0, maximum: 100 },
+    sugars: { type: 'number', minimum: 0, maximum: 100, description: 'Açúcares totais' },
+    sugar: { type: 'number', minimum: 0, maximum: 100, description: 'Apelido de sugars (gravado como sugars)' },
+    addedSugars: { type: 'number', minimum: 0, maximum: 100 },
+    transFat: { type: 'number', minimum: 0, maximum: 100 },
     saturatedFat: { type: 'number', minimum: 0, maximum: 100 },
     sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
   },
@@ -953,7 +986,7 @@ const TOOLS: ToolDef[] = [
             ...(item.brand ? { brand: String(item.brand).trim() } : {}),
             source: 'ai',
             kind: 'food',
-            per100g: Object.fromEntries(Object.entries({ kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat, fiber: p.fiber, sodium: p.sodium }).filter(([, v]) => typeof v === 'number')),
+            per100g: cleanNutrients(p),
             createdAt: ctx.nowIso,
           };
           customFoods[food.id] = food;
@@ -1264,7 +1297,7 @@ const TOOLS: ToolDef[] = [
         else delete food.brand;
       }
       if (args.per100g) {
-        for (const [k, v] of Object.entries(args.per100g)) if (typeof v === 'number') food.per100g[k] = Math.round(v * 100) / 100;
+        food.per100g = cleanNutrients({ ...food.per100g, ...cleanNutrients(args.per100g) });
       }
       if (args.serving_grams !== undefined) food.servingGrams = args.serving_grams;
       if (args.serving_description !== undefined) food.servingDescription = String(args.serving_description).trim();
@@ -1542,7 +1575,7 @@ const TOOLS: ToolDef[] = [
         ...(args.barcode ? { barcode: String(args.barcode).trim() } : {}),
         source: 'manual',
         kind: 'food',
-        per100g: Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Math.round((v as number) * 100) / 100])),
+        per100g: cleanNutrients(p),
         ...(args.serving_grams ? { servingGrams: args.serving_grams } : {}),
         ...(args.serving_description ? { servingDescription: String(args.serving_description).trim() } : {}),
         createdAt: ctx.nowIso,

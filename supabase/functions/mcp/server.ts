@@ -6,7 +6,7 @@
 // Este arquivo não depende do Deno nem do Supabase: index.ts injeta a autenticação e o banco,
 // e os testes usam versões falsas.
 
-import { adoptCatalogFoods, AppState, CatalogApi, CatalogHit, isCatalogId, referencedFoodIds, ToolContext, ToolError, TOOL_BY_NAME, toolList } from './tools.ts';
+import { adoptCatalogFoods, repairState, AppState, CatalogApi, CatalogHit, isCatalogId, referencedFoodIds, ToolContext, ToolError, TOOL_BY_NAME, toolList } from './tools.ts';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_VERSION = '1.0.0';
@@ -114,6 +114,7 @@ export function createHandler(deps: Deps) {
         const updatedAt = d.toISOString();
         // O app Expo compara este campo para saber qual versão é a mais nova.
         state.updatedAt = updatedAt;
+        repairState(state);
         const ok = await deps.save(userId, token, state, stored.updatedAt, updatedAt);
         if (!ok) continue;
       }
