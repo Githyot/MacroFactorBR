@@ -101,12 +101,16 @@ jobs:
           cp HeavyFactor-unsigned.ipa "HeavyFactor-${HF_VERSION}.ipa"
           # Ícone (o maior PNG que o Xcode gerou do AppIcon.icon) e a "source" no formato AltStore/Feather/FlareStore.
           ICON=$(ls -S Payload/HeavyFactor.app/AppIcon*.png 2>/dev/null | head -1 || true)
-          if [ -n "$ICON" ]; then cp "$ICON" icon.png; fi
+          # O Xcode grava os PNGs no formato CgBI, que só o iOS lê: converte para PNG comum.
+          if [ -n "$ICON" ]; then python3 ../scripts/ios/cgbi_revert.py "$ICON" icon.png || cp "$ICON" icon.png; fi
           REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
           HF_TAG="ios-v${HF_VERSION}" HF_SIZE=$(stat -f %z "HeavyFactor-${HF_VERSION}.ipa") REPO_URL="$REPO_URL" python3 - <<'PY'
           import json, os, datetime
           v, tag, repo = os.environ["HF_VERSION"], os.environ["HF_TAG"], os.environ["REPO_URL"]
-          icon = f"{repo}/releases/latest/download/icon.png"
+          # Source servida pelo raw.githubusercontent.com (branch ios-source): o FlareStore trata
+          # endereço github.com como repositório e ignora o JSON.
+          raw = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/ios-source"
+          icon = f"{raw}/icon.png"
           ipa = f"{repo}/releases/download/{tag}/HeavyFactor-{v}.ipa"
           now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           ver = {"version": v, "buildVersion": os.environ["GITHUB_RUN_NUMBER"], "date": now,
@@ -137,6 +141,14 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "HeavyFactor iPhone ${HF_VERSION}" \
             --notes "Build automático da main (${GITHUB_SHA::7}). .ipa sem assinatura: o FlareStore/Feather assina com o certificado do iPhone."
+          # Publica a source (apps.json + ícone) na branch ios-source, lida por raw.githubusercontent.com.
+          mkdir -p source && cp apps.json source/ && { [ -f icon.png ] && cp icon.png source/ || true; }
+          cd source
+          git init -q -b ios-source
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A && git commit -qm "Source do HeavyFactor ${HF_VERSION}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ios-source
       - name: Anexar o .ipa à release
         if: env.TAG != ''
         working-directory: apple
