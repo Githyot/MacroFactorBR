@@ -294,3 +294,106 @@ Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e r
   const taco = await call('update_food', { food_id: found.foods[0].id, per100g: { kcal: 1 } });
   assertEquals(taco.isError, true);
 });
+
+function swiftState() {
+  const st: any = expoState();
+  for (const k of ['recipes', 'settings', 'habits', 'photos', 'prices', 'aiUsage']) delete st[k];
+  st.savedMeals = {};
+  st.trainingDays = [];
+  st.profile.birthDate = '1995-05-10T03:00:00Z';
+  Object.assign(st, { bodyFatLog: [], stepsLog: {}, goalHistory: [], expenditureDynamic: true, autoWeightFromLog: true });
+  return st;
+}
+
+Deno.test('pratos salvos no formato do iPhone: criar, registrar, editar e apagar', async () => {
+  const { call, row } = setup(swiftState());
+  const r = await call('save_saved_meal', { name: 'Shake', meal: 'breakfast', items: [{ food_id: 'meu-whey', grams: 30 }] });
+  assertEquals(r.isError, false);
+  const id = r.structuredContent.saved.id;
+  const saved = (row()!.data as any).savedMeals[id];
+  assertEquals(saved.meal, 'breakfast');
+  assert(saved.items[0].id && saved.createdAt && !saved.createdAt.includes('.'));
+  assertEquals((await call('list_saved_meals')).structuredContent.saved_meals[0].totals.kcal, 120);
+  const log = await call('log_saved_meal', { meal_id: id, meal: 'snack', scale: 2 });
+  assertEquals(log.structuredContent.added[0].grams, 60);
+  assert((row()!.data as any).savedMeals[id].lastUsedAt);
+  await call('save_saved_meal', { meal_id: id, name: 'Shake duplo', items: [{ food_id: 'meu-whey', grams: 60 }] });
+  assertEquals((row()!.data as any).savedMeals[id].meal, 'breakfast');
+  assertEquals((await call('delete_saved_meal', { meal_id: id })).isError, false);
+  assertEquals((row()!.data as any).savedMeals, {});
+  assertEquals((await call('save_recipe', { name: 'X', ingredients: [{ food_id: 'meu-whey', grams: 10 }] })).isError, true);
+});
+
+Deno.test('pratos e receitas no formato Expo', async () => {
+  const { call, row } = setup();
+  const m = (await call('save_saved_meal', { name: 'Shake', items: [{ food_id: 'meu-whey', grams: 30 }] })).structuredContent;
+  assertEquals((row()!.data as any).savedMeals, [{ id: m.saved.id, name: 'Shake', items: [{ foodId: 'meu-whey', grams: 30 }] }]);
+  const rice = (await call('search_foods', { query: 'arroz cozido' })).structuredContent.foods[0];
+  const r = (await call('save_recipe', { name: 'Marmita', ingredients: [{ food_id: rice.id, grams: 500 }, { food_id: 'meu-whey', grams: 100 }], portions: 4 })).structuredContent;
+  assertEquals(r.saved.per_portion.grams, 150);
+  const log = await call('log_foods', { meal: 'lunch', items: [{ food_id: r.saved.food_id, grams: 150 }] });
+  assertEquals(log.isError, false);
+  const del = (await call('delete_recipe', { recipe_id: r.saved.id })).structuredContent;
+  assertEquals(del.archived, true);
+  assertEquals((await call('list_recipes')).structuredContent.recipes.length, 0);
+});
+
+Deno.test('alimentos, diário, favoritos e dia de treino', async () => {
+  const { call, row } = setup(swiftState());
+  const f = (await call('create_food', { name: 'Croissant', per100g: { kcal: 305, protein: 6, carbs: 30, fat: 8 } })).structuredContent;
+  assert(f.check.warning);
+  assertEquals((await call('set_favorite', { food_id: f.created.id, favorite: true })).structuredContent.favorite, true);
+  assertEquals((await call('delete_food', { food_id: f.created.id })).structuredContent.archived, false);
+  assertEquals((row()!.data as any).favorites, []);
+  const u = (await call('update_diary_entry', { entry_id: 'e1', grams: 45, meal: 'snack' })).structuredContent;
+  assertEquals([u.before.grams, u.after.grams, u.after.meal], [30, 45, 'snack']);
+  assertEquals((await call('copy_meal', { from_date: '2026-12-17', meal: 'lunch' })).structuredContent.copied, 1);
+  await call('set_training_day', { training: true });
+  assertEquals((row()!.data as any).trainingDays, ['2026-12-18']);
+  await call('log_steps', { steps: 8123 });
+  assertEquals((row()!.data as any).stepsLog, { '2026-12-18': 8123 });
+});
+
+Deno.test('perfil, configurações e histórico de metas no iPhone', async () => {
+  const { call, row } = setup(swiftState());
+  const p = (await call('update_profile', { goal_weight_kg: 85, weekly_rate_pct: 0.3, birth_date: '1995-06-01', macro_program: 'lowFat' })).structuredContent;
+  assertEquals(p.profile.birthDate, '1995-06-01');
+  const data = row()!.data as any;
+  assertEquals(data.profile.birthDate, '1995-06-01T03:00:00Z');
+  assertEquals(data.goalHistory.length, 1);
+  assertEquals(data.goalHistory[0].weeklyRatePct, 0.3);
+  await call('update_goals', { goal: 'cut' });
+  assertEquals((row()!.data as any).goalHistory.at(-1).weeklyRatePct, -0.3);
+  assertEquals((await call('update_settings', { dynamic_expenditure: false })).structuredContent.dynamic_expenditure, false);
+  assertEquals((await call('update_settings', { color_mode: 'dark' })).isError, true);
+});
+
+Deno.test('corpo: gordura e medidas nos dois formatos', async () => {
+  const s = setup(swiftState());
+  await s.call('log_body_fat', { pct: 15.2 });
+  await s.call('log_measurements', { cm: { waist: 82, leftBicep: 38 } });
+  await s.call('log_measurements', { cm: { chest: 104 } });
+  const d = s.row()!.data as any;
+  assertEquals(d.bodyFatLog, [{ date: '2026-12-18', pct: 15.2, source: 'app' }]);
+  assertEquals(d.measurements, [{ date: '2026-12-18', cm: { waist: 82, leftBicep: 38, chest: 104 } }]);
+  const m = (await s.call('get_body_metrics')).structuredContent;
+  assertEquals(m.body_fat[0].pct, 15.2);
+  const e = setup();
+  await e.call('log_measurements', { cm: { waist: 82, leftBicep: 38 } });
+  await e.call('log_body_fat', { pct: 15 });
+  assertEquals((e.row()!.data as any).measurements, [{ date: '2026-12-18', waistCm: 82, armCm: 38, bodyFatPct: 15 }]);
+});
+
+Deno.test('suplementos e treinos: criar, marcar, registrar e apagar', async () => {
+  const { call, row } = setup(swiftState());
+  const s = (await call('save_supplement', { name: 'Creatina', kind: 'suplemento', dose: 5, unit: 'g' })).structuredContent;
+  await call('log_supplement', { supplement_id: s.saved.id, doses: 1 });
+  assertEquals((row()!.data as any).supplementLog['2026-12-18'][s.saved.id], 1);
+  assertEquals((await call('delete_supplement', { supplement_id: s.saved.id })).structuredContent.archived, true);
+  const w = (await call('log_workout', { name: 'Pernas', started_at: '2026-12-18T09:00:00-03:00', duration_min: 50, exercises: [{ exercise_id: 'supino-reto-barra', sets: [{ kg: 60, reps: 10 }] }] })).structuredContent;
+  assertEquals(w.saved.duration_min, 50);
+  const saved = (row()!.data as any).workouts.find((x: any) => x.name === 'Pernas');
+  assertEquals([saved.startedAt, saved.endedAt], ['2026-12-18T12:00:00Z', '2026-12-18T12:50:00Z']);
+  assertEquals((await call('delete_workout', { workout_id: saved.id })).isError, false);
+  assertEquals((row()!.data as any).workouts.length, 1);
+});
