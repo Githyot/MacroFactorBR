@@ -326,9 +326,31 @@ public enum TrainingMath {
         return weightKg * (1 + Double(min(reps, 12)) / 30)
     }
 
-    public static func records(_ sets: [WorkoutSet], base: PersonalRecords = .init()) -> PersonalRecords {
+    /// Diz se uma série é plausível para o exercício, comparando com as outras séries dele.
+    /// Erros de digitação (ex.: 35 kg × 511 reps, vindos do Hevy) ficam de fora de 1RM e recordes:
+    /// reps acima de 3× a mediana (e de 30), ou carga acima de 3× a mediana (e 100 kg a mais).
+    public static func plausibility(_ reference: [WorkoutSet]) -> (WorkoutSet) -> Bool {
+        func median(_ v: [Double]) -> Double? {
+            guard !v.isEmpty else { return nil }
+            let s = v.sorted()
+            return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+        }
+        let working = reference.filter(\.isWorking)
+        let medR = working.count >= 4 ? median(working.compactMap { $0.reps }.filter { $0 > 0 }.map(Double.init)) : nil
+        let medW = working.count >= 4 ? median(working.compactMap { $0.weightKg }.filter { $0 > 0 }) : nil
+        return { set in
+            let r = Double(set.reps ?? 0), w = set.weightKg ?? 0
+            if r > 150 { return false }
+            if let medR, r > max(30, 3 * medR) { return false }
+            if let medW, w > max(3 * medW, medW + 100) { return false }
+            return true
+        }
+    }
+
+    public static func records(_ sets: [WorkoutSet], base: PersonalRecords = .init(),
+                               plausible: (WorkoutSet) -> Bool = { _ in true }) -> PersonalRecords {
         var pr = base
-        for s in sets where s.isWorking {
+        for s in sets where s.isWorking && plausible(s) {
             let w = s.weightKg ?? 0, r = s.reps ?? 0
             pr.heaviestKg = max(pr.heaviestKg, w)
             pr.best1RM = max(pr.best1RM, estimate1RM(weightKg: w, reps: r))
@@ -339,11 +361,9 @@ public enum TrainingMath {
     }
 
     public static func personalRecords(_ history: [Workout], exerciseId: String) -> PersonalRecords {
-        var pr = PersonalRecords()
-        for w in history where w.endedAt != nil {
-            for e in w.exercises where e.exerciseId == exerciseId { pr = records(e.sets, base: pr) }
-        }
-        return pr
+        let sets = history.filter { $0.endedAt != nil }
+            .flatMap { $0.exercises.filter { $0.exerciseId == exerciseId }.flatMap(\.sets) }
+        return records(sets, plausible: plausibility(sets))
     }
 
     /// Recordes batidos neste treino em relação ao histórico anterior.
@@ -354,7 +374,8 @@ public enum TrainingMath {
             let before = personalRecords(past, exerciseId: e.exerciseId)
             // Sem histórico não há recorde a bater: o primeiro treino só cria a marca.
             if before.best1RM == 0, before.mostReps == 0 { continue }
-            let now = records(e.sets)
+            let reference = past.flatMap { $0.exercises.filter { $0.exerciseId == e.exerciseId }.flatMap(\.sets) } + e.sets
+            let now = records(e.sets, plausible: plausibility(reference))
             if now.heaviestKg > before.heaviestKg { out.append(.init(exerciseId: e.exerciseId, kind: .carga, value: now.heaviestKg, previous: before.heaviestKg)) }
             if now.best1RM > before.best1RM + 0.05 { out.append(.init(exerciseId: e.exerciseId, kind: .oneRM, value: now.best1RM, previous: before.best1RM)) }
             if now.bestSetVolume > before.bestSetVolume { out.append(.init(exerciseId: e.exerciseId, kind: .volume, value: now.bestSetVolume, previous: before.bestSetVolume)) }

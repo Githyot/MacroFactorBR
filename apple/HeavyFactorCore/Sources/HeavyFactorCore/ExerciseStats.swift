@@ -67,11 +67,13 @@ public enum ExerciseStats {
 
     public static func records(_ sessions: [Session]) -> Records {
         var r = Records()
+        let ok = TrainingMath.plausibility(sessions.flatMap(\.sets))
         for s in sessions {
-            r.heaviestKg = max(r.heaviestKg, s.heaviestKg)
-            r.best1RM = max(r.best1RM, s.best1RM)
-            r.bestSessionVolume = max(r.bestSessionVolume, s.volume)
-            for set in s.working {
+            let working = s.working.filter(ok)
+            r.heaviestKg = max(r.heaviestKg, working.map { $0.weightKg ?? 0 }.max() ?? 0)
+            r.best1RM = max(r.best1RM, working.map { TrainingMath.estimate1RM(weightKg: $0.weightKg ?? 0, reps: $0.reps ?? 0) }.max() ?? 0)
+            r.bestSessionVolume = max(r.bestSessionVolume, working.reduce(0) { $0 + $1.volume })
+            for set in working {
                 r.mostReps = max(r.mostReps, set.reps ?? 0)
                 if set.volume > (r.bestSet?.volume ?? 0) { r.bestSet = set }
             }
@@ -82,8 +84,9 @@ public enum ExerciseStats {
     /// Maior carga feita com exatamente N repetições (1 a `maxReps`).
     public static func repRecords(_ sessions: [Session], maxReps: Int = 15) -> [(reps: Int, kg: Double)] {
         var best: [Int: Double] = [:]
+        let ok = TrainingMath.plausibility(sessions.flatMap(\.sets))
         for s in sessions {
-            for set in s.working {
+            for set in s.working where ok(set) {
                 guard let r = set.reps, r >= 1, r <= maxReps, let kg = set.weightKg, kg > 0 else { continue }
                 best[r] = max(best[r] ?? 0, kg)
             }

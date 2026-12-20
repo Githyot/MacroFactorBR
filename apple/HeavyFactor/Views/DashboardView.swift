@@ -24,6 +24,7 @@ struct DashboardView: View {
                         if store.checkInDue { checkInBanner }
                         caloriesCard(t)
                         macrosGrid(t)
+                        weekCard(t)
                         statsGrid(t, p)
                         weightCard
                         proteinCard(t, p)
@@ -125,6 +126,44 @@ struct DashboardView: View {
             }
         }
         .glassCard()
+    }
+
+    /// Média dos últimos 7 dias: um dia ruim assusta menos quando a semana está boa.
+    private func weekCard(_ t: Targets) -> some View {
+        let days = (0..<7).map { DayKey.adding(-$0, to: today) }
+        let w = WeekSummary.compute(days: days, totals: { store.totals(on: $0) },
+                                    kcalGoal: { Double(store.dayTargets(on: $0)?.kcal ?? t.kcal) }, proteinGoal: Double(t.protein))
+        let fiberGoal = FiberGoal.grams(kcal: Double(t.kcal))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Últimos 7 dias", systemImage: "calendar").font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(w.loggedDays) de 7 dias no diário").font(.caption).foregroundStyle(.secondary)
+            }
+            if w.loggedDays == 0 {
+                Text("Registre o diário para ver a média da semana.").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                    GridRow {
+                        weekStat("Média", "\(formatNumber(w.avgKcal)) kcal", "meta \(formatNumber(Double(t.kcal)))", MacroColor.kcal)
+                        weekStat("Proteína", "\(formatNumber(w.avgProtein)) g", "meta \(t.protein) g", MacroColor.protein)
+                        weekStat("Fibra", "\(formatNumber(w.avgFiber)) g", "meta \(formatNumber(fiberGoal)) g", MacroColor.carbs)
+                    }
+                }
+                Text("Na meta de calorias em \(w.kcalOnTarget) de \(w.loggedDays) dias; proteína em \(w.proteinOnTarget) de \(w.loggedDays).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .glassCard()
+    }
+
+    private func weekStat(_ title: String, _ value: String, _ detail: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(color)
+            Text(value).font(.headline).monospacedDigit().fitting(1, scale: 0.7)
+            Text(detail).font(.caption2).foregroundStyle(.secondary).fitting(1, scale: 0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func statsGrid(_ t: Targets, _ p: Profile) -> some View {

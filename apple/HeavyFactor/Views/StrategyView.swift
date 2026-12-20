@@ -213,9 +213,12 @@ struct StrategyView: View {
             return "Calibrado pelos seus dados: \(e.loggedDays) dias de diário e \(e.weighIns) pesagens nas últimas 3 semanas. Começou em \(formatNumber(Double(e.formulaTdee))) kcal pela fórmula."
         }
         if e.isAdaptive {
-            return "Calibrando: \(e.updatedDays) dias de ajuste. Continue registrando; em ~2 semanas fica preciso."
+            let left = max(0, 14 - e.updatedDays)
+            return "Calibrando: \(e.updatedDays) de 14 dias de ajuste. Faltam \(left) \(left == 1 ? "dia" : "dias") registrando o diário completo para ficar preciso."
         }
-        return "Ainda pela fórmula. O gasto começa a se ajustar com \(Expenditure.minLoggedInWindow) dias de diário completo (\(e.loggedDays) até agora) e \(Expenditure.minWeighIns) pesagens (\(e.weighIns))."
+        let missing = e.missingToStart
+        if missing.isEmpty { return "Ainda pela fórmula: o ajuste começa amanhã." }
+        return "Ainda pela fórmula. Para o gasto começar a aprender com você, faltam " + (missing.count > 1 ? missing.dropLast().joined(separator: ", ") + " e " + missing.last! : missing[0]) + ". Dia completo = pelo menos 800 kcal registradas."
     }
 
     private var bodyLink: some View {
@@ -332,6 +335,7 @@ struct CheckInView: View {
                         LabeledContent("Proteína", value: "\(c.protein) g")
                         LabeledContent("Gordura", value: "\(c.fat) g")
                         LabeledContent("Carboidrato", value: "\(c.carbs) g")
+                        LabeledContent("Fibra", value: "\(formatNumber(FiberGoal.grams(kcal: Double(c.kcal)))) g")
                     }
                     Section("Por quê") {
                         ForEach(Coach.explain(c, sex: store.profile?.sex ?? .male), id: \.self) { Text($0).font(.subheadline) }

@@ -194,9 +194,11 @@ public struct ExpenditureEstimate: Equatable, Sendable {
     public var weeklyChangeKg: Double
     /// Quantos dias o gasto já foi corrigido pelos seus dados.
     public var updatedDays: Int
+    /// Dias com diário completo nos últimos 7 dias.
+    public var loggedWeek: Int = 0
 
     public init(tdee: Int, formulaTdee: Int, series: [ExpenditurePoint], loggedDays: Int, weighIns: Int, avgIntake: Int?,
-                weeklyChangeKg: Double, updatedDays: Int) {
+                weeklyChangeKg: Double, updatedDays: Int, loggedWeek: Int = 0) {
         self.tdee = tdee
         self.formulaTdee = formulaTdee
         self.series = series
@@ -205,10 +207,23 @@ public struct ExpenditureEstimate: Equatable, Sendable {
         self.avgIntake = avgIntake
         self.weeklyChangeKg = weeklyChangeKg
         self.updatedDays = updatedDays
+        self.loggedWeek = loggedWeek
     }
 
     /// Já saiu da fórmula.
     public var isAdaptive: Bool { updatedDays > 0 }
+
+    /// O que falta para o gasto começar a se ajustar (vazio = nada).
+    public var missingToStart: [String] {
+        var out: [String] = []
+        let d = Expenditure.minLoggedInWindow - loggedDays
+        if d > 0 { out.append("\(d) \(d == 1 ? "dia" : "dias") de diário completo nas últimas 3 semanas") }
+        let w = Expenditure.minLoggedInWeek - loggedWeek
+        if w > 0 { out.append("\(w) \(w == 1 ? "dia" : "dias") de diário completo nesta semana") }
+        let p = Expenditure.minWeighIns - weighIns
+        if p > 0 { out.append("\(p) \(p == 1 ? "pesagem" : "pesagens")") }
+        return out
+    }
     /// Depois de ~2 semanas de atualizações o valor já está bem calibrado.
     public var isCalibrated: Bool { updatedDays >= 14 }
 }
@@ -226,15 +241,16 @@ public enum Expenditure {
     /// Abaixo disso o dia provavelmente ficou incompleto no diário.
     public static let minDayKcal = 800.0
 
-    /// Peso de tendência por dia: média móvel exponencial a cada pesagem; dias sem pesagem repetem a tendência.
+    /// Peso de tendência por dia; dias sem pesagem repetem a tendência.
     public static func dailyTrend(_ weights: [WeightEntry], from start: Int, to end: Int) -> [Int: Double] {
-        let byDay = Dictionary(weights.map { (CivilDay.number($0.date), $0.kg) }, uniquingKeysWith: { _, b in b })
+        // Mesma tendência da tela (média móvel no tempo, que recomeça depois de um intervalo longo).
+        let byDay = Dictionary(WeightMath.trend(weights).map { (CivilDay.number($0.date), $0.kg) }, uniquingKeysWith: { _, b in b })
         let first = byDay.keys.min() ?? start
         var out: [Int: Double] = [:]
         var t: Double?
         guard first <= end else { return out }
         for d in first...end {
-            if let kg = byDay[d] { t = t.map { $0 + 0.1 * (kg - $0) } ?? kg }
+            if let kg = byDay[d] { t = kg }
             if d >= start, let t { out[d] = t }
         }
         return out
@@ -305,7 +321,8 @@ public enum Expenditure {
             weighIns: window.filter { weighDays.contains($0) }.count,
             avgIntake: logged.isEmpty ? nil : Int((logged.reduce(0.0) { $0 + intake[$1]! } / Double(logged.count)).rounded()),
             weeklyChangeKg: slope(pts) * 7,
-            updatedDays: updatedDays
+            updatedDays: updatedDays,
+            loggedWeek: ((end - 6)...end).filter { intake[$0] != nil }.count
         )
     }
 }
