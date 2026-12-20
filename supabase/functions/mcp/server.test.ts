@@ -412,3 +412,22 @@ Deno.test('peso de tendência igual ao do iPhone: recomeça depois de uma pausa 
   // terceira: max(1 - 0,9², 1/3) = 1/3
   assertEquals(Math.round(t[4].kg * 1000) / 1000, 71.667);
 });
+
+Deno.test('água: soma ao dia, meta com dia de treino e só no iPhone', async () => {
+  const { waterGoalMl } = await import('./tools.ts');
+  assertEquals(waterGoalMl(80, 'male', false), 2800);
+  assertEquals(waterGoalMl(50, 'female', true), 2300); // 1750 + 500, arredonda 22,5 para cima como o Swift
+  assertEquals(waterGoalMl(50, 'male', false), 2000);
+  const { call, row } = setup(swiftState());
+  await call('log_water', { ml: 473 });
+  const r = (await call('log_water', { ml: 500 })).structuredContent;
+  assertEquals([r.before_ml, r.ml], [473, 973]);
+  assertEquals((row()!.data as any).waterLog, { '2026-12-18': 973 });
+  const w = (await call('get_water', { start_date: '2026-12-16', end_date: '2026-12-18' })).structuredContent;
+  // 16/12 teve treino concluído: 80 kg × 35 = 2800 + 500.
+  assertEquals(w.days[0].goal_ml, 3300);
+  assertEquals(w.days[2].goal_ml, 2800);
+  await call('log_water', { set_total_ml: 0 });
+  assertEquals((row()!.data as any).waterLog, {});
+  assertEquals((await setup().call('log_water', { ml: 200 })).isError, true);
+});
