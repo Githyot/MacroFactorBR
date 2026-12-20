@@ -44,7 +44,7 @@ struct ProfileView: View {
                         Label("Limite de açúcar", systemImage: "exclamationmark.triangle")
                     }
                 } footer: {
-                    Text("Açúcar é um teto, não uma meta: quanto menos, melhor. A OMS recomenda no máximo 10% das calorias do dia em açúcar adicionado e diz que abaixo de 5% é ainda melhor.")
+                    Text("Açúcar é um teto, não uma meta: quanto menos, melhor. A OMS recomenda no máximo 10% das calorias do dia em açúcar adicionado e diz que abaixo de 5% é ainda melhor. O açúcar da fruta inteira e o do leite não entram na conta: o app compara só o açúcar adicionado (do rótulo) e mostra o total como informação.")
                 }
 
                 if let p = store.profile {

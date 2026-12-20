@@ -118,19 +118,35 @@ public enum NutrientKey: String, Codable, CaseIterable, Sendable, CodingKeyRepre
 
 public typealias Nutrients = [NutrientKey: Double]
 
-public extension KeyedDecodingContainer {
-    /// Lê nutrientes ignorando chaves que esta versão não conhece (vindas de um app mais novo ou do conector),
-    /// em vez de recusar o alimento inteiro.
-    func decodeNutrients(forKey key: Key) throws -> Nutrients {
-        let raw = try decode([String: Double].self, forKey: key)
+public extension NutrientKey {
+    /// Nomes alternativos gravados por outras fontes (ex.: o conector já gravou "sugar").
+    static let aliases: [String: NutrientKey] = [
+        "sugar": .sugars, "sugarsTotal": .sugars, "added_sugars": .addedSugars, "addedSugar": .addedSugars,
+        "saturated_fat": .saturatedFat, "trans_fat": .transFat, "fibre": .fiber, "carbohydrates": .carbs,
+        "energy": .kcal, "calories": .kcal,
+    ]
+
+    /// Lê os nutrientes ignorando chaves desconhecidas e valores que não são número, em vez de falhar
+    /// o alimento inteiro (antes uma chave estranha fazia o app perder todos os alimentos da nuvem).
+    static func lenient<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> Nutrients? {
+        guard let raw = try? c.decodeIfPresent([String: LenientNumber].self, forKey: key) else { return nil }
         var out: Nutrients = [:]
-        for (k, v) in raw { if let n = NutrientKey(rawValue: k) { out[n] = v } }
+        for (k, v) in raw {
+            guard let n = v.value, n.isFinite, let nk = NutrientKey(rawValue: k) ?? aliases[k] else { continue }
+            if out[nk] == nil || NutrientKey(rawValue: k) != nil { out[nk] = n }
+        }
         return out
     }
+}
 
-    func decodeNutrientsIfPresent(forKey key: Key) throws -> Nutrients? {
-        guard contains(key), try !decodeNil(forKey: key) else { return nil }
-        return try decodeNutrients(forKey: key)
+/// Número que aceita também texto ("12,5") e null sem quebrar a leitura.
+public struct LenientNumber: Decodable, Sendable {
+    public let value: Double?
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let d = try? c.decode(Double.self) { value = d }
+        else if let s = try? c.decode(String.self) { value = Double(s.replacingOccurrences(of: ",", with: ".")) }
+        else { value = nil }
     }
 }
 

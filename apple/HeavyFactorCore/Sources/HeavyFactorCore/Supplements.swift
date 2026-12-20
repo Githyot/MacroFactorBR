@@ -93,7 +93,7 @@ public extension Supplement {
         timesPerDay = try c.decode(Int.self, forKey: .timesPerDay)
         times = try c.decodeIfPresent([String].self, forKey: .times)
         weekdays = try c.decodeIfPresent([Int].self, forKey: .weekdays)
-        nutrients = try c.decodeNutrientsIfPresent(forKey: .nutrients)
+        nutrients = NutrientKey.lenient(c, .nutrients)
         note = try c.decodeIfPresent(String.self, forKey: .note)
         archived = try c.decodeIfPresent(Bool.self, forKey: .archived)
         createdAt = try c.decode(String.self, forKey: .createdAt)

@@ -66,7 +66,11 @@ struct DiaryView: View {
         let t = store.targets
         let day = store.dayTargets(on: date)
         let foods = store.foodsById
-        let sugar = store.entries(on: date).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId]).sugarForDisplay ?? 0) }
+        let sugar = store.entries(on: date).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId])[.addedSugars] ?? 0) }
+        let sugarTotal = store.entries(on: date).reduce(0.0) { acc, e in
+            let n = e.nutrients(foods[e.foodId])
+            return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
+        }
         return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
             GridRow {
                 MacroCell(label: "Calorias", value: n[.kcal] ?? 0, goal: Double(day?.kcal ?? 0), unit: "kcal", color: MacroColor.kcal)
@@ -76,8 +80,8 @@ struct DiaryView: View {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
-                // Açúcar é teto (OMS: 5% ou 10% das calorias), não meta. Conta o adicionado do rótulo; sem ele, o total.
-                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4)
+                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
+                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4, total: sugarTotal)
             }
             GridRow {
                 // Fibra: 14 g a cada 1.000 kcal.
@@ -124,7 +128,7 @@ struct DiaryView: View {
                 Button { editing = e } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(food?.name ?? "Alimento removido").fitting(2, scale: 0.85)
+                            Text(food?.name ?? "Alimento não encontrado").fitting(2, scale: 0.85)
                             Text(e.note ?? e.amountLabel)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -218,9 +222,12 @@ struct DayStrip: View {
 }
 
 /// Açúcar como limite a não passar: cinza/verde longe do teto, laranja perto, vermelho acima.
+/// Limite da OMS vale para açúcar livre (adicionado, mel, sucos), não para o da fruta inteira nem o do leite.
+/// Por isso o cartão compara só o açúcar adicionado com o limite e mostra o total como informação.
 struct SugarLimitCell: View {
     var value: Double
     var limit: Double
+    var total: Double? = nil
 
     private var ratio: Double { limit > 0 ? value / limit : 0 }
     private var color: Color {
@@ -234,7 +241,7 @@ struct SugarLimitCell: View {
             HStack(spacing: 4) {
                 Image(systemName: ratio > 1 ? "exclamationmark.triangle.fill" : "exclamationmark.triangle")
                     .font(.caption2).foregroundStyle(color)
-                Text("Açúcar").font(.caption.weight(.semibold)).foregroundStyle(.secondary).fitting()
+                Text("Aç. adicionado").font(.caption.weight(.semibold)).foregroundStyle(.secondary).fitting()
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(formatNumber(value)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(ratio > 1 ? .red : .primary)
@@ -251,6 +258,9 @@ struct SugarLimitCell: View {
                 }
             }
             .frame(height: 6)
+            if let total {
+                Text("total \(formatNumber(total)) g").font(.caption2).foregroundStyle(.secondary).fitting()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
