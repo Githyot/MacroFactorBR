@@ -94,7 +94,7 @@ struct LogWaterIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let day = DayKey.today
         AppStore.shared.addWater(Int(ml.rounded()), on: day)
-        let total = AppStore.shared.state.waterLog[day] ?? 0
+        let total = AppStore.shared.waterTotal(on: day)
         return .result(dialog: "Água hoje: \(formatNumber(Double(total))) ml")
     }
 }

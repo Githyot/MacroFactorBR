@@ -515,6 +515,17 @@ final class AppStore {
         }
     }
 
+    /// Bebidas do diário que contam como água (refrigerante, café, chá, suco, leite…), pelo teor de água de cada uma.
+    func drinks(on day: String) -> [BeverageWater.Drink] {
+        let foods = foodsById
+        return BeverageWater.drinks(entries(on: day)) { foods[$0]?.name }
+    }
+
+    /// Água do dia: a registrada nos botões mais a das bebidas do diário.
+    func waterTotal(on day: String) -> Int {
+        (state.waterLog[day] ?? 0) + Int(drinks(on: day).reduce(0) { $0 + $1.ml }.rounded())
+    }
+
     /// Meta de água do dia: dia de treino conta quando há treino concluído ou o dia está marcado como treino.
     func waterGoal(on day: String) -> Int? {
         guard let p = profile else { return nil }

@@ -385,12 +385,80 @@ function isWaterTrainingDay(state: AppState, ctx: ToolContext, date: string): bo
   return ((state.workouts ?? []) as Json[]).some((w) => w.endedAt && localDay(tz, new Date(w.startedAt)) === date);
 }
 
-function waterDay(state: AppState, ctx: ToolContext, date: string) {
+// ----- água das bebidas do diário (cópia de BeverageWater.swift: mude os dois juntos) -----
+// A EFSA (2010) conta "bebidas de todo tipo" na ingestão de água; café e chá hidratam como a água
+// (Maughan et al. 2016, Beverage Hydration Index; Killer et al. 2014). Álcool fica de fora.
+// Teor de água (g/100 g): USDA FoodData Central (SR Legacy) e TACO (umidade). 1 g de bebida ≈ 1 ml.
+const BEVERAGE_EXCLUDED = new Set([
+  'po', 'solido', 'condensado', 'creme', 'doce', 'pudim', 'bolo', 'torta', 'mousse', 'sorvete', 'biscoito',
+  'pao', 'arroz', 'tablete', 'cubo', 'granulado', 'barra', 'capsula', 'grao', 'graos', 'folha', 'folhas',
+  'cerveja', 'chope', 'vinho', 'vodka', 'whisky', 'uisque', 'cachaca', 'aguardente', 'gin', 'rum', 'licor',
+  'caipirinha', 'drink', 'espumante', 'sake', 'tequila', 'chocolate', 'bolacha', 'bicarbonato', 'erva', 'conserva',
+]);
+
+export function beverageKind(name: string): { label: string; waterPer100g: number } | undefined {
+  const t = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const has = new Set(t);
+  if (t.some((w) => BEVERAGE_EXCLUDED.has(w))) return undefined;
+  const any = (...w: string[]) => w.some((x) => has.has(x));
+  const phrase = ` ${t.join(' ')} `;
+  const contains = (p: string) => phrase.includes(` ${p} `);
+  const k = (label: string, waterPer100g: number) => ({ label, waterPer100g });
+  const sugarFree = any('zero', 'diet') || contains('sem acucar');
+  if (any('refrigerante', 'refri', 'pepsi', 'fanta', 'sprite', 'soda', 'schweppes', 'tonica', 'kuat', 'sukita', 'dolly')
+    || contains('coca cola') || has.has('coca') || (has.has('guarana') && !has.has('natural'))) {
+    if (any('tonica')) return k('Água tônica', 91);
+    return sugarFree ? k('Refrigerante zero', 99) : k('Refrigerante', 89);
+  }
+  if (any('isotonico', 'isotonica', 'gatorade', 'powerade')) return k('Isotônico', 94);
+  if (any('energetico', 'monster') || contains('red bull')) return k('Energético', 89);
+  if (any('kombucha')) return k('Kombucha', 96);
+  if (has.has('coco') && has.has('agua')) return k('Água de coco', 95);
+  if (any('cafe', 'espresso', 'expresso', 'cappuccino', 'capuccino', 'latte', 'coado')) {
+    if (any('leite', 'cappuccino', 'capuccino', 'latte')) return k('Café com leite', 90);
+    if (any('espresso', 'expresso')) return k('Café espresso', 98);
+    return k('Café', 99);
+  }
+  if (any('cha', 'mate', 'chimarrao', 'terere', 'infusao')) return k('Chá', 99.7);
+  if (any('suco', 'nectar', 'limonada', 'refresco') || contains('caldo de cana') || contains('cana caldo de')) return k('Suco', 88);
+  if (any('kefir', 'achocolatado', 'toddynho') || contains('bebida lactea') || contains('leite fermentado')
+    || contains('iogurte liquido') || contains('iogurte para beber')) return k('Bebida láctea', 83);
+  const first = t[0] ?? '';
+  if ((first === 'leite' || contains('leite de vaca') || contains('leite integral') || contains('leite desnatado')
+    || contains('leite semidesnatado')) && !has.has('coco')) {
+    if (any('amendoa', 'aveia', 'soja', 'arroz', 'castanha', 'vegetal')) return k('Leite vegetal', 92);
+    if (any('desnatado', 'semidesnatado')) return k('Leite', 90);
+    return k('Leite', 88);
+  }
+  if (contains('bebida vegetal')) return k('Leite vegetal', 92);
+  if (first === 'agua') return k('Água', 100);
+  return undefined;
+}
+
+/** Bebidas de um dia do diário que contam como água. */
+function drinksOn(state: AppState, date: string, foods = allFoods(state)) {
+  const out: { food: string; kind: string; grams: number; water_ml: number }[] = [];
+  for (const e of (state.entries ?? []) as Json[]) {
+    if (e.date !== date) continue;
+    const f = foods[e.foodId];
+    const k = f ? beverageKind(String(f.name ?? '')) : undefined;
+    if (k && e.grams > 0) out.push({ food: f.name, kind: k.label, grams: e.grams, water_ml: Math.round((e.grams * k.waterPer100g) / 100) });
+  }
+  return out;
+}
+
+function waterDay(state: AppState, ctx: ToolContext, date: string, foods = allFoods(state)) {
   const p = state.profile;
   const training = isWaterTrainingDay(state, ctx, date);
   const goal = p ? waterGoalMl(p.weightKg, p.sex, training) : undefined;
-  const ml = state.waterLog?.[date] ?? 0;
-  return { date, ml, goal_ml: goal, pct: goal ? r0((ml / goal) * 100) : undefined, training_day: training };
+  const logged = state.waterLog?.[date] ?? 0;
+  const drinks = drinksOn(state, date, foods);
+  const fromDrinks = drinks.reduce((s, d) => s + d.water_ml, 0);
+  const ml = logged + fromDrinks;
+  return {
+    date, ml, logged_ml: logged, drinks_ml: fromDrinks, drinks: drinks.length ? drinks : undefined,
+    goal_ml: goal, pct: goal ? r0((ml / goal) * 100) : undefined, training_day: training,
+  };
 }
 
 /** O app de iPhone (Swift) não tem settings nem recipes e guarda os pratos como objeto por id. */
@@ -2013,13 +2081,14 @@ const TOOLS: ToolDef[] = [
     name: 'get_water',
     title: 'Água',
     description:
-      'Água bebida por dia (ml) e a meta do app: 35 ml por kg, mínimo de 2,0 L para homens e 1,6 L para mulheres (EFSA), +500 ml em dia de treino (ACSM). Padrão: últimos 7 dias. Só no app de iPhone.',
+      'Água por dia (ml) e a meta do app: 35 ml por kg, mínimo de 2,0 L para homens e 1,6 L para mulheres (EFSA), +500 ml em dia de treino (ACSM). ml = logged_ml (botões de água) + drinks_ml (bebidas do diário pelo teor de água: refrigerante ≈ 89%, zero ≈ 99%, café e chá ≈ 99%, suco ≈ 88%, leite ≈ 88–90%; álcool não conta). Padrão: últimos 7 dias.',
     inputSchema: { type: 'object', properties: { start_date: DATE, end_date: DATE }, additionalProperties: false },
     readOnly: true,
     run: (state, args, ctx) => {
       const [start, end] = range(args, ctx, 7);
       const days = [];
-      for (let d = start; d <= end; d = addDays(d, 1)) days.push(waterDay(state, ctx, d));
+      const foods = allFoods(state);
+      for (let d = start; d <= end; d = addDays(d, 1)) days.push(waterDay(state, ctx, d, foods));
       const logged = days.filter((d) => d.ml > 0);
       return { days, average_ml_logged_days: logged.length ? r0(logged.reduce((s, d) => s + d.ml, 0) / logged.length) : undefined };
     },
@@ -2046,7 +2115,7 @@ const TOOLS: ToolDef[] = [
       if (total > 0) log[date] = total;
       else delete log[date];
       state.waterLog = log;
-      return { before_ml: current, ...waterDay(state, ctx, date) };
+      return { before_ml: current, ...waterDay(state, ctx, date) }; // before_ml e set_total_ml contam só a água registrada
     },
   },
   // ----- perfil e configurações -----

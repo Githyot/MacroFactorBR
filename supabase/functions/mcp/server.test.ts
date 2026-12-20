@@ -449,6 +449,26 @@ Deno.test('água: soma ao dia, meta com dia de treino e só no iPhone', async ()
   assertEquals((await setup().call('log_water', { ml: 200 })).isError, true);
 });
 
+Deno.test('água: bebidas do diário contam pelo teor de água (iPhone e Expo)', async () => {
+  const { beverageKind } = await import('./tools.ts');
+  assertEquals(beverageKind('Refrigerante, tipo cola')?.waterPer100g, 89);
+  assertEquals(beverageKind('Coca-Cola Zero')?.waterPer100g, 99);
+  assertEquals(beverageKind('Café, infusão 10%')?.label, 'Café');
+  assertEquals(beverageKind('Leite, de vaca, integral')?.waterPer100g, 88);
+  assertEquals(beverageKind('Coco, água de')?.label, 'Água de coco');
+  for (const n of ['Café, pó, torrado', 'Cerveja, pilsen', 'Atum, conserva em água', 'Chocolate, ao leite', 'Doce de leite', 'Tomate, cru']) {
+    assertEquals(beverageKind(n), undefined, n);
+  }
+  for (const initial of [swiftState(), expoState()]) {
+    const { call } = setup(initial);
+    const r = await call('log_foods', { meal: 'lunch', items: [{ name: 'Refrigerante, tipo cola', per100g: { kcal: 42, protein: 0, carbs: 10.5, fat: 0 }, grams: 350 }] });
+    assertEquals(r.isError, false, JSON.stringify(r));
+    const w = (await call('get_water', { start_date: '2026-12-18', end_date: '2026-12-18' })).structuredContent;
+    assertEquals(w.days[0].drinks_ml, 312, JSON.stringify(w.days[0]));
+    assertEquals(w.days[0].ml, w.days[0].logged_ml + 312);
+  }
+});
+
 // ---------- base de alimentos do HeavyFactor ----------
 
 const LEITE: CatalogHit = {
