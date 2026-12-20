@@ -36,6 +36,25 @@ public struct Food: Codable, Identifiable, Hashable, Sendable {
         self.servingDescription = servingDescription
         self.createdAt = createdAt
     }
+
+    /// Leitura tolerante: nutrientes com nome desconhecido ou fonte nova não derrubam o alimento
+    /// (o conector do Claude e versões futuras do app podem gravar campos que esta versão não conhece).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try? c.decodeIfPresent(String.self, forKey: .brand)
+        barcode = try? c.decodeIfPresent(String.self, forKey: .barcode)
+        source = (try? c.decodeIfPresent(FoodSource.self, forKey: .source)) ?? .manual
+        kind = try? c.decodeIfPresent(FoodKind.self, forKey: .kind)
+        category = try? c.decodeIfPresent(String.self, forKey: .category)
+        per100g = NutrientKey.lenient(c, .per100g) ?? [:]
+        servingGrams = (try? c.decodeIfPresent(LenientNumber.self, forKey: .servingGrams))?.value
+        servingDescription = try? c.decodeIfPresent(String.self, forKey: .servingDescription)
+        archived = try? c.decodeIfPresent(Bool.self, forKey: .archived)
+        createdAt = try? c.decodeIfPresent(Date.self, forKey: .createdAt)
+        portions = try? c.decodeIfPresent([FoodPortion].self, forKey: .portions)
+    }
 }
 
 public enum Meal: String, Codable, CaseIterable, Identifiable, Sendable {
