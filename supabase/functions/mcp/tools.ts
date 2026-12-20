@@ -889,6 +889,10 @@ const TOOLS: ToolDef[] = [
                 additionalProperties: false,
               },
               grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+              weighed_whole: {
+                type: 'boolean',
+                description: 'Fruta pesada inteira, com casca (banana, laranja, abacaxi, melancia…): grams é o peso com casca e o app desconta a parte que não se come, como a opção "g com casca" do app.',
+              },
               note: { type: 'string', maxLength: 60, description: 'Como foi medido, ex.: "2 conchas"' },
             },
             required: ['grams'],
@@ -927,10 +931,21 @@ const TOOLS: ToolDef[] = [
           customFoods[food.id] = food;
           foods[food.id] = food;
         }
-        const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams: item.grams, ...(item.note ? { note: String(item.note) } : {}) };
+        let grams = item.grams;
+        let whole: Json = {};
+        if (item.weighed_whole) {
+          const f = D.edibleFraction(food);
+          if (!f) throw new ToolError(`${food.name} não tem a opção de peso com casca (só frutas frescas como banana, laranja, abacaxi e melancia).`);
+          grams = Math.round(item.grams * f * 10) / 10;
+          // iPhone: mesma medida da tela de porção; Expo: anotação no lançamento.
+          whole = isSwiftState(state)
+            ? { portion: D.WHOLE_FRUIT_LABEL, quantity: item.grams }
+            : { note: item.note ? String(item.note) : `${item.grams} ${D.WHOLE_FRUIT_LABEL}` };
+        }
+        const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams, ...(item.note ? { note: String(item.note) } : {}), ...whole };
         newEntries.push(entry);
         const check = item.per100g ? macroKcalCheck(food.per100g) : undefined;
-        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
+        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...(item.weighed_whole ? { weighed_with_peel: item.grams } : {}), ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
       }
       state.customFoods = customFoods;
       state.entries = [...(state.entries ?? []), ...newEntries];

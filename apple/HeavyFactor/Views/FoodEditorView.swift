@@ -206,6 +206,9 @@ struct PortionSheet: View {
     /// "g", "ml" ou "lata • 350 ml" (bebidas em ml).
     private var unitLabel: String {
         if portion == .gram || portion.name == "ml" { return portion.name }
+        if portion.name == FoodPortions.wholeFruitName {
+            return "g com casca • \(formatNumber(grams, digits: 0)) g se come"
+        }
         let u = FoodPortions.isLiquid(food) ? "ml" : "g"
         return "\(portion.name) • \(formatNumber(portion.grams, digits: 1)) \(u)"
     }

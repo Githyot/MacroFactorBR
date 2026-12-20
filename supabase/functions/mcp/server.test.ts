@@ -545,3 +545,19 @@ Deno.test('id da base que não existe continua dando erro e não grava', async (
   assertEquals(r.isError, true);
   assertEquals(s.saves(), 0);
 });
+
+Deno.test('log_foods com fruta pesada inteira desconta a casca nos dois formatos', async () => {
+  const { TACO_FOODS } = await import('./domain.generated.js');
+  const banana = TACO_FOODS.find((f: any) => f.name === 'Banana, prata, crua')!.id;
+  const expo = setup();
+  const r = (await expo.call('log_foods', { meal: 'snack', items: [{ food_id: banana, grams: 100, weighed_whole: true }] })).structuredContent;
+  assertEquals([r.added[0].grams, r.added[0].weighed_with_peel], [71, 100]);
+  const e = (expo.row()!.data as any).entries.at(-1);
+  assertEquals([e.grams, e.note], [71, '100 g com casca (pesei inteira)']);
+  const sw = setup(swiftState());
+  await sw.call('log_foods', { meal: 'snack', items: [{ food_id: banana, grams: 150, weighed_whole: true }] });
+  const e2 = (sw.row()!.data as any).entries.at(-1);
+  assertEquals([e2.grams, e2.portion, e2.quantity], [106.5, 'g com casca (pesei inteira)', 150]);
+  const bad = await expo.call('log_foods', { meal: 'snack', items: [{ food_id: 'meu-whey', grams: 30, weighed_whole: true }] });
+  assertEquals(bad.isError, true);
+});

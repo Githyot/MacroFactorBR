@@ -10,7 +10,7 @@ import { Badge, Button, Card, Chips, colors, Field, isGlass, LinkText, Muted, pa
 import { rawFromCooked, yieldFor } from '../../domain/cooking';
 import { costPer30gProtein, defaultMeal, Meal, MEALS, proteinPerReal, todayIso } from '../../domain/foods';
 import { computeHighIn, HIGH_IN_LABEL } from '../../domain/labelFront';
-import { measuresFor } from '../../domain/measures';
+import { measuresFor, WHOLE_FRUIT_LABEL } from '../../domain/measures';
 import { microTargets } from '../../domain/micros';
 import { NUTRIENT_BY_KEY, NutrientKey, scaleNutrients } from '../../domain/nutrients';
 import { LEUCINE_PER_MEAL_TARGET, leucineIn, PROTEIN_SOURCES, proteinSource, qualityAdjustedProtein } from '../../domain/protein';
@@ -176,11 +176,19 @@ export default function FoodDetailScreen() {
           <Card>
             <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 10 }}>Medida</Text>
             <Chips
-              options={[{ value: '', label: 'gramas' }, ...measures.map((m) => ({ value: m.label, label: `${m.label} (${Math.round(m.grams)} g)` }))]}
+              options={[
+                { value: '', label: 'gramas' },
+                ...measures.map((m) => ({
+                  value: m.label,
+                  label: m.label === WHOLE_FRUIT_LABEL ? `${m.label} · ${Math.round(m.grams * 100)}% se come` : `${m.label} (${Math.round(m.grams)} g)`,
+                })),
+              ]}
               value={measureLabel ?? ''}
               onChange={(v) => {
                 setMeasureLabel(v || null);
-                setAmount(v ? '1' : String(food.servingGrams ?? 100));
+                const whole = measures.find((m) => m.label === v && v === WHOLE_FRUIT_LABEL);
+                // Fruta pesada inteira: mantém a mesma quantidade comida, em peso com casca.
+                setAmount(whole ? String(Math.round((servedGrams || 100) / whole.grams)) : v ? '1' : String(food.servingGrams ?? 100));
               }}
             />
             {factor ? (

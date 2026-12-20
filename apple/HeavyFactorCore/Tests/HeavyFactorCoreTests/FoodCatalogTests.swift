@@ -37,3 +37,20 @@ import Testing
         #expect(merged.map(\.name) == ["Whey", "Leite Italac (embutido)"])
     }
 }
+
+@Suite struct WholeFruitTests {
+    @Test func frutaPesadaInteiraDescontaACasca() {
+        let banana = Food(name: "Banana, prata, crua", source: .taco, per100g: [.kcal: 98])
+        #expect(FoodPortions.edibleFraction(for: banana) == 0.71)
+        let p = FoodPortions.portions(for: banana)
+        #expect(p.contains(FoodPortion(FoodPortions.wholeFruitName, 0.71)))
+        #expect(FoodPortions.edibleFraction(for: Food(name: "Maçã, Fuji, com casca, crua", source: .taco, per100g: [:])) == 0.9)
+        #expect(FoodPortions.edibleFraction(for: Food(name: "Banana, maçã, crua", source: .taco, per100g: [:])) == 0.71)
+    }
+
+    @Test func processadosEOutrosNaoTem() {
+        for n in ["Banana, doce em barra", "Laranja, pêra, suco", "Abacaxi, polpa, congelada", "Mamão, doce em calda, drenado", "Arroz, tipo 1, cozido", "Maca peruana em pó"] {
+            #expect(FoodPortions.edibleFraction(for: Food(name: n, source: .taco, per100g: [:])) == nil, "\(n)")
+        }
+    }
+}

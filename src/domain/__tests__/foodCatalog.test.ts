@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { CatalogHit, catalogHitToFood, isCatalogId, newCatalogHits } from '../foodCatalog';
 import { Food } from '../foods';
+import { edibleFraction, measuresFor, WHOLE_FRUIT_LABEL } from '../measures';
 
 const leite: CatalogHit = {
   id: 'off-7898080640611',
@@ -41,5 +42,20 @@ describe('base de alimentos', () => {
     expect(isCatalogId('off-123')).toBe(true);
     expect(isCatalogId('shared-u')).toBe(true);
     expect(isCatalogId('taco-1')).toBe(false);
+  });
+});
+
+describe('fruta pesada com casca', () => {
+  const food = (name: string) => ({ id: name, name, source: 'taco', per100g: {}, createdAt: '' }) as Food;
+  it('desconta a casca das frutas frescas', () => {
+    expect(edibleFraction(food('Banana, prata, crua'))).toBe(0.71);
+    expect(edibleFraction(food('Banana, maçã, crua'))).toBe(0.71);
+    expect(edibleFraction(food('Maçã, Fuji, com casca, crua'))).toBe(0.9);
+    expect(measuresFor(food('Abacaxi, cru'))).toContainEqual({ label: WHOLE_FRUIT_LABEL, grams: 0.51 });
+  });
+  it('não vale para suco, doce, polpa ou outros alimentos', () => {
+    for (const n of ['Laranja, pêra, suco', 'Banana, doce em barra', 'Abacaxi, polpa, congelada', 'Arroz, tipo 1, cozido', 'Maca peruana em pó']) {
+      expect(edibleFraction(food(n))).toBeUndefined();
+    }
   });
 });

@@ -199,6 +199,29 @@ public enum FoodPortions {
         Rule(all: ["frango"], portions: [p("pedaço", 100)]),
     ]
 
+    // Frutas pesadas inteiras: parte comestível do peso com casca, caroço ou miolo.
+    // Fontes: FAO, Food Composition Table for Use in East Asia, coluna "Refuse in A.P."
+    // (https://www.fao.org/3/x5557e/x5557e0l.htm); maçã e abacaxi pelo USDA ERS.
+    // O mesmo quadro existe no Expo e no conector (src/domain/measures.ts): mude os dois juntos.
+    private static let wholeFruit: [(String, Double)] = [
+        ("banana", 0.71), ("laranja", 0.72), ("tangerina", 0.71), ("mexerica", 0.71), ("bergamota", 0.71),
+        ("maca", 0.9), ("abacaxi", 0.51), ("melancia", 0.53), ("melao", 0.56), ("mamao", 0.66), ("manga", 0.62),
+        ("abacate", 0.68), ("pessego", 0.88), ("ameixa", 0.94), ("goiaba", 0.78), ("caqui", 0.8), ("jaca", 0.55),
+    ]
+    private static let processed = #"suco|polpa|doce|calda|geleia|desidrat|passa|chips|seca|nectar|refresco|sorvete|iogurte|bolo|torta|vitamina|cozid|frit|enlatad|cristaliz|farinha|vinagre|bebida|sabor|peruana|\bpo\b"#
+
+    /// Medida para registrar a fruta pesada inteira: o app desconta a casca.
+    public static let wholeFruitName = "g com casca (pesei inteira)"
+
+    /// Fração comestível de uma fruta fresca pesada inteira, ou nil se não for o caso.
+    public static func edibleFraction(for food: Food) -> Double? {
+        if let k = food.kind, k != .food { return nil }
+        let name = fold(food.name).replacingOccurrences(of: #"[,.;()/-]+"#, with: " ", options: .regularExpression)
+        if name.range(of: processed, options: .regularExpression) != nil { return nil }
+        let first = name.split(separator: " ").first.map(String.init) ?? ""
+        return wholeFruit.first { $0.0 == first }?.1
+    }
+
     /// Porções sugeridas por categoria quando nenhuma regra casar.
     private static func byCategory(_ category: String?) -> [FoodPortion] {
         guard let c = category?.lowercased() else { return [] }
@@ -229,6 +252,7 @@ public enum FoodPortions {
         } else {
             out += byCategory(food.category)
         }
+        if let f = edibleFraction(for: food) { out.append(FoodPortion(wholeFruitName, f)) }
         var seen = Set<String>()
         out = out.filter { seen.insert($0.name).inserted && $0.grams > 0 }
         // Bebidas: ml (1 ml ≈ 1 g) no lugar de onça.
