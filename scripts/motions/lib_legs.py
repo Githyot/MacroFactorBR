@@ -4,6 +4,25 @@ from kit import *
 A0 = STAND_ANKLE_Y
 
 
+def _ankle_angle(P, s="R"):
+    """+ flexão plantar / − dorsiflexão do tornozelo (mesma medida do check.py)."""
+    he, ba, an = P["he" + s], P["ba" + s], P["an" + s]
+    fwd = norm(sub(mul(sub(ba, he), 7.5), mul(sub(an, he), 2.295)))
+    sh = norm(sub(P["kn" + s], an))
+    return math.degrees(math.acos(max(-1, min(1, dot(sh, fwd))))) - 90
+
+
+def _knee_angle(P, s="R"):
+    u, v = norm(sub(P["kn" + s], P["hp" + s])), norm(sub(P["an" + s], P["kn" + s]))
+    return math.degrees(math.acos(max(-1, min(1, dot(u, v)))))
+
+
+def _hip_angle(P, s="R"):
+    return 180 - math.degrees(math.acos(max(-1, min(1, dot(norm(sub(P["sh"], P["hip"])), norm(sub(P["kn" + s], P["hp" + s])))))))
+
+
+
+
 def feet(w=15, toeout=18, x=0, knees_out=0.2):
     return legs({"ankle": (x, A0), "foot": 0, "w": w, "toeout": toeout, "pole": (0, 1, knees_out)})
 
@@ -120,43 +139,75 @@ def _(m):
     lift(m, top, bot, concentric_first=False)
 
 
+# hack e companhia: (pé: x, inclinação da placa; encosto no topo e no fundo; direção em que o quadril desce)
+MACHINE_SQUAT = {
+    # hack: costas no encosto reclinado; o quadril desce JUNTO com o encosto, em direção à plataforma
+    "hack": dict(dx=-36, ankle_x=24, foot=10, lean=(-30, -30), path=None, side=-1, shoulder_pads=True),
+    # pêndulo: o braço do aparelho gira, então o quadril desce e vai para trás num arco; tronco quase reto
+    "pendulo": dict(dx=-10, ankle_x=24, foot=8, lean=(-16, -6), path=(-0.45, -1), side=-1, shoulder_pads=True),
+    # V-squat: carga nos ombros, corpo desce mais reto, pés um pouco à frente
+    "vsquat": dict(dx=-8, ankle_x=18, foot=0, lean=(-8, -2), path=(-0.25, -1), side=-1, shoulder_pads=True),
+    # hack invertido: de frente para o encosto, peito apoiado; tronco inclina e o quadril vai para trás
+    "invertido": dict(dx=-12, ankle_x=24, foot=0, lean=(20, 45), path=(-0.3, -1), side=1, shoulder_pads=False),
+}
+
+
 def machine_squat(m, kind="hack"):
-    """Hack, hack invertido, pêndulo e V-squat: costas (ou peito) no encosto que corre no trilho."""
-    plat = (24, 14)
+    """Hack, hack invertido, pêndulo e V-squat. O topo é calculado para o joelho ficar quase esticado (~15°) e o
+    fundo desce até o joelho passar de 90° sem o tornozelo ou o quadril passarem do limite."""
+    c = MACHINE_SQUAT[kind]
+    plat = (c["ankle_x"], 14)
     slab(m, (plat[0] - 30, plat[1] - 4, 0), (plat[0] + 30, plat[1] + 18, 0), t=4, w=70, c="steel", z="back")
-    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": 20, "w": 15, "toeout": 15, "wpole": (1, 0.1, 0.25)})
-    if kind == "invertido":
-        top = {"hip": (-8, 94), "lean": 24, "head": 0, **ft}
-        bot = {"hip": (-32, 62), "lean": 50, "head": -10, **ft}
-        side = 1
-    elif kind == "pendulo":
-        top = {"hip": (2, 96), "lean": -14, "head": 0, **ft}
-        bot = {"hip": (-24, 52), "lean": -4, "head": 0, **ft}
-        side = -1
-    else:
-        top = {"hip": (-10, 96), "lean": -24, "head": 0, **ft}
-        bot = {"hip": (-46, 62), "lean": -30, "head": 0, **ft}
-        side = -1
+    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": c["foot"], "w": 15, "toeout": 15, "wpole": (1, 0.1, 0.25)})
+    lt, lb = c["lean"]
+    T, _, _ = torso_frame({"lean": lt})
+    path = norm((-T[0], -T[1], 0)) if c["path"] is None else norm((c["path"][0], c["path"][1], 0))
+    an = (plat[0], plat[1] + A0)
+    def pose_at(hx, hy, lean):
+        return {"hip": (hx, hy), "lean": lean, "head": 0 if kind != "invertido" else -10, **ft,
+                **arms({"sh": 0, "el": 0})}
+    # topo: quadril a dx do tornozelo na horizontal, na altura em que o joelho fica em ~15°
+    top_hip = None
+    for k in range(0, 900):
+        hy = an[1] + 95 - k * 0.1
+        P = solve(pose_at(an[0] + c["dx"], hy, lt))
+        if _knee_angle(P) >= 15:
+            top_hip = (an[0] + c["dx"], hy)
+            break
+    assert top_hip, kind
+    bot_hip, bot_lean = top_hip, lt
+    for k in range(1, 120):
+        s_ = k * 0.5
+        lean = lt + (lb - lt) * min(1.0, s_ / 40)
+        hx, hy = top_hip[0] + path[0] * s_, top_hip[1] + path[1] * s_
+        P = solve(pose_at(hx, hy, lean))
+        if _knee_angle(P) > 112 or _ankle_angle(P) < -34 or _hip_angle(P) > 125:
+            break
+        bot_hip, bot_lean = (hx, hy), lean
+    top, bot = pose_at(*top_hip, lt), pose_at(*bot_hip, bot_lean)
+    side = c["side"]
+
     def hands(p):
-        sh, T, A, R = sh_of(p)
-        h = add(add(sh, A, 6 * side * -1 if side < 0 else 4), T, 4)
+        sh, T_, A_, R_ = sh_of(p)
+        h = add(add(sh, A_, 6 * side * -1 if side < 0 else 4), T_, 4)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 26, "pole": (-1, -0.2, 0.4)}))
     top, bot = hands(top), hands(bot)
     m.extra("hp0", lambda P: add(add(P["hip"], anterior(P), 12.5 * side), sub(P["sh"], P["hip"]), -0.1))
     m.extra("hp1", lambda P: add(add(P["sh"], anterior(P), 12.5 * side), sub(P["sh"], P["hip"]), 0.2))
     m.prop("slab", a="hp0", b="hp1", t=8, w=36, c="pad")
-    if kind != "invertido":
+    if c["shoulder_pads"]:
         m.extra("sp0", lambda P: add(add(P["shR"], anterior(P), 3), (0, 3, 0)))
         m.extra("sp1", lambda P: add(add(P["shL"], anterior(P), 3), (0, 3, 0)))
         m.prop("tube", p=["sp0", "sp1"], r=4, c="pad")
-    d = norm(sub(bot["hip"], top["hip"]))
+    # trilhos na direção em que o carrinho anda
+    d = norm((bot["hip"][0] - top["hip"][0], bot["hip"][1] - top["hip"][1], 0))
     for zz in (-28, 28):
         tube(m, [add((top["hip"][0], top["hip"][1], zz), d, -40), add((bot["hip"][0], bot["hip"][1], zz), d, 30)], r=2.6, z="back")
     lift(m, top, bot, concentric_first=False)
 
 
 ex("hack", cam=35)(lambda m: machine_squat(m))
-ex("agachamento-v-squat", cam=35)(lambda m: machine_squat(m, "pendulo"))
+ex("agachamento-v-squat", cam=35)(lambda m: machine_squat(m, "vsquat"))
 ex("agachamento-pendulo", cam=35)(lambda m: machine_squat(m, "pendulo"))
 ex("hack-invertido", cam=35)(lambda m: machine_squat(m, "invertido"))
 
@@ -252,18 +303,20 @@ def _(m):
 
 # ---------- leg press ----------
 
-def leg_press(m, kind="45"):
-    if kind == "horizontal":
-        hip, lean, rail = (0, 56), -28, 0
-        a_bot, travel = (40, 62), 40
-    elif kind == "vertical":
-        hip, lean, rail = (0, 18), -90, 90
-        a_bot, travel = (14, 66), 36
-    else:
-        hip, lean, rail = (0, 40), -62, 45
-        a_bot, travel = (32, 58), 42
-        if kind == "altos":
-            a_bot = (28, 66)
+LEG_PRESS = {
+    #            quadril, inclinação do encosto, trilho (graus)
+    #            quadril, encosto, trilho, linha do pé acima do trilho (graus)
+    "45": ((0, 40), -62, 45, 12),
+    "horizontal": ((0, 56), -28, 0, 14),
+    "vertical": ((0, 18), -90, 90, 8),
+}
+
+
+def leg_press(m, kind="45", shift=0.0, w=14, toeout=10, one=False, line_extra=0.0):
+    """Leg press. Os pés ficam numa linha a (trilho + 5°) a partir do quadril, a 85 cm no topo (joelho quase
+    esticado), e o carrinho desce ao longo do trilho até o joelho passar de 90° sem o tornozelo dobrar além de
+    ~33°. shift: quanto o pé anda na plataforma (cm, + = mais alto); w/toeout: base."""
+    hip, lean, rail, line = LEG_PRESS[kind]
     T, A, R = torso_frame({"lean": lean})
     back0 = add(hip, A, -12)
     slab(m, add(back0, T, -4), add(back0, T, 64), t=9, w=40, z="back")
@@ -271,29 +324,60 @@ def leg_press(m, kind="45"):
         slab(m, back0, add(add(back0, A, 4), (1, 0, 0), 30), t=9, w=40, z="back")
         tube(m, [add(back0, T, 20), (hip[0] - 30, 1.5, 0)], z="back")
     tube(m, [(-46, 1.5, 0), (130, 1.5, 0)], r=2.6, z="back")
-    rd = dir2(rail)
-    a_top = add(a_bot, rd, travel)
-    for zz in (-26, 26):
-        tube(m, [add(add(a_bot, rd, -30), dir2(rail + 90), -14), add(add(a_top, rd, 40), dir2(rail + 90), -14)], r=3, z="back")
-    fa = rail + 90
-    base = {"hip": hip, "lean": lean, "head": -14, **arms({"sh": 28, "abd": 12, "el": 40})}
-    def lg(a, only_r=False):
-        r = {"ankle": a, "foot": fa, "w": 14, "toeout": 10}
-        if only_r:
+    rd, fa = dir2(rail), rail + 90
+    fd = dir2(fa)
+    std_top = add(hip, dir2(rail + line + line_extra), 85)
+    kp = dir2(rail + line + line_extra + 90)   # joelho dobra para o lado do peito, nunca para o chão
+    # pé deslocado na placa: a placa é a mesma, então o ponto do topo anda junto com o carrinho até a perna
+    # ficar a 85 cm do quadril (joelho quase esticado)
+    p0 = add(std_top, fd, shift)
+    best = None
+    for k in range(-400, 401):
+        t = k * 0.1
+        q = add(p0, rd, t)
+        dd = abs(math.dist(q, (hip[0], hip[1], 0)) - 85)
+        if best is None or dd < best[0]:
+            best = (dd, t)
+    a_top = add(p0, rd, best[1])
+    car_top = best[1]   # deslocamento do carrinho em relação à posição padrão
+
+    # pegas ao lado do assento: as mãos seguram ali
+    grip = add(add(hip, T, 16), A, 4)
+    for zz in (-32, 32):
+        tube(m, [(grip[0], grip[1], zz), add(add(grip, A, 10), (0, 0, zz), 1)], r=1.8, c="steel", z="back")
+    base = {"hip": hip, "lean": lean, "head": -14, **arms({"hand": (grip[0], grip[1]), "w": 32, "pole": (-0.2, 1, 0.6)})}
+
+    def lg(a):
+        r = {"ankle": (a[0], a[1]), "foot": fa, "w": w, "toeout": toeout, "wpole": (kp[0], kp[1], 0.12)}
+        if one:
             return {"legR": r, "legL": {"hip": 70, "knee": 95, "pf": 10}}
         return legs(r)
-    one = kind == "unilateral"
-    bot = merge(base, **lg(a_bot, one)); top = merge(base, **lg((a_top[0], a_top[1]), one))
-    plate = lambda P: add(P["anR"], rd, L["sole"] + 3) if one else add(mid(P["anR"], P["anL"]), rd, L["sole"] + 3)
-    m.extra("pf1", lambda P: add(plate(P), dir2(fa), 12))
-    m.extra("pf2", lambda P: add(plate(P), dir2(fa), -30))
-    m.prop("slab", a="pf1", b="pf2", t=4, w=56, c="steel")
+
+    # curso: até 34 cm, parando antes de o joelho passar de 115° ou o tornozelo dobrar mais de 33°
+    travel = 0.0
+    for k in range(1, 69):
+        t = k * 0.5
+        P = solve(merge(base, **lg(add(a_top, rd, -t))))
+        hipf = 180 - math.degrees(math.acos(max(-1, min(1, dot(norm(sub(P["sh"], P["hip"])), norm(sub(P["knR"], P["hpR"])))))))
+        if _knee_angle(P) > 112 or _ankle_angle(P) < -34 or hipf > 142:   # além disso a lombar descola do encosto
+            break
+        travel = t
+    a_bot = add(a_top, rd, -travel)
+    bot = merge(base, **lg(a_bot)); top = merge(base, **lg(a_top))
+    for zz in (-26, 26):
+        tube(m, [add(add(a_bot, rd, -30), dir2(fa), -14), add(add(a_top, rd, 40), dir2(fa), -14)], r=3, z="back")
+    # placa: presa ao carrinho (acompanha o tornozelo, descontando o deslocamento do pé)
+    plate = lambda P: add(add(P["anR"] if one else mid(P["anR"], P["anL"]), rd, L["sole"] + 3), fd, -shift)
+    m.extra("pf1", lambda P: add(plate(P), fd, 35))
+    m.extra("pf2", lambda P: add(plate(P), fd, -40))
+    m.prop("slab", a="pf1", b="pf2", t=4, w=70, c="steel")
     lift(m, top, bot, concentric_first=False)
 
 
+ex("leg-press", cam=35)(lambda m: leg_press(m, "45"))
 ex("leg-press-horizontal", cam=35)(lambda m: leg_press(m, "horizontal"))
-ex("leg-press-unilateral", cam=35)(lambda m: leg_press(m, "unilateral"))
-ex("leg-press-pes-altos", cam=35)(lambda m: leg_press(m, "altos"))
+ex("leg-press-unilateral", cam=35)(lambda m: leg_press(m, "45", one=True))
+ex("leg-press-pes-altos", cam=35)(lambda m: leg_press(m, "45", shift=12))
 ex("leg-press-vertical", cam=35)(lambda m: leg_press(m, "vertical"))
 
 
@@ -517,7 +601,14 @@ def hip_thrust(m, kind="barra"):
     bench(m, -70, 4, 46, w=60)
     shp = (-4, 54)
     one = kind == "unilateral"
-    base = {"shAt": shp, "head": 30, **legs({"ankle": (74, A0), "foot": 0, "w": 18})}
+    # trava no topo: tronco e coxa em linha, canela vertical. O tornozelo fica uma coxa à frente do quadril do topo.
+    lean_top = -86
+    def mk(ax):
+        return {"shAt": shp, "head": 30, **legs({"ankle": (ax, A0), "foot": 0, "w": 13, "toeout": 12, "wpole": (0, 1, 0.08)})}
+    Tt, _, _ = torso_frame({"lean": lean_top})
+    knee_line = add(add(shp, Tt, -L["torso"]), Tt, -L["thigh"])   # joelho na linha do tronco
+    ank_x = knee_line[0] + 2   # canela vertical embaixo do joelho
+    base = mk(ank_x)
     def pose(lean):
         p = merge(base, lean=lean)
         T, A, R = torso_frame(p)
@@ -527,7 +618,7 @@ def hip_thrust(m, kind="barra"):
             p = merge(dict(p, legL={"hip": 96, "knee": 80, "pf": 10}), **arms({"sh": 90, "abd": 70, "el": 10}))
             return p
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 30, "pole": (0.3, 1, 1)}))
-    bot, top = pose(-52), pose(-92)
+    bot, top = pose(-52), pose(lean_top)
     if kind in ("barra", "smith"):
         barbell(m, center=lambda P: add(P["hip"], anterior(P), 15), axis=lambda P: sub(P["hpR"], P["hpL"]))
         if kind == "smith":
@@ -541,6 +632,7 @@ def hip_thrust(m, kind="barra"):
     lift(m, bot, top, top=0.7)
 
 
+ex("elevacao-pelvica", cam=35)(lambda m: hip_thrust(m, "barra"))
 ex("elevacao-pelvica-maquina", cam=35)(lambda m: hip_thrust(m, "maquina"))
 ex("elevacao-pelvica-smith", cam=35)(lambda m: hip_thrust(m, "smith"))
 ex("elevacao-pelvica-unilateral", cam=35)(lambda m: hip_thrust(m, "unilateral"))
@@ -658,14 +750,20 @@ def _(m):
     slab(m, back0, add(add(back0, A, 4), (1, 0, 0), 30), t=9, w=40, z="back")
     tube(m, [(-46, 1.5, 0), (130, 1.5, 0)], r=2.6, z="back")
     rd = dir2(45)
-    an = add(hip, norm((1, 0.9, 0)), 83)
-    base = {"hip": hip, "lean": lean, "head": -14, **arms({"sh": 28, "abd": 12, "el": 40})}
-    a = merge(base, **legs({"ankle": (an[0], an[1]), "foot": 160, "w": 14, "toeout": 6}))
-    b = merge(base, **legs({"ankle": (an[0], an[1]), "foot": 100, "w": 14, "toeout": 6}))
-    m.extra("pf1", lambda P: add(mid(P["toR"], P["toL"]), rd, 3))
-    m.extra("pf1a", lambda P: add(P["pf1"], dir2(135), 10))
-    m.extra("pf1b", lambda P: add(P["pf1"], dir2(135), -30))
-    m.prop("slab", a="pf1a", b="pf1b", t=4, w=56, c="steel")
+    # perna quase esticada (joelho ~10°): é o gastrocnêmio que trabalha
+    an = add(hip, norm((1, 0.9, 0)), 85.5)
+    grip = add(add(hip, T, 16), A, 4)
+    for zz in (-32, 32):
+        tube(m, [(grip[0], grip[1], zz), add(add(grip, A, 10), (0, 0, zz), 1)], r=1.8, c="steel", z="back")
+    base = {"hip": hip, "lean": lean, "head": -14, **arms({"hand": (grip[0], grip[1]), "w": 32, "pole": (-0.2, 1, 0.6)})}
+    kp = dir2(45 + 90)
+    lg = lambda fa: legs({"ankle": (an[0], an[1]), "foot": fa, "w": 14, "toeout": 6, "wpole": (kp[0], kp[1], 0.12)})
+    a = merge(base, **lg(160))
+    b = merge(base, **lg(100))
+    m.extra("pf1", lambda P: add(mid(P["baR"], P["baL"]), rd, 3))
+    m.extra("pf1a", lambda P: add(P["pf1"], dir2(135), 25))
+    m.extra("pf1b", lambda P: add(P["pf1"], dir2(135), -45))
+    m.prop("slab", a="pf1a", b="pf1b", t=4, w=70, c="steel")
     lift(m, a, b, top=0.6, bottom=0.6, up=0.9, down=1.6)
 
 

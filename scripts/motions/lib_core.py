@@ -460,8 +460,8 @@ SQ = legs({"ankle": (0, A0), "foot": 0, "w": 15, "toeout": 18, "pole": (0, 1, 0.
 def _(m):
     barbell(m)
     bot = front_rack(standing(hip=(-24, 48), lean=24, head=-8, **SQ))
-    rack = front_rack(standing(hip=(-3, STAND_HIP_Y - 1), lean=4, **SQ))
-    top = overhead(standing(hip=(-3, STAND_HIP_Y - 1), lean=0, **SQ))
+    rack = front_rack(standing(hip=(-3, STAND_HIP_Y + 0.4), lean=4, **SQ))
+    top = overhead(standing(hip=(-3, STAND_HIP_Y + 0.4), lean=0, **SQ))
     m.timeline(rack, (bot, 1.2, "io"), hold(bot, 0.1), (rack, 0.6, "in"), (top, 0.4, "out"), hold(top, 0.4), (rack, 0.8, "io"), hold(rack, 0.3))
 
 
@@ -472,8 +472,8 @@ def _(m):
         h = add(add(sh, A, 22), T, -12)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 13, "pole": (-1, -0.2, 1)}))
     bot = chest(standing(hip=(-24, 48), lean=24, head=-8, **SQ))
-    st = chest(standing(hip=(-3, STAND_HIP_Y - 1), lean=4, **SQ))
-    up = merge(standing(hip=(-3, STAND_HIP_Y - 1), lean=0, head=10, **SQ), **legs({"ankle": (0, A0 + 3), "foot": -20, "w": 15, "toeout": 18}),
+    st = chest(standing(hip=(-3, STAND_HIP_Y + 0.4), lean=4, **SQ))
+    up = merge(standing(hip=(-3, STAND_HIP_Y + 0.4), lean=0, head=10, **SQ), **legs({"ankle": (0, A0 + 3), "foot": -20, "w": 15, "toeout": 18}),
                **arms({"sh": 160, "abd": 14, "el": 10}))
     m.extra("wb", lambda P: add(mid(P["haR"], P["haL"]), norm(sub(mid(P["haR"], P["haL"]), mid(P["elR"], P["elL"]))), 9))
     m.prop("ball", at="wb", r=11, c="plate")
@@ -489,7 +489,7 @@ def _(m):
     ext = standing(hip=(-2, STAND_HIP_Y + 3), lean=-8, head=0, shrug=5,
                    **legs({"ankle": (0, A0 + 6), "foot": -30, "w": 13}), **arms({"hand": (6, 100), "w": 22, "pole": (0.3, 0.1, 1)}))
     catch = front_rack(standing(hip=(-20, 66), lean=16, head=-4, **legs({"ankle": (0, A0), "foot": 0, "w": 17, "toeout": 18, "pole": (0, 1, 0.2)})))
-    stand = front_rack(standing(hip=(-3, STAND_HIP_Y - 1), lean=4, **ft))
+    stand = front_rack(standing(hip=(-3, STAND_HIP_Y + 0.4), lean=4, **ft))
     m.timeline(floor, (knee, 0.5, "in"), (ext, 0.3, "out"), (catch, 0.25, "io"), hold(catch, 0.2), (stand, 0.7, "io"), hold(stand, 0.6),
                (knee, 1.1, "io"), (floor, 0.7, "io"), hold(floor, 0.4))
 
@@ -502,7 +502,7 @@ def _(m):
     ext = standing(hip=(-2, STAND_HIP_Y + 3), lean=-6, shrug=4, **legs({"ankle": (0, A0 + 6), "foot": -30, "w": 15}),
                    armR={"hand": (14, 140, 8), "pole": (-0.2, -0.5, 1)}, armL=rest)
     catch = standing(hip=(-14, 76), lean=10, **ft, armR={"sh": 175, "abd": 10, "el": 2}, armL=rest)
-    top = standing(hip=(-3, STAND_HIP_Y - 1), lean=0, **ft, armR={"sh": 178, "abd": 8, "el": 2}, armL=rest)
+    top = standing(hip=(-3, STAND_HIP_Y + 0.4), lean=0, **ft, armR={"sh": 178, "abd": 8, "el": 2}, armL=rest)
     dumbbell(m, "R")
     m.timeline(bot, (ext, 0.45, "in"), (catch, 0.3, "out"), hold(catch, 0.2), (top, 0.6, "io"), hold(top, 0.6),
                (bot, 1.6, "io"), hold(bot, 0.4))

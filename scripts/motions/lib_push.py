@@ -84,9 +84,9 @@ def seated_press(m, direction=0, equip="maquina", lean=-10, unilateral=False):
         s0, s1 = add(sh, (5, 10, 0)), add(sh, (3, 56.5, 0))
         w0, w1, pole = 36, 24, (-1, 0, 0.7)
     else:
-        s0 = add(add(sh, D, 12), dir2(direction - 90), 6)
-        s1 = add(sh, D, 55)
-        w0, w1, pole = 30, 22, (-0.4, -1, 0.6)
+        s0 = add(add(sh, D, 25), dir2(direction - 90), 6)   # pegada na altura do peito: cotovelo em ~120°
+        s1 = add(sh, D, 58.5)
+        w0, w1, pole = 30, 20, (-0.4, -1, 0.6)
     st = merge(base, **arms({"hand": (s0[0], s0[1]), "w": w0, "pole": pole}))
     en = merge(base, **arms({"hand": (s1[0], s1[1]), "w": w1, "pole": pole}))
     if unilateral:
