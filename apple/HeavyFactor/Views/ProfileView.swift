@@ -107,16 +107,24 @@ struct ProfileView: View {
                 if importType == .folder {
                     Task { await backup.choose(folder: url, store: store) }
                 } else {
-                    restoreCandidate = url
+                    // Espera o seletor de arquivos fechar antes de abrir o alerta.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(600))
+                        restoreCandidate = url
+                    }
                 }
             }
-            .confirmationDialog("Restaurar este backup? Os dados atuais deste iPhone serão substituídos.",
-                                isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } }),
-                                titleVisibility: .visible) {
+            // Alerta, não confirmationDialog: dois confirmationDialog na mesma tela fazem o primeiro
+            // nunca aparecer (era por isso que "Restaurar" não fazia nada).
+            .alert("Restaurar este backup?",
+                   isPresented: Binding(get: { restoreCandidate != nil }, set: { if !$0 { restoreCandidate = nil } })) {
                 Button("Restaurar", role: .destructive) {
                     if let url = restoreCandidate { Task { await backup.restore(url, store: store) } }
                     restoreCandidate = nil
                 }
+                Button("Cancelar", role: .cancel) { restoreCandidate = nil }
+            } message: {
+                Text("Os dados atuais deste iPhone serão substituídos pelos do backup.")
             }
             .task { await backup.listBackups(store) }
             .confirmationDialog("Apagar perfil, diário, alimentos e pesagens deste aparelho?", isPresented: $confirmReset, titleVisibility: .visible) {
@@ -129,36 +137,18 @@ struct ProfileView: View {
     private var foodBasesSection: some View {
         Section {
             LabeledContent("TACO (Unicamp)", value: "\(FoodDatabase.builtIn.count) alimentos")
-            VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("TBCA (USP)") {
-                    switch store.tbcaStatus {
-                    case let .downloading(done, total):
-                        Text(total > 0 ? "baixando \(done) de \(total)" : "buscando a lista…").monospacedDigit()
-                    default:
-                        Text(store.tbcaFoods.isEmpty ? "não baixada" : "\(store.tbcaFoods.count) alimentos")
-                    }
+            VStack(alignment: .leading, spacing: 4) {
+                LabeledContent("TBCA (USP)", value: store.tbcaFoods.isEmpty ? "indisponível" : "\(store.tbcaFoods.count) alimentos")
+                if store.tbcaFoods.isEmpty {
+                    Text("A USP passou a bloquear o download automático da TBCA. Ela volta quando a USP liberar o acesso para o app.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                if case let .downloading(done, total) = store.tbcaStatus, total > 0 {
-                    ProgressView(value: Double(done), total: Double(total))
-                }
-                if case let .failed(msg) = store.tbcaStatus {
-                    Text(msg).font(.caption).foregroundStyle(.orange)
-                }
-            }
-            if case .downloading = store.tbcaStatus {
-                Button("Pausar download", systemImage: "pause.circle") { store.cancelTBCA() }
-            } else if !store.tbcaComplete {
-                Button(store.tbcaFoods.isEmpty ? "Baixar TBCA" : "Continuar download", systemImage: "arrow.down.circle") {
-                    store.downloadTBCA()
-                }
-            } else {
-                Button("Atualizar TBCA", systemImage: "arrow.clockwise") { store.downloadTBCA(refresh: true) }
             }
             LabeledContent("Produtos do Brasil (Open Food Facts)", value: "embutidos")
         } header: {
             Text("Bases de alimentos")
         } footer: {
-            Text("A TBCA é baixada do site da USP neste iPhone (uma vez, uns minutos com internet) e fica guardada só aqui. Traz medidas caseiras e mais micronutrientes que a TACO.\n\nFontes: \(TBCA.credit). TACO, 4ª ed., NEPA/Unicamp. \(OfflineFoodBase.attribution)")
+            Text("Fontes: TACO, 4ª ed., NEPA/Unicamp. \(OfflineFoodBase.attribution) \(TBCA.credit).")
         }
     }
 
@@ -234,6 +224,7 @@ struct ProfileView: View {
             }
             Button("Restaurar de um arquivo…", systemImage: "doc.badge.arrow.up") { importType = .json; showImporter = true }
             if let err = backup.lastError { Text(err).font(.footnote).foregroundStyle(.red) }
+            if let ok = backup.notice { Label(ok, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green) }
         } header: {
             Text("Backup")
         } footer: {

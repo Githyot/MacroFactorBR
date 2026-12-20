@@ -10,6 +10,8 @@ import Observation
 final class BackupService {
     var isWorking = false
     var lastError: String?
+    /// Aviso de sucesso (ex.: depois de restaurar).
+    var notice: String?
     var backups: [URL] = []
 
     @ObservationIgnored private var pending: Task<Void, Never>?
@@ -94,7 +96,9 @@ final class BackupService {
             }.value
             try store.restore(from: data)
             lastError = nil
+            notice = "Backup restaurado."
         } catch {
+            notice = nil
             lastError = "Este arquivo não é um backup válido do HeavyFactor (\(error.localizedDescription))."
         }
     }

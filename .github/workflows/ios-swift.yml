@@ -22,6 +22,7 @@ concurrency:
 
 env:
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  HF_VERSION: 1.1.${{ github.run_number }}
 
 jobs:
   core-tests:
@@ -64,6 +65,11 @@ jobs:
             HF_SUPABASE_ANON_KEY="${{ vars.SUPABASE_ANON_KEY }}" build | tail -50
           mkdir -p Payload
           cp -R build-device/Build/Products/Release-iphoneos/HeavyFactor.app Payload/
+          # Versão sempre crescente (1.1.<nº do build>): o FlareStore/Feather só oferece atualização se ela subir.
+          for plist in Payload/HeavyFactor.app/Info.plist Payload/HeavyFactor.app/PlugIns/*.appex/Info.plist; do
+            [ -e "$plist" ] || continue
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $HF_VERSION" -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$plist"
+          done
           # Assinatura ad hoc só para gravar os entitlements (Apple Saúde) no binário:
           # o AltStore/Sideloadly lê daqui na hora de assinar com o seu Apple ID.
           # Extensões (Live Activity) primeiro, depois o app.
@@ -84,6 +90,19 @@ jobs:
         with:
           path: apple/HeavyFactor-unsigned.ipa
           archive: false
+      # Cada build da main vira uma release normal com o .ipa: o FlareStore/Feather lê os Releases
+      # do repositório (adicionado em Repos) e atualiza o app com o certificado do próprio iPhone.
+      - name: Publicar release para o FlareStore/Feather
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && env.TAG == ''))
+        working-directory: apple
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp HeavyFactor-unsigned.ipa "HeavyFactor-${HF_VERSION}.ipa"
+          gh release create "ios-v${HF_VERSION}" "HeavyFactor-${HF_VERSION}.ipa" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "HeavyFactor iPhone ${HF_VERSION}" \
+            --notes "Build automático da main (${GITHUB_SHA::7}). .ipa sem assinatura: o FlareStore/Feather assina com o certificado do iPhone."
       - name: Anexar o .ipa à release
         if: env.TAG != ''
         working-directory: apple
