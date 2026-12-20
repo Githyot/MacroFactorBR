@@ -80,7 +80,13 @@ struct FoodEditorView: View {
                     Text("Por 100 g")
                 } footer: {
                     if let kcal = draft.per100g[.kcal], draft.per100g.atwaterKcal > 0 {
-                        Text("Pelos macros dá \(formatNumber(draft.per100g.atwaterKcal)) kcal (rótulo: \(formatNumber(kcal))).")
+                        if MacroCheck.isSuspicious(draft.per100g) {
+                            Label("As calorias não fecham com os macros: pelos macros dá \(formatNumber(draft.per100g.atwaterKcal)) kcal, e o rótulo diz \(formatNumber(kcal)). Confira proteína, carboidrato e gordura na embalagem.",
+                                  systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("Pelos macros dá \(formatNumber(draft.per100g.atwaterKcal)) kcal (rótulo: \(formatNumber(kcal))).")
+                        }
                     }
                 }
                 .id(formID) // recria os campos quando a foto preenche os valores
@@ -211,6 +217,14 @@ struct PortionSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header(n)
+                    if MacroCheck.isSuspicious(food.per100g) {
+                        Button { editingFood = true } label: {
+                            Label("As calorias deste alimento não fecham com os macros (dá \(formatNumber(food.per100g.atwaterKcal)) kcal pelos macros, \(formatNumber(food.per100g[.kcal] ?? 0)) no cadastro). Toque para corrigir.",
+                                  systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
                     impact(n)
                     breakdown(n)
                 }
@@ -327,7 +341,7 @@ struct PortionSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Carboidratos").font(.title3.bold())
             bar("Carboidratos", n[.carbs], goal: g?.carbs, unit: "g", color: MacroColor.carbs)
-            bar("Fibra", n[.fiber], goal: NutrientKey.fiber.dailyReference, unit: "g", color: MacroColor.carbs)
+            bar("Fibra", n[.fiber], goal: goals.map { FiberGoal.grams(kcal: $0.kcal) } ?? NutrientKey.fiber.dailyReference, unit: "g", color: MacroColor.carbs)
             if let c = n[.carbs] { row("Carbo líquido (sem fibra)", max(0, c - (n[.fiber] ?? 0)), unit: "g") }
             if n[.sugars] != nil || n[.addedSugars] != nil {
                 row("Açúcares", n[.sugars] ?? n[.addedSugars], unit: "g")

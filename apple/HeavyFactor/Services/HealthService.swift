@@ -248,6 +248,9 @@ final class HealthService {
             if let fat = try? await readBodyFat() { app.mergeHealthBodyFat(fat) }
             app.markHealthSynced()
             await readStepsToday()
+            // Passos do Saúde vão para o stepsLog sincronizado (o conector do Claude lê de lá).
+            let firstTime = app.state.stepsLog.isEmpty
+            app.mergeHealthSteps(await readSteps(days: firstTime ? 365 : 45))
             lastError = nil
         } catch {
             lastError = error.localizedDescription

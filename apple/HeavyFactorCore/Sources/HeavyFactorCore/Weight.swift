@@ -16,12 +16,31 @@ public struct WeightEntry: Codable, Hashable, Identifiable, Sendable {
 }
 
 public enum WeightMath {
-    /// Peso de tendência por média móvel exponencial (suaviza água, sal, intestino).
-    public static func trend(_ entries: [WeightEntry], alpha: Double = 0.1) -> [WeightEntry] {
+    /// Peso de tendência por média móvel exponencial no tempo (suaviza água, sal, intestino).
+    ///
+    /// `alpha` vale por dia, não por pesagem: um intervalo de 5 dias sem pesar puxa a tendência como 5 dias.
+    /// Depois de `resetAfterDays` sem pesagem, a tendência recomeça do peso novo; e as primeiras pesagens de
+    /// cada trecho entram com mais peso (média simples até `alpha` alcançar 1/n), para a curva não ficar
+    /// presa num valor antigo. Assim ela passa pelo meio da nuvem de pontos.
+    public static func trend(_ entries: [WeightEntry], alpha: Double = 0.1, resetAfterDays: Int = 21) -> [WeightEntry] {
         var out: [WeightEntry] = []
         var t: Double?
+        var lastDay: Int?
+        var n = 0
         for e in entries.sorted(by: { $0.date < $1.date }) {
-            t = t.map { $0 + alpha * (e.kg - $0) } ?? e.kg
+            let day = dayIndex(e.date)
+            let gap = lastDay.map { day - $0 } ?? Int.max
+            if t == nil || gap > resetAfterDays {
+                t = e.kg
+                n = 1
+            } else {
+                n += 1
+                let perDay = 1 - pow(1 - alpha, Double(max(1, gap)))
+                // Início do trecho: média simples (1/n) até a média móvel assumir.
+                let a = max(perDay, 1 / Double(n))
+                t = t! + a * (e.kg - t!)
+            }
+            lastDay = day
             out.append(WeightEntry(date: e.date, kg: t!, source: e.source))
         }
         return out

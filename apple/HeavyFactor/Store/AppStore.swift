@@ -383,6 +383,13 @@ final class AppStore {
         mutate { $0.bodyFatLog = merged }
     }
 
+    /// Passos diários do Apple Saúde: o Saúde vence no mesmo dia; só grava se algo mudou.
+    func mergeHealthSteps(_ days: [String: Int]) {
+        let changed = days.filter { state.stepsLog[$0.key] != $0.value }
+        guard !changed.isEmpty else { return }
+        mutate { s in for (day, n) in changed { s.stepsLog[day] = n } }
+    }
+
     func saveMeasurement(_ m: BodyMeasurement) {
         mutate { s in
             s.measurements.removeAll { $0.date == m.date }

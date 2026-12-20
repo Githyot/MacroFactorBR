@@ -22,7 +22,7 @@ struct ProfileView: View {
             Form {
                 if let p = store.profile {
                     Section("Você") {
-                        LabeledContent("Peso", value: "\(formatNumber(p.weightKg, digits: 1)) kg")
+                        LabeledContent("Peso de tendência", value: "\(formatNumber(p.weightKg, digits: 1)) kg")
                         LabeledContent("Altura", value: "\(formatNumber(p.heightCm)) cm")
                         LabeledContent("Idade", value: "\(TargetsMath.age(birthDate: p.birthDate)) anos")
                         if let bf = p.bodyFatPct { LabeledContent("Gordura corporal", value: "\(formatNumber(bf, digits: 1))%") }

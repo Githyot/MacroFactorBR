@@ -114,3 +114,22 @@ public func formatNumber(_ value: Double, digits: Int = 0) -> String {
     f.minimumFractionDigits = 0
     return f.string(from: NSNumber(value: value)) ?? String(value)
 }
+
+
+/// Confere se as calorias batem com os macros (4 kcal/g de proteína e carboidrato, 9 de gordura).
+public enum MacroCheck {
+    /// Diferença relativa entre a kcal informada e a calculada pelos macros; nil se não dá para comparar.
+    public static func mismatch(_ n: Nutrients) -> Double? {
+        guard let kcal = n[.kcal], kcal >= 40 else { return nil }
+        let calc = 4 * (n[.protein] ?? 0) + 4 * (n[.carbs] ?? 0) + 9 * (n[.fat] ?? 0)
+        guard calc > 0 else { return nil }
+        return abs(kcal - calc) / kcal
+    }
+
+    /// Mais de 15% de diferença (e 20 kcal): provável erro de cadastro (álcool e polióis também explicam).
+    public static func isSuspicious(_ n: Nutrients) -> Bool {
+        guard let m = mismatch(n), let kcal = n[.kcal] else { return false }
+        let calc = 4 * (n[.protein] ?? 0) + 4 * (n[.carbs] ?? 0) + 9 * (n[.fat] ?? 0)
+        return m > 0.15 && abs(kcal - calc) > 20
+    }
+}

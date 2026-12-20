@@ -196,6 +196,11 @@ public enum TargetsMath {
     }
 }
 
+/// Meta de fibra: 14 g a cada 1.000 kcal (Dietary Guidelines for Americans / IOM), mínimo 20 g.
+public enum FiberGoal {
+    public static func grams(kcal: Double) -> Double { max(20, (kcal * 14 / 1000).rounded()) }
+}
+
 public struct Targets: Equatable, Sendable {
     public enum Source: Sendable { case formula, adaptive, checkIn }
     public var tdee: Int

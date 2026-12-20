@@ -79,6 +79,11 @@ struct DiaryView: View {
                 // Açúcar é teto (OMS: 5% ou 10% das calorias), não meta. Conta o adicionado do rótulo; sem ele, o total.
                 SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4)
             }
+            GridRow {
+                // Fibra: 14 g a cada 1.000 kcal.
+                MacroCell(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: Double(day?.kcal ?? 0)), color: MacroColor.carbs)
+                    .gridCellColumns(4)
+            }
             if store.profile?.carbCycling == true {
                 GridRow {
                     // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).

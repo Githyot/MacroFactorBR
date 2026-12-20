@@ -312,7 +312,7 @@ struct WeeklyMuscleMapView: View {
         let end = DayKey.adding(6, to: weekStart)
         let sets = TrainingMath.setsPerMuscle(store.state.workouts, exercises: store.exercisesById, from: weekStart, to: end)
         let trainedDays = Set(store.finishedWorkouts.map(\.day))
-        let muscles = Muscle.allCases.filter { $0 != .cardio }
+        let muscles = TrainingMath.volumeMuscles
         let range = TrainingMath.weeklySetsRange
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.gap) {
@@ -342,14 +342,16 @@ struct WeeklyMuscleMapView: View {
                 AdaptiveGrid(minColumnWidth: 100) {
                     ForEach(muscles, id: \.self) { m in
                         let n = sets[m] ?? 0
+                        let indirect = TrainingMath.indirectMuscles.contains(m)
                         VStack(spacing: 4) {
                             Text(m.label).font(.caption.weight(.semibold)).fitting(1, scale: 0.7)
                             Text(formatNumber(n, digits: 1)).font(.title3.bold()).monospacedDigit()
-                            Text("séries").font(.caption2)
+                            Text(indirect ? "séries · indireto" : "séries").font(.caption2)
                         }
                         .frame(maxWidth: .infinity, minHeight: 74)
-                        .foregroundStyle(n >= Double(range.lowerBound) * 0.5 ? .white : .primary)
-                        .background(heat(n, goal: Double(range.lowerBound)), in: .rect(cornerRadius: 14))
+                        .foregroundStyle(!indirect && n >= Double(range.lowerBound) * 0.5 ? .white : .primary)
+                        .background(indirect ? Color.secondary.opacity(0.12) : heat(n, goal: Double(range.lowerBound)),
+                                    in: .rect(cornerRadius: 14))
                     }
                 }
                 HStack(spacing: 8) {
@@ -361,6 +363,8 @@ struct WeeklyMuscleMapView: View {
                     Spacer()
                     Text("meta \(range.lowerBound)–\(range.upperBound)/semana").font(.caption2).foregroundStyle(.secondary)
                 }
+                Text("Trapézio, lombar e antebraço não têm meta própria (indireto): já trabalham nas remadas, no terra e nas pegadas.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             .padding(Layout.margin)
         }
