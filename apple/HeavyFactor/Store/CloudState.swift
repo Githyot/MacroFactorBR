@@ -17,10 +17,14 @@ extension PersistedState {
     }()
 
     /// JSON sem os campos locais. Com `updatedAt`, é o documento enviado ao servidor.
-    func cloudPayload(updatedAt: Date? = nil) throws -> Data {
+    /// `keeping`: campos do servidor que o app não leu; vão como estavam lá, por cima dos daqui.
+    func cloudPayload(updatedAt: Date? = nil, keeping: Data? = nil) throws -> Data {
         let raw = try Self.payloadEncoder.encode(self)
         guard var obj = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return raw }
         for k in Self.localOnlyKeys { obj[k] = nil }
+        if let keeping, let kept = try? JSONSerialization.jsonObject(with: keeping) as? [String: Any] {
+            for (k, v) in kept where !Self.localOnlyKeys.contains(k) { obj[k] = v }
+        }
         if let updatedAt { obj["updatedAt"] = ISO8601DateFormatter().string(from: updatedAt) }
         return try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])
     }

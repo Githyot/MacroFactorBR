@@ -154,22 +154,15 @@ struct ProfileView: View {
         }
     }
 
-    /// Bases de alimentos e de onde vêm (crédito obrigatório da TBCA/USP e da Open Food Facts).
+    /// Bases de alimentos e de onde vêm (crédito obrigatório da Open Food Facts).
     private var foodBasesSection: some View {
         Section {
             LabeledContent("TACO (Unicamp)", value: "\(FoodDatabase.builtIn.count) alimentos")
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent("TBCA (USP)", value: store.tbcaFoods.isEmpty ? "indisponível" : "\(store.tbcaFoods.count) alimentos")
-                if store.tbcaFoods.isEmpty {
-                    Text("A USP passou a bloquear o download automático da TBCA. Ela volta quando a USP liberar o acesso para o app.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
             LabeledContent("Produtos do Brasil (Open Food Facts)", value: "embutidos")
         } header: {
             Text("Bases de alimentos")
         } footer: {
-            Text("Fontes: TACO, 4ª ed., NEPA/Unicamp. \(OfflineFoodBase.attribution) \(TBCA.credit).")
+            Text("Fontes: TACO, 4ª ed., NEPA/Unicamp. \(OfflineFoodBase.attribution)")
         }
     }
 

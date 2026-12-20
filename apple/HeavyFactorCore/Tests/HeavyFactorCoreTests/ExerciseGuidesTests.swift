@@ -15,13 +15,4 @@ import Testing
             #expect(langs["en"]?.setup.isEmpty == false, "\(id) en")
         }
     }
-
-    @Test func pickClosestAnimation() {
-        let items = [ExerciseDB.Item(exerciseId: "a", name: "Band Leg Extension", gifUrl: ""),
-                     ExerciseDB.Item(exerciseId: "b", name: "lever leg extension", gifUrl: ""),
-                     ExerciseDB.Item(exerciseId: "c", name: "hyperextension", gifUrl: "")]
-        #expect(ExerciseDB.best(items, query: "lever leg extension")?.exerciseId == "b")
-        #expect(TrainingLibrary.animationQuery("cadeira-extensora") == "lever leg extension")
-        #expect(ExerciseDB.searchURL("leg press")?.absoluteString == "https://oss.exercisedb.dev/api/v1/exercises/search?search=leg%20press")
-    }
 }

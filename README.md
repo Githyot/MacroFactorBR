@@ -150,7 +150,7 @@ Este é um projeto independente, sem vínculo com MacroFactor, Hevy ou qualquer 
 - Base de alimentos do HeavyFactor (`food_catalog` no Supabase): derivada da TACO e da Open Food Facts; a parte que vem da Open Food Facts segue sob a [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - Fração comestível das frutas pesadas com casca: FAO, Food Composition Table for Use in East Asia; maçã e abacaxi: USDA ERS.
 - Dicas de limpeza, armazenamento e preparo (`src/data/foodTips.ts`): ANVISA, Embrapa, FDA, EFSA, Health Canada, University of Minnesota Extension e estudos citados em cada dica.
-- Imagens dos exercícios do [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense), carregadas direto do repositório original.
+- Animações dos exercícios: motor próprio do app (scripts/motions).
 
 ## Licença
 
