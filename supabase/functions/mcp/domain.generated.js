@@ -148,12 +148,12 @@ var GROUPS = [
   ["beterraba", "beterava"]
 ];
 var INDEX = /* @__PURE__ */ new Map();
-for (const group of GROUPS) {
-  for (const word of group) INDEX.set(word, group);
+for (const group2 of GROUPS) {
+  for (const word of group2) INDEX.set(word, group2);
 }
 function expandTerm(term) {
-  const group = INDEX.get(term);
-  return group ? Array.from(/* @__PURE__ */ new Set([term, ...group])) : [term];
+  const group2 = INDEX.get(term);
+  return group2 ? Array.from(/* @__PURE__ */ new Set([term, ...group2])) : [term];
 }
 
 // src/domain/foods.ts
@@ -586,6 +586,87 @@ function edibleFraction(food) {
   const name = normalizeSearch(food.name);
   if (PROCESSED.test(name)) return void 0;
   return WHOLE_FRUIT.find((r) => r.match.test(name))?.fraction;
+}
+
+// src/domain/preparation.ts
+var PREPARATIONS = [
+  { key: "raw", label: "cru" },
+  { key: "boiled", label: "cozido em \xE1gua" },
+  { key: "roasted", label: "airfryer/assado" },
+  { key: "grilled", label: "grelhado/refogado" }
+];
+var PREP_LABEL = Object.fromEntries(PREPARATIONS.map((p) => [p.key, p.label]));
+var PROCESSED2 = /farinha|fecula|farofa|chips|industrializad|nhoque|pure|\bpao\b|bolo|biscoito|empanad|nugget|enlatad|conserva|defumad|presunto|salsicha|mortadela|peito de peru|instantaneo|frit|sopa|creme|\bpo\b|polenta|pamonha|amido/;
+var GRAIN = /arroz|macarrao|espaguete|talharim|penne|lasanha|feijao|lentilha|grao de bico|ervilha seca|quinoa/;
+var MEAT = /frango|galinha|\bperu\b|carne|patinho|alcatra|contra file|file mignon|maminha|picanha|acem|coxao|musculo|bovin|porco|suin|lombo|pernil|peixe|tilapia|salmao|merluza|pescada|sardinha|camarao|hamburguer|linguica/;
+var VEG = /batata|mandioca|aipim|macaxeira|inhame|\bcara\b|abobora|abobrinha|cenoura|beterraba|brocolis|couve flor|berinjela|chuchu|vagem|legume|mandioquinha/;
+var GRAIN_BOILED = [
+  { match: /arroz/, factor: 2.8 },
+  { match: /macarrao|espaguete|talharim|penne|lasanha/, factor: 2.4 },
+  { match: /quinoa/, factor: 2.7 },
+  { match: /feijao|lentilha|grao de bico|ervilha seca/, factor: 2.5 }
+];
+function group(food) {
+  if (food.kind && food.kind !== "food" || food.source === "recipe") return void 0;
+  const name = normalizeSearch(food.name);
+  if (PROCESSED2.test(name)) return void 0;
+  if (GRAIN.test(name)) return "grain";
+  if (MEAT.test(name)) return "meat";
+  if (VEG.test(name)) return "veg";
+  return void 0;
+}
+function basePreparation(food) {
+  const name = normalizeSearch(food.name);
+  if (/cozid|ensopad|escaldad/.test(name)) return "boiled";
+  if (/assad|airfryer|forno|tostad/.test(name)) return "roasted";
+  if (/grelhad|refogad|chapa|braseado|saute/.test(name)) return "grilled";
+  return "raw";
+}
+function defaultFactor(food, prep) {
+  if (prep === "raw") return 1;
+  const g = group(food);
+  if (!g) return void 0;
+  const name = normalizeSearch(food.name);
+  if (g === "grain") return prep === "boiled" ? GRAIN_BOILED.find((r) => r.match.test(name))?.factor : void 0;
+  if (g === "meat") return 0.7;
+  if (prep === "boiled") return 1;
+  if (prep === "roasted") return 0.7;
+  return void 0;
+}
+function prepFactor(food, prep, measured) {
+  if (prep === "raw") return 1;
+  const own = measured?.[prep];
+  if (own && own > 0) return own;
+  if (food.cookingYield && food.cookingYield > 0 && prep === mainPrep(food)) return food.cookingYield;
+  return defaultFactor(food, prep);
+}
+function mainPrep(food) {
+  return group(food) === "meat" ? "grilled" : "boiled";
+}
+function gramsPerPreparedGram(food, prep, measured) {
+  const base = basePreparation(food);
+  const fb = prepFactor(food, base, measured);
+  const fp = prepFactor(food, prep, measured);
+  if (!fb || !fp) return void 0;
+  return fb / fp;
+}
+function prepMeasureLabel(prep) {
+  return prep === "raw" ? "g cru" : `g pronto \u2013 ${PREP_LABEL[prep]}`;
+}
+function preparationsFor(food, measured) {
+  const base = basePreparation(food);
+  const out = [];
+  for (const p of PREPARATIONS) {
+    const factor = prepFactor(food, p.key, measured);
+    const k = gramsPerPreparedGram(food, p.key, measured);
+    if (!factor || !k) continue;
+    out.push({ prep: p.key, label: p.label, factor, measured: Boolean(measured?.[p.key]), base: p.key === base, gramsPerGram: k });
+  }
+  return out.length > 1 ? out : [];
+}
+function measuredFactor(rawGrams, cookedGrams) {
+  if (!(rawGrams > 0 && cookedGrams > 0)) return void 0;
+  return Math.round(cookedGrams / rawGrams * 1e3) / 1e3;
 }
 
 // src/domain/recipes.ts
@@ -1335,12 +1416,15 @@ export {
   MEALS,
   MUSCLE_LABEL,
   NUTRIENTS,
+  PREPARATIONS,
+  PREP_LABEL,
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
   TACO_FOODS,
   TRAINING_LEVELS,
   WEEKLY_SETS_RANGE,
   WHOLE_FRUIT_LABEL,
+  basePreparation,
   closeWeek,
   completedSets,
   computeTargets,
@@ -1350,13 +1434,19 @@ export {
   estimate1RM,
   estimateAdaptiveTdee,
   explainTargets,
+  gramsPerPreparedGram,
   groupedItems,
   isWorkingSet,
   listTotal,
+  measuredFactor,
   personalRecords,
+  prepMeasureLabel,
+  preparationsFor,
   priceChange,
   priceHistory,
   proteinPerMealRange,
+  recipeFinalWeight,
+  recipeRawWeight,
   recipeToFood,
   regenerateList,
   scaleNutrients,

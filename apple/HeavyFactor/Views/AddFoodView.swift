@@ -473,6 +473,10 @@ struct SavedMealSheet: View {
     var onDone: () -> Void = {}
 
     @State private var scale: Double = 1
+    /// Lote: registrar por porções ou pelos gramas prontos da balança.
+    @State private var byWeight = false
+    @State private var servingsCount: Double = 1
+    @State private var cookedGramsText = ""
     @State private var skipped: Set<String> = []
     @State private var items: [SavedMealItem] = []
     @State private var loaded = false
@@ -480,6 +484,13 @@ struct SavedMealSheet: View {
     @State private var savingAsMeal: SavedMeal?
 
     private var stored: SavedMeal? { store.state.savedMeals[savedMeal.id] }
+    private var batch: SavedMeal? { (stored ?? savedMeal).isBatch ? (stored ?? savedMeal) : nil }
+    /// Multiplicador final dos itens crus.
+    private var effectiveScale: Double {
+        guard let b = batch else { return scale }
+        if byWeight { return b.scale(forCookedGrams: QuantityParser.parse(cookedGramsText) ?? 0) }
+        return b.scale(forServings: servingsCount)
+    }
     private var isSuggestion: Bool { savedMeal.id == MealSuggestion.suggestedId }
     private var chosen: SavedMeal {
         var m = stored ?? savedMeal
@@ -498,17 +509,40 @@ struct SavedMealSheet: View {
                     Picker("Refeição", selection: $meal) {
                         ForEach(Meal.allCases) { Text($0.label).tag($0) }
                     }
-                    Picker("Quanto do prato", selection: $scale) {
-                        Text("½").tag(0.5)
-                        Text("1").tag(1.0)
-                        Text("1½").tag(1.5)
-                        Text("2").tag(2.0)
+                    if let b = batch {
+                        Picker("Registrar por", selection: $byWeight) {
+                            Text("Porções").tag(false)
+                            Text("Gramas prontos").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if byWeight {
+                            HStack {
+                                TextField("Ex.: \(formatNumber(b.servingWeight))", text: $cookedGramsText).keyboardType(.decimalPad)
+                                Text("g pronto (balança)").foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Stepper(value: $servingsCount, in: 0.5...20, step: 0.5) {
+                                Text("\(formatNumber(servingsCount, digits: 1)) porção · \(formatNumber(servingsCount * b.servingWeight)) g prontos").monospacedDigit()
+                            }
+                        }
+                    } else {
+                        Picker("Quanto do prato", selection: $scale) {
+                            Text("½").tag(0.5)
+                            Text("1").tag(1.0)
+                            Text("1½").tag(1.5)
+                            Text("2").tag(2.0)
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 } header: {
-                    Text("Refeição e porções do prato")
+                    Text(batch == nil ? "Refeição e porções do prato" : "Refeição e quanto do lote")
                 } footer: {
-                    Text("Multiplica todos os itens de uma vez.")
+                    if let b = batch {
+                        Text("Lote de \(formatNumber(b.finalWeight)) g prontos em \(b.servings ?? 1) porções (\(formatNumber(b.servingWeight, digits: 1)) g cada). Cada ingrediente entra no diário com o peso cru equivalente."
+                             + ((b.cookedWeight ?? 0) > 0 ? "" : " Sem o peso pronto, o app usa a soma crua: edite o prato para informar."))
+                    } else {
+                        Text("Multiplica todos os itens de uma vez.")
+                    }
                 }
                 Section {
                     ForEach($items) { $item in
@@ -556,14 +590,14 @@ struct SavedMealSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    store.logSavedMeal(chosen, date: date, meal: meal, scale: scale)
+                    store.logSavedMeal(chosen, date: date, meal: meal, scale: effectiveScale)
                     dismiss()
                     onDone()
                 } label: {
                     Text("Adicionar \(chosen.items.count) itens em \(meal.label)").frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.glassProminent)
-                .disabled(chosen.items.isEmpty)
+                .disabled(chosen.items.isEmpty || effectiveScale <= 0)
                 .padding(Layout.margin)
             }
             .sheet(isPresented: $editing) {
@@ -578,7 +612,7 @@ struct SavedMealSheet: View {
     }
 
     private var header: some View {
-        let n = chosen.totals(store.foodsById, scale: scale)
+        let n = chosen.totals(store.foodsById, scale: effectiveScale)
         let kcal = n[.kcal] ?? 0
         return VStack(spacing: 10) {
             if isSuggestion {
@@ -600,7 +634,8 @@ struct SavedMealSheet: View {
                     macro("Açúcar adicionado", n.addedSugar, MacroColor.sugar)
                 }
             }
-            Text("\(formatNumber(chosen.totalGrams * scale)) g no total")
+            Text(batch.map { (b: SavedMeal) -> String in "\(formatNumber(chosen.totalGrams * effectiveScale)) g crus · \(formatNumber(b.finalWeight * effectiveScale)) g prontos" }
+                 ?? "\(formatNumber(chosen.totalGrams * effectiveScale)) g no total")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -625,6 +660,7 @@ struct SavedMealEditor: View {
 
     @State private var picking = false
     @State private var confirmDelete = false
+    @State private var cookedText = ""
 
     private var exists: Bool { store.state.savedMeals[savedMeal.id] != nil }
 
@@ -658,6 +694,7 @@ struct SavedMealEditor: View {
                     Text("Total: \(formatNumber(n[.kcal] ?? 0)) kcal · P \(formatNumber(n[.protein] ?? 0)) g · G \(formatNumber(n[.fat] ?? 0)) g · C \(formatNumber(n[.carbs] ?? 0)) g")
                         .monospacedDigit()
                 }
+                batchSection
                 if exists {
                     Section {
                         Button("Apagar prato", role: .destructive) { confirmDelete = true }
@@ -690,6 +727,9 @@ struct SavedMealEditor: View {
                     }
                 }
             }
+            .onAppear {
+                if cookedText.isEmpty, let w = savedMeal.cookedWeight, w > 0 { cookedText = formatNumber(w, digits: 0) }
+            }
             .confirmationDialog("Apagar \(savedMeal.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Apagar", role: .destructive) {
                     store.deleteSavedMeal(savedMeal.id)
@@ -697,6 +737,41 @@ struct SavedMealEditor: View {
                 }
             } message: {
                 Text("O que já está no diário continua lá.")
+            }
+        }
+    }
+}
+
+extension SavedMealEditor {
+    /// Lote (marmitas): ingredientes crus + peso final pronto + porções. O app calcula por grama pronto.
+    var batchSection: some View {
+        Section {
+            HStack {
+                TextField("Peso pronto (opcional)", text: $cookedText)
+                    .keyboardType(.decimalPad)
+                    .onChange(of: cookedText) { _, t in
+                        let v = QuantityParser.parse(t)
+                        savedMeal.cookedWeight = (v ?? 0) > 0 ? v : nil
+                    }
+                Text("g pronto").foregroundStyle(.secondary)
+            }
+            Stepper(value: Binding(get: { savedMeal.servings ?? 1 }, set: { savedMeal.servings = $0 > 1 ? $0 : nil }), in: 1...50) {
+                Text("Porções: \(savedMeal.servings ?? 1)").monospacedDigit()
+            }
+        } header: {
+            Text("Lote (marmitas)")
+        } footer: {
+            let n = savedMeal.per100gCooked(store.foodsById)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Cozinhou em lote? Deixe os alimentos com o peso cru e informe o peso total depois de pronto (sem a panela ou a forma). Dá para editar depois, se assar em várias fornadas.")
+                if savedMeal.isBatch {
+                    Text("Porção pronta: \(formatNumber(savedMeal.servingWeight, digits: 1)) g · 100 g prontos: \(formatNumber(n[.kcal] ?? 0)) kcal, P \(formatNumber(n[.protein] ?? 0, digits: 1)) g")
+                        .monospacedDigit()
+                    if (savedMeal.cookedWeight ?? 0) <= 0 {
+                        Text("Sem o peso pronto, o app usa a soma crua (\(formatNumber(savedMeal.totalGrams)) g).")
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
         }
     }

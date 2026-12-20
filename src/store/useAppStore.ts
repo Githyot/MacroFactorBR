@@ -12,6 +12,7 @@ import { WeightEntry } from '../domain/adaptiveTdee';
 import { CheckIn } from '../domain/checkin';
 import { DiaryEntry, Food, Meal, todayIso } from '../domain/foods';
 import { leucinePer100g } from '../domain/protein';
+import { CookingFactors, PrepKey } from '../domain/preparation';
 import { Recipe, recipeToFood } from '../domain/recipes';
 import { closeWeek, ShoppingList, ShoppingListItem, ShoppingWeek } from '../domain/shopping';
 import { migrateHabits, Supplement, SupplementLog } from '../domain/supplements';
@@ -83,6 +84,8 @@ export type PersistedState = {
   measurements: BodyMeasurement[];
   photos: ProgressPhoto[];
   prices: Record<string, Price>;
+  /** Rendimento medido pela pessoa (pronto ÷ cru), por alimento e preparo. */
+  cookingFactors: CookingFactors;
   aiUsage: Record<string, number>;
   workouts: Workout[];
   routines: Record<string, Routine>;
@@ -122,6 +125,8 @@ type Actions = {
   addPhoto: (p: Omit<ProgressPhoto, 'id'>) => void;
   removePhoto: (id: string) => void;
   setPrice: (foodId: string, price: Price | undefined) => void;
+  /** Guarda (ou apaga, sem fator) o rendimento medido de um alimento num preparo. */
+  setCookingFactor: (foodId: string, prep: PrepKey, factor: number | undefined) => void;
   countAiUse: (date: string) => void;
   updateSettings: (s: Partial<Settings>) => void;
   startWorkout: (w: Workout) => void;
@@ -159,6 +164,7 @@ const EMPTY: PersistedState = {
   measurements: [],
   photos: [],
   prices: {},
+  cookingFactors: {},
   aiUsage: {},
   workouts: [],
   routines: {},
@@ -294,6 +300,15 @@ export const useAppStore = create<PersistedState & Actions>()(
           const { [foodId]: _old, ...rest } = get().prices;
           set({ prices: price ? { ...rest, [foodId]: price } : rest });
         },
+        setCookingFactor: (foodId, prep, factor) => {
+          const all = { ...get().cookingFactors };
+          const own = { ...(all[foodId] ?? {}) };
+          if (factor && factor > 0) own[prep] = factor;
+          else delete own[prep];
+          if (Object.keys(own).length) all[foodId] = own;
+          else delete all[foodId];
+          set({ cookingFactors: all });
+        },
         countAiUse: (date) => set({ aiUsage: { ...get().aiUsage, [date]: (get().aiUsage[date] ?? 0) + 1 } }),
         updateSettings: (s) => set({ settings: { ...get().settings, ...s } }),
 
@@ -398,6 +413,7 @@ export function pickPersisted(s: PersistedState): PersistedState {
     measurements: s.measurements,
     photos: s.photos,
     prices: s.prices,
+    cookingFactors: s.cookingFactors ?? {},
     aiUsage: s.aiUsage,
     workouts: s.workouts,
     routines: s.routines,

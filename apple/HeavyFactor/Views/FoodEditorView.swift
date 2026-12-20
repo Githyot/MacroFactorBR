@@ -188,7 +188,19 @@ struct PortionSheet: View {
     @State private var text: String
     @State private var portion: FoodPortion
     @FocusState private var focused: Bool
-    private let portions: [FoodPortion]
+    @State private var measuringYield = false
+    private let basePortions: [FoodPortion]
+
+    /// Medidas caseiras + "g pronto – airfryer/assado" etc. (peso cru × pronto, com os fatores medidos).
+    private var portions: [FoodPortion] {
+        var list = basePortions
+        let prep = store.preparationPortions(for: food)
+        if !prep.isEmpty, let i = list.firstIndex(of: .gram) { list.insert(contentsOf: prep, at: i) } else { list += prep }
+        if Preparation.from(portionName: portion.name) != nil, !list.contains(where: { $0.name == portion.name }) {
+            list.insert(portion, at: 0)
+        }
+        return list
+    }
 
     init(food: Food, date: String, meal: Meal, existing: DiaryEntry? = nil, onDone: @escaping () -> Void = {}) {
         self.original = food
@@ -197,9 +209,13 @@ struct PortionSheet: View {
         self.existing = existing
         self.onDone = onDone
         let list = FoodPortions.portions(for: food)
-        portions = list
+        basePortions = list
         if let e = existing {
-            if let name = e.portion, let p = list.first(where: { $0.name == name }), let q = e.quantity {
+            if let name = e.portion, Preparation.from(portionName: name) != nil, let q = e.quantity, q > 0 {
+                // Pesado pronto: guarda a conversão usada no lançamento.
+                _portion = State(initialValue: FoodPortion(name, e.grams / q))
+                _text = State(initialValue: formatNumber(q, digits: 1))
+            } else if let name = e.portion, let p = list.first(where: { $0.name == name }), let q = e.quantity {
                 _portion = State(initialValue: p)
                 _text = State(initialValue: formatNumber(q, digits: 2))
             } else {
@@ -220,6 +236,9 @@ struct PortionSheet: View {
     /// "g", "ml" ou "lata • 350 ml" (bebidas em ml).
     private var unitLabel: String {
         if portion == .gram || portion.name == "ml" { return portion.name }
+        if Preparation.from(portionName: portion.name) != nil {
+            return "\(portion.name) • \(formatNumber(grams, digits: 0)) g no diário"
+        }
         if portion.name == FoodPortions.wholeFruitName {
             return "g com casca • \(formatNumber(grams, digits: 0)) g se come"
         }
@@ -243,6 +262,7 @@ struct PortionSheet: View {
                         .buttonStyle(.plain)
                     }
                     impact(n)
+                    preparation
                     breakdown(n)
                     tips
                 }
@@ -270,6 +290,49 @@ struct PortionSheet: View {
         .presentationDetents([.large])
         .sheet(isPresented: $editingFood) {
             FoodEditorView(editing: food) { _ in editingFood = false }
+        }
+        .sheet(isPresented: $measuringYield) {
+            YieldSheet(food: food)
+        }
+        .onChange(of: store.state.cookingFactors[food.id]) { _, _ in
+            // Fator novo: a medida "g pronto" escolhida passa a usar a conta nova.
+            if Preparation.from(portionName: portion.name) != nil, let p = portions.first(where: { $0.name == portion.name && $0 != portion }) {
+                portion = p
+            }
+        }
+    }
+
+    // MARK: Peso cru × pronto
+
+    @ViewBuilder
+    private var preparation: some View {
+        let options = Preparation.options(for: food, measured: store.state.cookingFactors[food.id] ?? [:])
+        if food.kind == nil || food.kind == .food, food.source != .recipe {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Peso cru × pronto").font(.title3.bold())
+                if options.isEmpty {
+                    Text("Pesou cru e pronto? Salve o rendimento e registre pelo peso do prato.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text("Cadastrado \(Preparation.base(of: food).label). Escolha \"g pronto\" na barra de baixo e digite o que a balança mostra.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ForEach(options.filter { $0.prep != .raw }) { o in
+                        HStack {
+                            Text(o.prep.label.capitalized(with: Locale(identifier: "pt_BR")))
+                            Spacer()
+                            Text("rende \(formatNumber(o.factor, digits: 2))×\(o.measured ? " (medido)" : "")")
+                                .monospacedDigit().foregroundStyle(o.measured ? Color.primary : .secondary)
+                        }
+                        .font(.subheadline)
+                    }
+                }
+                Button { measuringYield = true } label: {
+                    Label("Medir rendimento (pesei cru e pronto)", systemImage: "scalemass")
+                }
+                .font(.subheadline)
+                Text("O fator só converte a água. Óleo e tempero entram num prato em lote, com o peso final.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -507,8 +570,8 @@ struct PortionSheet: View {
                             Text(p.name)
                                 .font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(Capsule().fill(p == portion ? Color.primary : Color.secondary.opacity(0.15)))
-                                .foregroundStyle(p == portion ? Color(.systemBackground) : Color.primary)
+                                .background(Capsule().fill(p.name == portion.name ? Color.primary : Color.secondary.opacity(0.15)))
+                                .foregroundStyle(p.name == portion.name ? Color(.systemBackground) : Color.primary)
                         }
                         .buttonStyle(.plain)
                     }
@@ -548,6 +611,13 @@ struct PortionSheet: View {
     /// Troca a medida mantendo as gramas quando dá (100 g → 2 unidades de 50 g).
     private func choose(_ p: FoodPortion) {
         let g = grams
+        // Peso pronto: a pessoa digita o que a balança mostra.
+        if Preparation.from(portionName: p.name) != nil {
+            let wasWeight = portion == .gram || Preparation.from(portionName: portion.name) != nil
+            portion = p
+            if !wasWeight || quantity == nil { text = "100" }
+            return
+        }
         portion = p
         if g > 0 {
             let q = g / p.grams
@@ -574,5 +644,72 @@ struct PortionSheet: View {
         }
         dismiss()
         onDone()
+    }
+}
+
+/// Medir o rendimento de um alimento num preparo: pesa cru, depois pronto, e o app guarda o fator.
+struct YieldSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var food: Food
+    @State private var prep: Preparation = .roasted
+    @State private var rawText = ""
+    @State private var cookedText = ""
+
+    private var factor: Double? {
+        guard let r = QuantityParser.parse(rawText), let c = QuantityParser.parse(cookedText) else { return nil }
+        return Preparation.measuredFactor(raw: r, cooked: c)
+    }
+    private var saved: Double? { store.state.cookingFactors[food.id]?[prep.rawValue] }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Preparo", selection: $prep) {
+                        ForEach(Preparation.allCases.filter { $0 != .raw }) { Text($0.label).tag($0) }
+                    }
+                    HStack {
+                        TextField("Peso cru", text: $rawText).keyboardType(.decimalPad)
+                        Text("g cru").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        TextField("Peso pronto", text: $cookedText).keyboardType(.decimalPad)
+                        Text("g pronto").foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if let factor {
+                        Text("Rende \(formatNumber(factor, digits: 2))×: 100 g prontos = \(formatNumber(100 / factor, digits: 0)) g crus. Vale mais que o padrão\(Preparation.defaultFactor(food, prep).map { " (\(formatNumber($0, digits: 2)))" } ?? "").")
+                    } else {
+                        Text("Pese uma vez o alimento cru e depois de pronto, sem o recipiente.")
+                    }
+                }
+                if saved != nil {
+                    Section {
+                        Button("Voltar ao padrão", role: .destructive) {
+                            store.setCookingFactor(foodId: food.id, prep: prep, factor: nil)
+                            dismiss()
+                        }
+                    } footer: {
+                        Text("Medido: rende \(formatNumber(saved ?? 0, digits: 2))×.")
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle("Rendimento")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        store.setCookingFactor(foodId: food.id, prep: prep, factor: factor)
+                        dismiss()
+                    }
+                    .disabled(factor == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

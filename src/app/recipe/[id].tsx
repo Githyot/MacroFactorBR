@@ -5,8 +5,10 @@ import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-nativ
 import { Button, Card, colors, Field, LinkText, Muted, parseInput, styles, Title, useTheme } from '../../components/ui';
 import { searchFoods } from '../../domain/foods';
 import { scaleNutrients } from '../../domain/nutrients';
-import { encodeRecipe, RecipeIngredient, recipeFinalWeight, recipeTotals } from '../../domain/recipes';
+import { encodeRecipe, RecipeIngredient, recipeFinalWeight, recipeRawWeight, recipeTotals } from '../../domain/recipes';
 import { useAllFoods, useAppStore } from '../../store/useAppStore';
+
+const fmtNum = (n: number) => (Math.round(n * 10) / 10).toString().replace('.', ',');
 
 export default function RecipeScreen() {
   useTheme();
@@ -40,6 +42,9 @@ export default function RecipeScreen() {
   const total = recipeTotals(draft, foods);
   const perPortion = scaleNutrients(total, 100 / draft.portions);
   const portionGrams = recipeFinalWeight(draft) / draft.portions;
+  const rawWeight = recipeRawWeight(draft);
+  const hasCooked = Boolean(draft.cookedWeightGrams && draft.cookedWeightGrams > 0);
+  const per100 = recipeFinalWeight(draft) > 0 ? scaleNutrients(total, (100 / recipeFinalWeight(draft)) * 100) : {};
 
   const save = () => {
     const saved = saveRecipe({ ...draft, id: existing?.id });
@@ -65,7 +70,17 @@ export default function RecipeScreen() {
           <Field label="Porções (marmitas)" keyboardType="number-pad" value={portions} onChangeText={setPortions} />
           <Field label="Peso pronto (opcional)" suffix="g" keyboardType="decimal-pad" value={cooked} onChangeText={setCooked} />
         </View>
-        <Muted>Pese os ingredientes crus e, se puder, a panela pronta sem a panela: a água que evapora muda os valores por grama.</Muted>
+        <Muted>
+          Pese os ingredientes crus e, depois de pronto, o total sem a panela ou a forma: a água que evapora muda os valores por grama. Assou em
+          várias fornadas? Some tudo e informe o peso final depois; dá para editar a qualquer hora.
+        </Muted>
+        {rawWeight > 0 ? (
+          <Muted style={{ marginTop: 6, color: hasCooked ? colors.muted : colors.warn }}>
+            {hasCooked
+              ? `${Math.round(rawWeight)} g crus viraram ${Math.round(draft.cookedWeightGrams ?? 0)} g prontos (rende ${fmtNum((draft.cookedWeightGrams ?? 0) / rawWeight)}×).`
+              : `Sem o peso final, o app usa a soma crua (${Math.round(rawWeight)} g) e a conta por grama pronto fica errada se o preparo perdeu ou ganhou água.`}
+          </Muted>
+        ) : null}
       </Card>
 
       <Card>
@@ -115,13 +130,17 @@ export default function RecipeScreen() {
       </Card>
 
       <Card>
-        <Title>Por marmita (~{Math.round(portionGrams)} g)</Title>
+        <Title>Por porção: {fmtNum(portionGrams)} g prontos</Title>
         <Text style={{ fontSize: 22, fontWeight: '800', color: colors.protein }}>{Math.round(perPortion.protein ?? 0)} g proteína</Text>
         <Muted>
           {Math.round(perPortion.kcal ?? 0)} kcal · C {Math.round(perPortion.carbs ?? 0)} g · G {Math.round(perPortion.fat ?? 0)} g
         </Muted>
         <Muted style={{ marginTop: 6 }}>
           Receita inteira: {Math.round(total.kcal ?? 0)} kcal · {Math.round(total.protein ?? 0)} g de proteína
+        </Muted>
+        <Muted style={{ marginTop: 6 }}>
+          Por 100 g prontos: {Math.round(per100.kcal ?? 0)} kcal · P {fmtNum(per100.protein ?? 0)} g · C {fmtNum(per100.carbs ?? 0)} g · G {fmtNum(per100.fat ?? 0)} g. No
+          diário, registre 1 porção ou os gramas que a balança mostrar.
         </Muted>
       </Card>
 

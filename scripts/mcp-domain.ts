@@ -10,7 +10,8 @@ export { dayTotals, searchFoods, MEALS } from '../src/domain/foods';
 export { FOOD_TIP_KIND_LABEL, tipsFor } from '../src/domain/foodTips';
 export { edibleFraction, WHOLE_FRUIT_LABEL } from '../src/domain/measures';
 export { DAILY_REFERENCE, LEGACY_SWIFT_NUTRIENT_KEYS, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
-export { recipeToFood } from '../src/domain/recipes';
+export { basePreparation, gramsPerPreparedGram, measuredFactor, PREP_LABEL, PREPARATIONS, preparationsFor, prepMeasureLabel } from '../src/domain/preparation';
+export { recipeFinalWeight, recipeRawWeight, recipeToFood } from '../src/domain/recipes';
 export {
   closeWeek,
   groupedItems,

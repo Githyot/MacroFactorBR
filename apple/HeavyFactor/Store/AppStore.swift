@@ -59,6 +59,9 @@ struct PersistedState: Codable {
     var shoppingList: ShoppingList?
     var shoppingHistory: [ShoppingWeek] = []
 
+    /// Rendimento medido pela pessoa (pronto ÷ cru), por alimento e preparo ("roasted": 0.7).
+    var cookingFactors: [String: Preparation.Measured] = [:]
+
     // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
     var cloud = CloudSettings()
 
@@ -115,6 +118,7 @@ struct PersistedState: Codable {
         importedExpenditure = get([String: Int].self, .importedExpenditure) ?? [:]
         shoppingList = get(ShoppingList.self, .shoppingList)
         shoppingHistory = get([ShoppingWeek].self, .shoppingHistory) ?? []
+        cookingFactors = get([String: Preparation.Measured].self, .cookingFactors) ?? [:]
         cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
 }
@@ -519,6 +523,20 @@ final class AppStore {
     }
 
     func saveMeal(_ m: SavedMeal) { mutate { $0.savedMeals[m.id] = m } }
+
+    /// Guarda (ou apaga, com nil) o rendimento medido de um alimento num preparo.
+    func setCookingFactor(foodId: String, prep: Preparation, factor: Double?) {
+        mutate { s in
+            var own = s.cookingFactors[foodId] ?? [:]
+            own[prep.rawValue] = factor.flatMap { $0 > 0 ? $0 : nil }
+            s.cookingFactors[foodId] = own.isEmpty ? nil : own
+        }
+    }
+
+    /// Medidas "g pronto – …" do alimento, com os fatores medidos.
+    func preparationPortions(for food: Food) -> [FoodPortion] {
+        Preparation.portions(for: food, measured: state.cookingFactors[food.id] ?? [:])
+    }
 
     func deleteSavedMeal(_ id: String) { mutate { $0.savedMeals[id] = nil } }
 

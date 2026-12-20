@@ -672,3 +672,94 @@ Deno.test('lista de compras pelos pratos da semana, nos dois formatos: peso cru,
     assertEquals((row()!.data as any).shoppingHistory.length, 0);
   }
 });
+
+Deno.test('lote no iPhone: peso pronto, porções, registrar por porção ou gramas prontos e editar o peso depois', async () => {
+  const { call, row } = setup(swiftState());
+  const r = await call('save_saved_meal', { name: 'Batata airfryer', items: [{ food_id: 'taco-89', grams: 1800 }], cooked_weight_g: 1260, servings: 8 });
+  assertEquals(r.isError, false);
+  const id = r.structuredContent.saved.id;
+  const saved = (row()!.data as any).savedMeals[id];
+  assertEquals([saved.cookedWeight, saved.servings], [1260, 8]);
+  const listed = (await call('list_saved_meals')).structuredContent.saved_meals[0];
+  assertEquals(listed.batch.serving_cooked_g, 157.5);
+  // 1 porção = 225 g crus, com a anotação do lote (igual ao app).
+  const one = (await call('log_saved_meal', { meal_id: id, meal: 'lunch', servings: 1 })).structuredContent;
+  assertEquals(one.added[0].grams, 225);
+  const entries = (row()!.data as any).entries;
+  assertEquals(entries.at(-1).note, '225 g cru · lote Batata airfryer');
+  // 157 g prontos somam o mesmo que 224,3 g crus.
+  const byWeight = (await call('log_saved_meal', { meal_id: id, meal: 'dinner', cooked_grams: 157 })).structuredContent;
+  assertEquals(byWeight.added[0].grams, 224.3);
+  // Editar só o peso final mantém os itens e muda os próximos registros.
+  await call('save_saved_meal', { meal_id: id, cooked_weight_g: 1200 });
+  const edited = (row()!.data as any).savedMeals[id];
+  assertEquals([edited.items.length, edited.cookedWeight, edited.servings, edited.name], [1, 1200, 8, 'Batata airfryer']);
+  assertEquals((await call('log_saved_meal', { meal_id: id, meal: 'snack', cooked_grams: 150 })).structuredContent.added[0].grams, 225);
+  // Prato comum não aceita porções de lote.
+  const plain = (await call('save_saved_meal', { name: 'Shake', items: [{ food_id: 'meu-whey', grams: 30 }] })).structuredContent.saved.id;
+  assertEquals((await call('log_saved_meal', { meal_id: plain, meal: 'snack', servings: 1 })).isError, true);
+});
+
+Deno.test('peso cru × pronto: preparo padrão, fator medido e alimento cadastrado já pronto', async () => {
+  const { call, row } = setup(swiftState());
+  const preps = (await call('get_food_preparations', { food_id: 'taco-89' })).structuredContent;
+  assertEquals(preps.registered_as, 'cru');
+  assert(preps.preparations.some((p: any) => p.preparation === 'roasted' && p.factor === 0.7));
+  const air = (await call('log_foods', { meal: 'lunch', items: [{ food_id: 'taco-89', grams: 150, preparation: 'roasted' }] })).structuredContent;
+  assertEquals(air.added[0].grams, 214.3);
+  const e = (row()!.data as any).entries.at(-1);
+  assertEquals([e.portion, e.quantity], ['g pronto – airfryer/assado', 150]);
+  // Fator medido: pesou 1 kg de acém moído cru e deu 700 g.
+  const f = await call('set_cooking_factor', { food_id: 'taco-327', preparation: 'grilled', raw_grams: 1000, cooked_grams: 700 });
+  assertEquals(f.structuredContent.factor, 0.7);
+  assertEquals((row()!.data as any).cookingFactors['taco-327'], { grilled: 0.7 });
+  const beef = (await call('log_foods', { meal: 'lunch', items: [{ food_id: 'taco-327', grams: 150, preparation: 'grilled' }] })).structuredContent;
+  assertEquals(Math.round(beef.added[0].grams), 214);
+  await call('set_cooking_factor', { food_id: 'taco-327', preparation: 'grilled', factor: 0.5 });
+  assertEquals((await call('log_foods', { meal: 'lunch', items: [{ food_id: 'taco-327', grams: 100, preparation: 'grilled' }] })).structuredContent.added[0].grams, 200);
+  await call('set_cooking_factor', { food_id: 'taco-327', preparation: 'grilled', reset: true });
+  assertEquals((row()!.data as any).cookingFactors, {});
+  // Patinho já cadastrado grelhado: pesado grelhado não muda; pesado cru vira 70%.
+  assertEquals((await call('log_foods', { meal: 'dinner', items: [{ food_id: 'taco-377', grams: 100, preparation: 'grilled' }] })).structuredContent.added[0].grams, 100);
+  assertEquals((await call('log_foods', { meal: 'dinner', items: [{ food_id: 'taco-377', grams: 100, preparation: 'raw' }] })).structuredContent.added[0].grams, 70);
+  // Pão não tem preparo.
+  assertEquals((await call('log_foods', { meal: 'dinner', items: [{ food_id: 'taco-53', grams: 50, preparation: 'roasted' }] })).isError, true);
+});
+
+Deno.test('receita em lote no Expo: peso final, porções, registrar gramas prontos ou porções e editar o peso depois', async () => {
+  const { call, row } = setup();
+  const r = (await call('save_recipe', { name: 'Batata airfryer', ingredients: [{ food_id: 'taco-89', grams: 1800 }], cooked_weight_g: 1260, servings: 8 })).structuredContent;
+  assertEquals([r.saved.servings, r.saved.cooked_weight_g, r.saved.raw_weight_g], [8, 1260, 1800]);
+  assertEquals(r.saved.per_portion.grams, 158);
+  const raw = (await call('log_foods', { meal: 'lunch', items: [{ food_id: 'taco-89', grams: 224.3 }] })).structuredContent.added[0];
+  const cooked = (await call('log_foods', { meal: 'lunch', items: [{ food_id: r.saved.food_id, grams: 157 }] })).structuredContent.added[0];
+  assertEquals(cooked.kcal, raw.kcal);
+  const portion = (await call('log_foods', { meal: 'dinner', items: [{ food_id: r.saved.food_id, servings: 1 }] })).structuredContent.added[0];
+  assertEquals(portion.grams, 158);
+  // Editar só o peso final mantém os ingredientes.
+  const ed = (await call('save_recipe', { recipe_id: r.saved.id, cooked_weight_g: 1200 })).structuredContent;
+  assertEquals([ed.saved.ingredients.length, ed.saved.cooked_weight_g, ed.saved.servings], [1, 1200, 8]);
+  assertEquals((row()!.data as any).recipes[r.saved.id].cookedWeightGrams, 1200);
+  // Sem peso final: avisa que usa a soma crua.
+  const noCooked = (await call('save_recipe', { name: 'Patinho', ingredients: [{ food_id: 'taco-376', grams: 1000 }], servings: 5 })).structuredContent;
+  assert(noCooked.saved.warning);
+  // Preparo no Expo vira anotação; lote em prato salvo pede receita.
+  await call('log_foods', { meal: 'lunch', items: [{ food_id: 'taco-89', grams: 150, preparation: 'roasted' }] });
+  assertEquals((row()!.data as any).entries.at(-1).note, '150 g pronto – airfryer/assado');
+  assertEquals((await call('save_saved_meal', { name: 'X', items: [{ food_id: 'taco-89', grams: 100 }], cooked_weight_g: 70 })).isError, true);
+});
+
+Deno.test('micronutrientes do rótulo cadastrados pelo conector entram no resumo do dia', async () => {
+  for (const initial of [expoState(), swiftState()]) {
+    const { call } = setup(initial);
+    const f = (await call('create_food', { name: 'Leite fortificado', per100g: { kcal: 42, protein: 3, carbs: 5, fat: 1, calcium: 120, vitaminD: 1.5, magnesium: 10, iron: 0.4, potassium: 150 } })).structuredContent;
+    assertEquals(f.created.per100g.vitaminD, 1.5);
+    await call('log_foods', { meal: 'breakfast', items: [{ food_id: f.created.id, grams: 200 }] });
+    const day = (await call('get_diary')).structuredContent.days[0];
+    assertEquals(day.micronutrients.calcium, '240 mg');
+    assertEquals(day.micronutrients.vitaminD, '3 µg');
+    const sum = (await call('get_nutrition_summary', { start_date: '2026-12-18', end_date: '2026-12-18' })).structuredContent;
+    assertEquals(sum.daily_averages.calcium.value, 240);
+    assertEquals((await call('get_overview')).structuredContent.eaten_today_micronutrients.potassium, '300 mg');
+  }
+});
