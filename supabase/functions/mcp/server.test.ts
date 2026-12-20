@@ -624,3 +624,51 @@ Deno.test('save_supplement grava vitaminas e minerais por dose (e apaga com obje
   await call('save_supplement', { supplement_id: r.saved.id, name: 'Óleo de peixe', kind: 'suplemento', dose: 1, unit: 'cápsula', nutrients: {} });
   assertEquals('nutrients' in (row()!.data as any).supplements[r.saved.id], false);
 });
+
+Deno.test('lista de compras pelos pratos da semana, nos dois formatos: peso cru, marcar, preço e histórico', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const almoco = (await call('save_saved_meal', { name: 'Almoço', meal: 'lunch', items: [{ food_id: 'taco-3', grams: 120 }, { food_id: 'taco-410', grams: 130 }] }))
+      .structuredContent.saved.id;
+    const cafe = (await call('save_saved_meal', { name: 'Café', items: [{ food_id: 'taco-488', grams: 150 }] })).structuredContent.saved.id;
+    const g = await call('generate_shopping_list', { meals: [{ meal_id: almoco, times: 7 }, { meal_id: cafe, times: 7 }] });
+    assertEquals(g.isError, false, g.content[0].text);
+    const items = g.structuredContent.sections.flatMap((s: any) => s.items);
+    const arroz = items.find((i: any) => i.name === 'Arroz, tipo 1');
+    assertEquals([arroz.amount, arroz.unit, arroz.cooked_grams_in_plan], [300, 'g', 840]);
+    assertEquals(items.find((i: any) => i.name.startsWith('Ovo')).amount, 21);
+    assertEquals(g.structuredContent.sections[0].section, 'protein');
+
+    const u = await call('update_shopping_list', {
+      update: [{ item_id: arroz.item_id, checked: true, price_brl: 6 }],
+      add: [{ name: 'Sal', amount: 1, unit: 'kg' }],
+    });
+    assertEquals(u.isError, false, u.content[0].text);
+    const list = (row()!.data as any).shoppingList;
+    assertEquals(list.items[arroz.item_id].checked, true);
+    assertEquals(list.items[arroz.item_id].priceBrl, 6);
+    const sal: any = Object.values(list.items).find((i: any) => i.name === 'Sal');
+    assertEquals([sal.category, sal.manual, sal.unit], ['pantry', true, 'kg']);
+    assertEquals(u.structuredContent.total_paid_brl, 6);
+    assertEquals((await call('update_shopping_list', { update: [{ item_id: arroz.item_id, unit: 'litro' }] })).isError, true);
+
+    const c = await call('close_shopping_week');
+    assertEquals(c.structuredContent.closed.total_paid_brl, 6);
+    const after = (row()!.data as any);
+    assertEquals(Object.keys(after.shoppingList.items).length, 0);
+    assertEquals(after.shoppingList.plan.length, 2);
+    assertEquals(after.shoppingHistory[0].startDate, '2026-12-18');
+
+    // Semana seguinte: arroz mais caro aparece com a variação.
+    await call('generate_shopping_list', { meals: [{ meal_id: almoco, times: 7 }] });
+    await call('update_shopping_list', { update: [{ item_id: arroz.item_id, price_brl: 6.6 }] });
+    const now = (await call('get_shopping_list')).structuredContent.sections.flatMap((s: any) => s.items).find((i: any) => i.item_id === arroz.item_id);
+    assertEquals([now.unit_price_brl, now.previous_unit_price_brl, now.price_change_pct], [22, 20, 10]);
+    const h = await call('get_shopping_history');
+    assertEquals(h.structuredContent.weeks.length, 1);
+    assertEquals(h.structuredContent.items[0].last_unit_price_brl, 20);
+    const d = await call('delete_shopping_week', { week_id: h.structuredContent.weeks[0].week_id });
+    assertEquals(d.isError, false);
+    assertEquals((row()!.data as any).shoppingHistory.length, 0);
+  }
+});

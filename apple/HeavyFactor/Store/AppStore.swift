@@ -55,6 +55,10 @@ struct PersistedState: Codable {
     /// Gasto diário calculado pelo MacroFactor: o app continua a partir dele.
     var importedExpenditure: [String: Int] = [:]
 
+    // Lista de compras da semana e as semanas concluídas (com os preços pagos).
+    var shoppingList: ShoppingList?
+    var shoppingHistory: [ShoppingWeek] = []
+
     // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
     var cloud = CloudSettings()
 
@@ -109,6 +113,8 @@ struct PersistedState: Codable {
         expenditureDynamic = get(Bool.self, .expenditureDynamic) ?? true
         importedIntake = get([String: Nutrients].self, .importedIntake) ?? [:]
         importedExpenditure = get([String: Int].self, .importedExpenditure) ?? [:]
+        shoppingList = get(ShoppingList.self, .shoppingList)
+        shoppingHistory = get([ShoppingWeek].self, .shoppingHistory) ?? []
         cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
 }
@@ -515,6 +521,46 @@ final class AppStore {
     func saveMeal(_ m: SavedMeal) { mutate { $0.savedMeals[m.id] = m } }
 
     func deleteSavedMeal(_ id: String) { mutate { $0.savedMeals[id] = nil } }
+
+    // MARK: Lista de compras
+
+    /// Gera (ou atualiza) a lista pelos pratos × vezes; mantém itens à mão, marcados e preços.
+    func generateShoppingList(plan: [ShoppingPlanMeal]) {
+        let foods = foodsById
+        mutate { s in
+            s.shoppingList = Shopping.regenerate(s.shoppingList, plan: plan, meals: s.savedMeals, foods: foods, startDate: DayKey.today)
+        }
+    }
+
+    func saveShoppingItem(_ item: ShoppingListItem) {
+        mutate { s in
+            var list = s.shoppingList ?? ShoppingList(startDate: DayKey.today)
+            list.items[item.id] = item
+            s.shoppingList = list
+        }
+    }
+
+    func removeShoppingItem(_ id: String) { mutate { $0.shoppingList?.items[id] = nil } }
+
+    func uncheckAllShopping() {
+        mutate { s in
+            guard var list = s.shoppingList else { return }
+            for k in list.items.keys { list.items[k]?.checked = false }
+            s.shoppingList = list
+        }
+    }
+
+    /// Guarda a semana no histórico e deixa a lista vazia, com o mesmo plano.
+    func closeShoppingWeek() {
+        mutate { s in
+            guard let list = s.shoppingList, !list.items.isEmpty else { return }
+            let r = Shopping.closeWeek(list, closedAt: DayKey.today, id: UUID().uuidString)
+            s.shoppingHistory.append(r.week)
+            s.shoppingList = r.next
+        }
+    }
+
+    func deleteShoppingWeek(_ id: String) { mutate { $0.shoppingHistory.removeAll { $0.id == id } } }
 
     /// Registra o prato inteiro na refeição (multiplicado por `scale`).
     func logSavedMeal(_ m: SavedMeal, date: String, meal: Meal, scale: Double = 1) {

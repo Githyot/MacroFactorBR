@@ -160,6 +160,12 @@ export default function PlanHubScreen() {
             onPress={() => router.push('/plan')}
           />
           <ListRow
+            icon="cart-outline"
+            title="Lista de compras"
+            subtitle="Pratos da semana em peso cru, por seção do mercado, com preços"
+            onPress={() => router.push('/shopping')}
+          />
+          <ListRow
             icon="pie-chart-outline"
             title="Micronutrientes"
             subtitle="Vitaminas, minerais e fibra do dia"

@@ -161,6 +161,7 @@ export default function DashboardScreen() {
           <ListRow first icon="leaf-outline" title="Micronutrientes" subtitle="Vitaminas, minerais e fibra" onPress={() => router.push({ pathname: '/micros', params: { date: today } })} />
           <ListRow icon="body-outline" title="Progresso" subtitle="Pesagens, medidas, fotos e relatório" onPress={() => router.push('/progress')} />
           <ListRow icon="restaurant-outline" title="Cardápio da semana" subtitle="Refeições que batem suas metas" onPress={() => router.push('/plan')} />
+          <ListRow icon="cart-outline" title="Lista de compras" subtitle="Compra da semana pelos seus pratos" onPress={() => router.push('/shopping')} />
           <ListRow icon="barbell-outline" title="Modo Treino" subtitle="Rotinas, registro e estatísticas" onPress={() => switchMode('treino')} />
         </ListCard>
       </View>

@@ -13,6 +13,7 @@
 		21747C2E1EA0E74CF3142034 /* ShortcutsHelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */; };
 		2AF44A03917CEC2643D47C2C /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50746B20E44E421305EA887A /* Scanner.swift */; };
 		2ECE1A405BB1DB2B6BF59E57 /* SupplementsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A868E61CA39D1554FF5951F6 /* SupplementsView.swift */; };
+		5A0B1C2D3E4F506172839405 /* ShoppingListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B1C2D3E4F50617283940516 /* ShoppingListView.swift */; };
 		30AFA1BF8827657A5F5F5BD3 /* ActiveWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01CBA4235F8E0EE5B0536C9C /* ActiveWorkoutView.swift */; };
 		367F38390509F4962F76EE82 /* HealthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FFA449B70C9ABC0FAB6FA8 /* HealthService.swift */; };
 		4D234CFF93A427B59589430E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7F858671C22A461FADABB285 /* WidgetKit.framework */; };
@@ -104,6 +105,7 @@
 		93EFE0CA37017561977CB438 /* HeavyFactor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HeavyFactor.entitlements; sourceTree = "<group>"; };
 		992B64ED447BC6FFB2D89F48 /* DiaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryView.swift; sourceTree = "<group>"; };
 		A868E61CA39D1554FF5951F6 /* SupplementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplementsView.swift; sourceTree = "<group>"; };
+		6B1C2D3E4F50617283940516 /* ShoppingListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoppingListView.swift; sourceTree = "<group>"; };
 		AD3274B567F2365F44921655 /* AddFoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFoodView.swift; sourceTree = "<group>"; };
 		AF4EC9A5F969AB5643F27975 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B1FFA449B70C9ABC0FAB6FA8 /* HealthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthService.swift; sourceTree = "<group>"; };
@@ -157,6 +159,7 @@
 				09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */,
 				6C2AF2632A5835C189CC155A /* StrategyView.swift */,
 				A868E61CA39D1554FF5951F6 /* SupplementsView.swift */,
+				6B1C2D3E4F50617283940516 /* ShoppingListView.swift */,
 				37F64F8AACB95AB860F2100D /* Training */,
 			);
 			path = Views;
@@ -407,6 +410,7 @@
 				21747C2E1EA0E74CF3142034 /* ShortcutsHelpView.swift in Sources */,
 				C1F83FDD14E957150EF0464B /* StrategyView.swift in Sources */,
 				2ECE1A405BB1DB2B6BF59E57 /* SupplementsView.swift in Sources */,
+				5A0B1C2D3E4F506172839405 /* ShoppingListView.swift in Sources */,
 				AD80101ABB2A3F401960C8F4 /* Theme.swift in Sources */,
 				56389CD3B3D4C074CEF63B3A /* TrainingHomeView.swift in Sources */,
 				D3331A85C649FD683D2FA1F9 /* TrainingStatsViews.swift in Sources */,

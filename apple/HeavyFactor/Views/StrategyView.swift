@@ -37,6 +37,7 @@ struct StrategyView: View {
                         goalCard(p)
                         expenditureCard
                         bodyLink
+                        shoppingLink
                         if !store.state.goalHistory.isEmpty { goalHistory }
                         if !store.state.checkIns.isEmpty { checkInHistory(p) }
                         explanation(p)
@@ -229,6 +230,24 @@ struct StrategyView: View {
                     Text("Gordura, medidas e exportação").font(.headline)
                     let bf = store.bodyFatNow
                     Text(bf.pct.map { "Gordura agora: \(formatNumber($0, digits: 1))%" } ?? "Registre sua % de gordura e medidas")
+                        .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .glassCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var shoppingLink: some View {
+        NavigationLink { ShoppingListView() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "cart").font(.title2).foregroundStyle(MacroColor.carbs).frame(width: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lista de compras").font(.headline)
+                    let items = Array((store.state.shoppingList?.items ?? [:]).values)
+                    Text(items.isEmpty ? "Pratos da semana em peso cru, com preços" : "\(items.filter(\.checked).count) de \(items.count) itens comprados")
                         .font(.subheadline).foregroundStyle(.secondary).fitting(2, scale: 0.8)
                 }
                 Spacer(minLength: 8)

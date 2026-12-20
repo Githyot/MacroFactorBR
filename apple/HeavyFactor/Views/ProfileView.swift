@@ -66,6 +66,7 @@ struct ProfileView: View {
 
                 Section {
                     NavigationLink { SupplementsView() } label: { Label("Suplementação", systemImage: "pills") }
+                    NavigationLink { ShoppingListView() } label: { Label("Lista de compras", systemImage: "cart") }
                     NavigationLink { HevyImportView() } label: { Label("Importar do Hevy", systemImage: "square.and.arrow.down.on.square") }
                     NavigationLink { MacroFactorImportView() } label: { Label("Importar do MacroFactor", systemImage: "tablecells") }
                     NavigationLink { ClaudeConnectorView() } label: {
