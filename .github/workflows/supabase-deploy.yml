@@ -32,7 +32,7 @@ jobs:
           fi
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.7.0 # fixa: "latest" consulta a API do GitHub e às vezes estoura o limite
       - name: Banco (migrations)
         run: scripts/supabase-migrate.sh
       - name: Chave da IA
