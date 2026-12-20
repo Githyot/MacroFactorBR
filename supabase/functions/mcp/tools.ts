@@ -654,7 +654,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'log_weight',
     title: 'Registrar peso',
-    description: 'Registra (ou substitui) a pesagem de um dia em kg. A pesagem mais recente também atualiza o peso do perfil e, com ele, a meta de proteína.',
+    description: 'Registra (ou substitui) a pesagem de um dia em kg. O peso do perfil (e com ele a meta de proteína) segue o peso de tendência, a média móvel das pesagens, e não a pesagem do dia, a menos que o usuário tenha desligado "Metas acompanham o peso" no app.',
     inputSchema: {
       type: 'object',
       properties: { date: DATE, kg: { type: 'number', minimum: 25, maximum: 350 } },
@@ -673,10 +673,14 @@ const TOOLS: ToolDef[] = [
       weights.push(old && 'source' in old ? { date, kg, source: 'manual' } : { date, kg });
       weights.sort((a, b) => a.date.localeCompare(b.date));
       state.weights = weights;
-      const latest = weights[weights.length - 1];
-      if (state.profile && latest.date === date && state.autoWeightFromLog !== false) state.profile = { ...state.profile, weightKg: kg };
+      // Como o app: o perfil segue o peso de tendência, que ignora oscilações de água e sal.
+      const trend = (D.trendWeights(weights) as Json[]).at(-1)?.kg;
+      const trendKg = trend === undefined ? undefined : Math.round(trend * 10) / 10;
+      if (state.profile && trendKg !== undefined && state.autoWeightFromLog !== false && Math.abs(state.profile.weightKg - trendKg) >= 0.05) {
+        state.profile = { ...state.profile, weightKg: trendKg };
+      }
       const t = targetsFor(state, ctx);
-      return { saved: { date, kg }, targets: t?.targets };
+      return { saved: { date, kg }, trend_kg: trendKg, profile_weight_kg: state.profile?.weightKg, targets: t?.targets };
     },
   },
   {

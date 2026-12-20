@@ -197,7 +197,9 @@ Deno.test('escrita com conflito tenta de novo; erros de validação não gravam'
   assertEquals(w.isError, false);
   const data = s.row()!.data as any;
   assertEquals(data.weights.at(-1), { date: '2026-12-18', kg: 81.2 });
-  assertEquals(data.profile.weightKg, 81.2);
+  // O perfil segue a tendência (79,6 → 80 → 81,2), não a pesagem do dia.
+  assertEquals(data.profile.weightKg, 79.8);
+  assertEquals(w.structuredContent.trend_kg, 79.8);
 });
 
 Deno.test('update_goals recalcula metas', async () => {
