@@ -17,7 +17,8 @@ O que o Claude consegue fazer:
 | `search_foods`, `search_exercises` | Busca nos seus alimentos, na TACO e na base de alimentos do HeavyFactor (produtos do Brasil com código de barras), e na biblioteca de exercícios |
 | `lookup_barcode` | Acha um produto pelo código de barras (seus alimentos, rótulos da comunidade e Open Food Facts) |
 | `get_food_tips` | Dicas de limpeza, armazenamento e preparo do alimento, com fonte |
-| `log_foods` | Registra uma refeição (e cadastra o alimento se ele não existir; alimento da base é copiado para a conta; fruta pode ser pesada com casca) |
+| `log_foods` | Registra uma refeição (e cadastra o alimento se ele não existir; alimento da base é copiado para a conta; fruta pode ser pesada com casca; peso pronto com `preparation`; receita em gramas prontos ou `servings`) |
+| `get_food_preparations`, `set_cooking_factor` | Peso cru × pronto: preparos de um alimento (cru, cozido, airfryer/assado, grelhado/refogado) com o fator de rendimento, e o fator medido pelo usuário (pesou cru e pronto) |
 | `delete_diary_entries` | Apaga lançamentos do diário |
 | `log_weight` | Registra uma pesagem |
 | `update_goals` | Muda objetivo, proteína por kg, atividade e outros parâmetros das metas |
@@ -25,9 +26,9 @@ O que o Claude consegue fazer:
 | `edit_workout` | Corrige treinos registrados: carga, repetições, tipo e RPE das séries, ou apaga séries e exercícios (ex.: erros de digitação que inflam recordes) |
 | `update_food` | Corrige um alimento (nome, marca, valores por 100 g, porção); alimento da TACO vira cópia do usuário com o mesmo id, como no app. Avisa quando as kcal não batem com os macros |
 | `create_food`, `delete_food`, `get_favorites`, `set_favorite` | Cadastra e apaga (ou arquiva) alimentos, e marca favoritos. Aceita vitaminas, minerais e ômegas (fósforo, selênio, B1–B12, folato, colina, EPA + DHA…) |
-| `list_saved_meals`, `save_saved_meal`, `log_saved_meal`, `delete_saved_meal` | Pratos salvos (combos): cria, edita, registra no diário e apaga |
+| `list_saved_meals`, `save_saved_meal`, `log_saved_meal`, `delete_saved_meal` | Pratos salvos (combos): cria, edita, registra no diário e apaga. No iPhone, lote de marmitas com peso pronto (`cooked_weight_g`) e porções (`servings`), registrado por porção ou gramas prontos |
 | `get_shopping_list`, `generate_shopping_list`, `update_shopping_list`, `close_shopping_week`, `get_shopping_history`, `delete_shopping_week` | Lista de compras da semana: gera pelos pratos × vezes em peso cru, por seção do mercado; marca itens, anota preços, conclui a semana e mostra o histórico de preços |
-| `list_recipes`, `save_recipe`, `delete_recipe` | Receitas com porções e peso pronto (Android, web e desktop; no iPhone os pratos fazem esse papel) |
+| `list_recipes`, `save_recipe`, `delete_recipe` | Receitas em lote: ingredientes crus, peso final pronto (`cooked_weight_g`, editável depois) e porções (`servings`) (Android, web e desktop; no iPhone os pratos em lote fazem esse papel) |
 | `update_diary_entry`, `copy_meal` | Corrige gramas, refeição, data ou alimento de um lançamento, e copia uma refeição para outro dia |
 | `delete_weight`, `log_steps`, `set_training_day` | Apaga pesagem, registra passos (iPhone) e marca dia de treino |
 | `update_profile`, `update_settings` | Nome, nascimento, altura, % de gordura, peso alvo, ritmo, programa de macros, dia do check-in; peso automático, gasto dinâmico e tema |

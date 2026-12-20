@@ -38,18 +38,50 @@ public struct SavedMeal: Codable, Hashable, Sendable, Identifiable {
     public var meal: Meal?
     public var createdAt: Date
     public var lastUsedAt: Date?
+    /// Lote (marmitas): peso total depois de pronto, em gramas. Os itens ficam com o peso cru.
+    public var cookedWeight: Double?
+    /// Lote: em quantas porções foi dividido.
+    public var servings: Int?
 
     public init(id: String = UUID().uuidString, name: String, items: [SavedMealItem], meal: Meal? = nil,
-                createdAt: Date = Date(), lastUsedAt: Date? = nil) {
+                createdAt: Date = Date(), lastUsedAt: Date? = nil, cookedWeight: Double? = nil, servings: Int? = nil) {
         self.id = id
         self.name = name
         self.items = items
         self.meal = meal
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt
+        self.cookedWeight = cookedWeight
+        self.servings = servings
     }
 
     public var totalGrams: Double { items.reduce(0) { $0 + $1.grams } }
+
+    // MARK: Lote com peso final (receita em lote)
+
+    /// Prato preparado em lote: tem peso pronto ou foi dividido em porções.
+    public var isBatch: Bool { (cookedWeight ?? 0) > 0 || (servings ?? 1) > 1 }
+
+    /// Peso pronto do lote; sem ele, a soma crua (o app avisa).
+    public var finalWeight: Double { (cookedWeight ?? 0) > 0 ? cookedWeight! : totalGrams }
+
+    /// Peso pronto de uma porção (1.260 g ÷ 8 = 157,5 g).
+    public var servingWeight: Double { finalWeight / Double(max(1, servings ?? 1)) }
+
+    /// Multiplicador dos itens crus para `grams` gramas prontos do lote.
+    public func scale(forCookedGrams grams: Double) -> Double {
+        finalWeight > 0 ? grams / finalWeight : 0
+    }
+
+    /// Multiplicador dos itens crus para `count` porções do lote.
+    public func scale(forServings count: Double) -> Double {
+        count / Double(max(1, servings ?? 1))
+    }
+
+    /// Nutrientes por 100 g do lote pronto.
+    public func per100gCooked(_ foods: [String: Food]) -> Nutrients {
+        finalWeight > 0 ? totals(foods, scale: 100 / finalWeight) : [:]
+    }
 
     public func totals(_ foods: [String: Food], scale: Double = 1) -> Nutrients {
         var out: Nutrients = [:]
@@ -61,11 +93,16 @@ public struct SavedMeal: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// Entradas do diário para registrar o prato inteiro (multiplicado por `scale`).
+    /// Num lote, cada ingrediente entra com o peso cru equivalente e a anotação "224 g cru · lote Batata airfryer".
     public func entries(date: String, meal: Meal, scale: Double = 1) -> [DiaryEntry] {
         items.map { i in
             var e = DiaryEntry(date: date, meal: meal, foodId: i.foodId, grams: (i.grams * scale * 10).rounded() / 10)
-            e.portion = i.portion
-            e.quantity = i.quantity.map { ($0 * scale * 100).rounded() / 100 }
+            if isBatch {
+                e.note = "\(formatNumber(e.grams, digits: 1)) g cru · lote \(name)"
+            } else {
+                e.portion = i.portion
+                e.quantity = i.quantity.map { ($0 * scale * 100).rounded() / 100 }
+            }
             return e
         }
     }

@@ -412,7 +412,19 @@ function savedMealOut(m: Json, foods: Record<string, Json>) {
     return { food_id: i.foodId, food: f ? f.name : 'alimento removido', grams: i.grams, ...macros(f ? D.scaleNutrients(f.per100g, i.grams) : {}) };
   });
   const totals = D.sumNutrients((m.items as Json[]).map((i) => (foods[i.foodId] ? D.scaleNutrients(foods[i.foodId].per100g, i.grams) : {})));
-  return { id: m.id, name: m.name, meal: m.meal, items, totals: macros(totals), last_used_at: m.lastUsedAt };
+  const b = batchInfo(m);
+  const batch = b
+    ? {
+        raw_weight_g: r1(b.raw),
+        cooked_weight_g: b.cooked,
+        servings: b.servings,
+        serving_cooked_g: r1(b.servingWeight),
+        per100g_cooked: macros(D.scaleNutrients(totals, (100 / b.final) * 100)),
+        per_serving: macros(D.scaleNutrients(totals, 100 / b.servings)),
+        ...(b.cooked ? {} : { warning: 'Sem o peso pronto: o app usa a soma crua. Informe cooked_weight_g quando pesar o lote pronto.' }),
+      }
+    : undefined;
+  return { id: m.id, name: m.name, meal: m.meal, items, totals: macros(totals), ...(batch ? { batch } : {}), last_used_at: m.lastUsedAt };
 }
 
 function recipeOut(r: Json, foods: Record<string, Json>) {
@@ -422,11 +434,67 @@ function recipeOut(r: Json, foods: Record<string, Json>) {
     food_id: food.id,
     name: r.name,
     portions: r.portions,
+    servings: r.portions,
     cooked_weight_grams: r.cookedWeightGrams,
+    cooked_weight_g: r.cookedWeightGrams,
+    raw_weight_g: r1(D.recipeRawWeight(r)),
+    ...(r.cookedWeightGrams ? {} : { warning: 'Sem o peso final pronto: o app usa a soma crua dos ingredientes. Informe cooked_weight_g quando pesar.' }),
     ingredients: (r.ingredients as Json[]).map((i) => ({ food_id: i.foodId, food: foods[i.foodId]?.name ?? 'alimento removido', grams: i.grams })),
     per100g: macros(food.per100g),
     per_portion: { grams: food.servingGrams, ...macros(D.scaleNutrients(food.per100g, food.servingGrams ?? 100)) },
   };
+}
+
+const PREP_KEYS = ['raw', 'boiled', 'roasted', 'grilled'];
+const PREP_DESCRIPTION = 'Preparo em que o alimento foi pesado: raw = cru, boiled = cozido em água, roasted = airfryer/assado, grilled = grelhado/refogado. O app converte para o peso de referência do alimento (o estado em que ele foi cadastrado), com o fator medido pelo usuário (set_cooking_factor) ou o padrão.';
+
+/** Fatores medidos de um alimento (pronto ÷ cru), por preparo. */
+function measuredFactors(state: AppState, foodId: string): Json {
+  const own = state.cookingFactors?.[foodId];
+  return own && typeof own === 'object' ? own : {};
+}
+
+function preparationsOut(state: AppState, food: Json) {
+  return (D.preparationsFor(food, measuredFactors(state, food.id)) as Json[]).map((p) => ({
+    preparation: p.prep,
+    label: p.label,
+    factor: Math.round(p.factor * 1000) / 1000,
+    measured: p.measured,
+    registered_as: p.base || undefined,
+    reference_grams_per_100g: Math.round(p.gramsPerGram * 1000) / 10,
+  }));
+}
+
+/** Gramas pesados num preparo → gramas de referência do alimento. */
+function gramsFromPreparation(state: AppState, food: Json, prep: string, grams: number): number {
+  if (!PREP_KEYS.includes(prep)) throw new ToolError('preparation deve ser raw, boiled, roasted ou grilled.');
+  if (food.kind === 'recipe' || food.source === 'recipe') throw new ToolError(`${food.name} é receita: informe os gramas prontos sem preparation.`);
+  const k = D.gramsPerPreparedGram(food, prep, measuredFactors(state, food.id));
+  if (!k) {
+    throw new ToolError(`${food.name} não tem fator para ${D.PREP_LABEL[prep]}. Meça o rendimento (set_cooking_factor) ou registre os gramas como cadastrado.`);
+  }
+  return Math.round(grams * k * 10) / 10;
+}
+
+/** Prato em lote (iPhone): tem peso pronto ou foi dividido em porções. */
+function batchInfo(m: Json) {
+  const raw = ((m.items ?? []) as Json[]).reduce((s, i) => s + (Number(i.grams) || 0), 0);
+  const cooked = Number(m.cookedWeight) > 0 ? Number(m.cookedWeight) : undefined;
+  const servings = Number(m.servings) > 1 ? Math.round(Number(m.servings)) : undefined;
+  if (!cooked && !servings) return undefined;
+  const final = cooked ?? raw;
+  return { raw, cooked, servings: servings ?? 1, final, servingWeight: final / (servings ?? 1) };
+}
+
+/** Micronutrientes de um total (só os que existem), na unidade do app. */
+function microsOut(n: Json) {
+  const out: Json = {};
+  for (const info of D.NUTRIENTS as Json[]) {
+    if (['kcal', 'protein', 'carbs', 'fat', 'fiber'].includes(info.key)) continue;
+    const v = n?.[info.key];
+    if (typeof v === 'number' && v > 0) out[info.key] = `${r1(v)} ${info.unit}`;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 function foodInUse(state: AppState, foodId: string): boolean {
@@ -655,6 +723,7 @@ const TOOLS: ToolDef[] = [
             ? { source: 'adaptativo', tdee: r0(t.adaptive.tdee), weekly_change_kg: r1(t.adaptive.weeklyChangeKg), logged_days: t.adaptive.loggedDays }
             : { source: 'fórmula', note: 'Ainda faltam dias registrados ou pesagens para o gasto adaptativo.' },
         eaten_today: macros(D.dayTotals(today, foods)),
+        eaten_today_micronutrients: microsOut(D.dayTotals(today, foods)),
         entries_today: today.length,
         steps_today: state.stepsLog?.[ctx.today],
         water_today: isSwiftState(state) ? waterDay(state, ctx, ctx.today) : undefined,
@@ -704,7 +773,8 @@ const TOOLS: ToolDef[] = [
             ...macros(f ? D.scaleNutrients(f.per100g, e.grams) : {}),
           });
         }
-        days.push({ date: d, meals, totals: macros(D.dayTotals(list, foods)), target: dayTargetFor(state, ctx, d, t) });
+        const total = D.dayTotals(list, foods);
+        days.push({ date: d, meals, totals: macros(total), micronutrients: microsOut(total), target: dayTargetFor(state, ctx, d, t) });
       }
       return { days };
     },
@@ -915,6 +985,10 @@ const TOOLS: ToolDef[] = [
           editable: Boolean(state.customFoods?.[f.id]),
           ...(macroKcalCheck(f.per100g).warning ? { warning: macroKcalCheck(f.per100g).warning } : {}),
           serving: f.servingGrams ? { grams: f.servingGrams, description: f.servingDescription } : undefined,
+          ...((): Json => {
+            const preps = (D.preparationsFor(f, measuredFactors(state, f.id)) as Json[]).filter((p) => !p.base).map((p) => p.prep);
+            return preps.length ? { can_weigh_as: preps } : {};
+          })(),
         })),
         from_catalog: fromCatalog,
         ...(ctx.prefetched === undefined ? { note: CATALOG_DOWN } : {}),
@@ -1003,7 +1077,7 @@ const TOOLS: ToolDef[] = [
     name: 'log_foods',
     title: 'Registrar refeição',
     description:
-      'Adiciona alimentos ao diário numa refeição (breakfast=café da manhã, lunch=almoço, snack=lanche, dinner=jantar, supper=ceia). Para cada item, informe food_id (de search_foods) e gramas; se o alimento não existir na base, informe name e per100g (kcal, protein, carbs, fat e, se souber, fiber e sodium em mg) para cadastrá-lo. Confirme com o usuário antes de registrar.',
+      'Adiciona alimentos ao diário numa refeição (breakfast=café da manhã, lunch=almoço, snack=lanche, dinner=jantar, supper=ceia). Para cada item, informe food_id (de search_foods) e gramas; se o alimento não existir na base, informe name e per100g (kcal, protein, carbs, fat e, se souber, fibra, sódio em mg e micronutrientes do rótulo) para cadastrá-lo. Peso cru × pronto: pesou o prato pronto (airfryer, grelhado, cozido)? Informe preparation e os gramas da balança; o app converte para o peso de referência do alimento. Receita (food_id recipe-…): grams são gramas prontos, ou use servings (porções da receita). Confirme com o usuário antes de registrar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1019,27 +1093,21 @@ const TOOLS: ToolDef[] = [
               food_id: { type: 'string' },
               name: { type: 'string', minLength: 2, maxLength: 120 },
               brand: { type: 'string', maxLength: 80 },
-              per100g: {
-                type: 'object',
-                properties: {
-                  kcal: { type: 'number', minimum: 0, maximum: 950 },
-                  protein: { type: 'number', minimum: 0, maximum: 100 },
-                  carbs: { type: 'number', minimum: 0, maximum: 100 },
-                  fat: { type: 'number', minimum: 0, maximum: 100 },
-                  fiber: { type: 'number', minimum: 0, maximum: 100 },
-                  sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
-                },
-                required: ['kcal', 'protein', 'carbs', 'fat'],
-                additionalProperties: false,
+              per100g: { ...PER100G, required: ['kcal', 'protein', 'carbs', 'fat'] },
+              grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000, description: 'Gramas como pesados (prontos, se informar preparation ou se for receita)' },
+              servings: {
+                type: 'number',
+                exclusiveMinimum: 0,
+                maximum: 20,
+                description: 'Em vez de grams: quantas porções (receita: porção pronta da receita; alimento: a porção do cadastro)',
               },
-              grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+              preparation: { type: 'string', enum: PREP_KEYS, description: PREP_DESCRIPTION },
               weighed_whole: {
                 type: 'boolean',
                 description: 'Fruta pesada inteira, com casca (banana, laranja, abacaxi, melancia…): grams é o peso com casca e o app desconta a parte que não se come, como a opção "g com casca" do app.',
               },
               note: { type: 'string', maxLength: 60, description: 'Como foi medido, ex.: "2 conchas"' },
             },
-            required: ['grams'],
             additionalProperties: false,
           },
         },
@@ -1057,7 +1125,12 @@ const TOOLS: ToolDef[] = [
       const added: Json[] = [];
       const newEntries: Json[] = [];
       for (const item of args.items as Json[]) {
-        if (!(item.grams > 0 && item.grams <= 5000)) throw new ToolError('Gramas devem estar entre 0 e 5000.');
+        if (item.grams === undefined && item.servings === undefined) throw new ToolError('Cada item precisa de grams ou servings.');
+        if (item.grams !== undefined && item.servings !== undefined) throw new ToolError('Informe grams ou servings, não os dois.');
+        if (item.grams !== undefined && !(item.grams > 0 && item.grams <= 5000)) throw new ToolError('Gramas devem estar entre 0 e 5000.');
+        if (item.servings !== undefined && !(item.servings > 0 && item.servings <= 20)) throw new ToolError('servings deve estar entre 0 e 20.');
+        if (item.preparation && item.weighed_whole) throw new ToolError('Use preparation ou weighed_whole, não os dois.');
+        if (item.servings !== undefined && item.weighed_whole) throw new ToolError('weighed_whole pede grams (o peso com casca).');
         let food = item.food_id ? foods[item.food_id] : undefined;
         if (item.food_id && !food) throw new ToolError(`Alimento ${item.food_id} não existe. Use search_foods ou lookup_barcode, ou informe name e per100g.`);
         if (!food) {
@@ -1075,8 +1148,22 @@ const TOOLS: ToolDef[] = [
           customFoods[food.id] = food;
           foods[food.id] = food;
         }
-        let grams = item.grams;
+        if (item.servings !== undefined && !(food.servingGrams > 0)) {
+          throw new ToolError(`${food.name} não tem porção cadastrada: informe grams.`);
+        }
+        const weighed = item.servings !== undefined ? Math.round(item.servings * food.servingGrams * 10) / 10 : item.grams;
+        let grams = weighed;
         let whole: Json = {};
+        if (item.preparation) {
+          grams = gramsFromPreparation(state, food, item.preparation, weighed);
+          if (!(grams > 0 && grams <= 10000)) throw new ToolError('Peso convertido fora do limite.');
+          const label = D.prepMeasureLabel(item.preparation);
+          // iPhone: mesma medida da tela de porção ("g pronto – airfryer/assado"); Expo: anotação.
+          whole = isSwiftState(state) ? { portion: label, quantity: weighed } : { note: item.note ? String(item.note) : `${weighed} ${label}` };
+        } else if (item.servings !== undefined && !item.note) {
+          const what = food.kind === 'recipe' ? 'porção' : food.servingDescription || 'porção';
+          whole = { note: `${item.servings} × ${what} (${Math.round(weighed)} g)` };
+        }
         if (item.weighed_whole) {
           const f = D.edibleFraction(food);
           if (!f) throw new ToolError(`${food.name} não tem a opção de peso com casca (só frutas frescas como banana, laranja, abacaxi e melancia).`);
@@ -1089,7 +1176,7 @@ const TOOLS: ToolDef[] = [
         const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams, ...(item.note ? { note: String(item.note) } : {}), ...whole };
         newEntries.push(entry);
         const check = item.per100g ? macroKcalCheck(food.per100g) : undefined;
-        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...(item.weighed_whole ? { weighed_with_peel: item.grams } : {}), ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
+        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...(item.weighed_whole ? { weighed_with_peel: item.grams } : {}), ...(item.preparation ? { weighed_prepared: weighed, preparation: item.preparation } : {}), ...(item.servings !== undefined ? { servings: item.servings } : {}), ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
       }
       state.customFoods = customFoods;
       state.entries = [...(state.entries ?? []), ...newEntries];
@@ -1347,7 +1434,7 @@ const TOOLS: ToolDef[] = [
     name: 'update_food',
     title: 'Corrigir alimento cadastrado',
     description:
-      'Corrige um alimento (nome, marca, valores por 100 g, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimento da TACO ou da base do HeavyFactor vira uma cópia do usuário com o mesmo id, como no app (a base de todos não muda). Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
+      'Corrige um alimento (nome, marca, valores por 100 g, incluindo micronutrientes do rótulo como calcium, vitaminD, magnesium, iron e potassium, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimento da TACO ou da base do HeavyFactor vira uma cópia do usuário com o mesmo id, como no app (a base de todos não muda). Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1445,7 +1532,7 @@ const TOOLS: ToolDef[] = [
     name: 'save_saved_meal',
     title: 'Criar ou editar prato salvo',
     description:
-      'Cria um prato salvo, ou substitui um existente se meal_id for informado. Cada item precisa de food_id (de search_foods, create_food ou de uma receita) e gramas. meal indica a refeição em que ele costuma entrar (aparece primeiro nela). Confirme com o usuário antes de salvar.',
+      'Cria um prato salvo, ou edita um existente se meal_id for informado (o que não for informado continua como está). Cada item precisa de food_id (de search_foods, create_food ou de uma receita) e gramas. meal indica a refeição em que ele costuma entrar (aparece primeiro nela). Lote de marmitas no iPhone (receita em lote): itens com o peso CRU, cooked_weight_g = peso total depois de pronto e servings = em quantas porções dividiu; o app calcula por grama pronto. O peso pronto pode ser informado ou corrigido depois (0 apaga). No app Android/web use save_recipe. Confirme com o usuário antes de salvar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1458,40 +1545,50 @@ const TOOLS: ToolDef[] = [
           maxItems: 30,
           items: {
             type: 'object',
-            properties: { food_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 } },
+            properties: { food_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 20000 } },
             required: ['food_id', 'grams'],
             additionalProperties: false,
           },
         },
+        cooked_weight_g: { type: 'number', minimum: 0, maximum: 50000, description: 'Lote (iPhone): peso total depois de pronto, sem a panela; 0 apaga' },
+        servings: { type: 'integer', minimum: 1, maximum: 50, description: 'Lote (iPhone): em quantas porções foi dividido' },
       },
-      required: ['name', 'items'],
       additionalProperties: false,
     },
     readOnly: false,
     run: (state, args, ctx) => {
       const foods = allFoods(state);
-      for (const i of args.items as Json[]) {
-        if (!foods[i.food_id]) throw new ToolError(`Alimento ${i.food_id} não existe. Use search_foods ou create_food.`);
-        if (!(i.grams > 0 && i.grams <= 5000)) throw new ToolError('Gramas devem estar entre 0 e 5000.');
-      }
-      if (args.meal && !MEAL_KEYS.includes(args.meal)) throw new ToolError('Refeição inválida.');
       const existing = args.meal_id ? savedMealList(state).find((m) => m.id === args.meal_id) : undefined;
       if (args.meal_id && !existing) throw new ToolError('Prato não encontrado. Use list_saved_meals.');
+      if (!existing && (!args.name || !args.items)) throw new ToolError('Prato novo precisa de name e items.');
+      for (const i of (args.items ?? []) as Json[]) {
+        if (!foods[i.food_id]) throw new ToolError(`Alimento ${i.food_id} não existe. Use search_foods ou create_food.`);
+        if (!(i.grams > 0 && i.grams <= 20000)) throw new ToolError('Gramas devem estar entre 0 e 20000.');
+      }
+      if (args.meal && !MEAL_KEYS.includes(args.meal)) throw new ToolError('Refeição inválida.');
+      const batchArgs = args.cooked_weight_g !== undefined || args.servings !== undefined;
+      if (batchArgs && !isSwiftState(state)) {
+        throw new ToolError('No app Android/web o lote com peso final é uma receita: use save_recipe com cooked_weight_g e servings.');
+      }
       const id = existing?.id ?? ctx.newId();
-      const name = String(args.name).trim();
+      const name = args.name !== undefined ? String(args.name).trim() : existing.name;
       let saved: Json;
       if (isSwiftState(state)) {
+        const cooked = args.cooked_weight_g !== undefined ? (args.cooked_weight_g > 0 ? r1(args.cooked_weight_g) : undefined) : existing?.cookedWeight;
+        const servings = args.servings !== undefined ? (args.servings > 1 ? args.servings : undefined) : existing?.servings;
         saved = {
           id,
           name,
-          items: (args.items as Json[]).map((i) => ({ id: ctx.newId(), foodId: i.food_id, grams: r1(i.grams) })),
+          items: args.items ? (args.items as Json[]).map((i) => ({ id: ctx.newId(), foodId: i.food_id, grams: r1(i.grams) })) : existing.items,
           ...(args.meal ? { meal: args.meal } : existing?.meal ? { meal: existing.meal } : {}),
           createdAt: existing?.createdAt ?? ctx.nowIso,
           ...(existing?.lastUsedAt ? { lastUsedAt: existing.lastUsedAt } : {}),
+          ...(cooked ? { cookedWeight: cooked } : {}),
+          ...(servings ? { servings } : {}),
         };
         state.savedMeals = { ...(state.savedMeals ?? {}), [id]: saved };
       } else {
-        saved = { id, name, items: (args.items as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })) };
+        saved = { ...(existing ?? {}), id, name, items: args.items ? (args.items as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })) : existing.items };
         const list = Array.isArray(state.savedMeals) ? state.savedMeals : [];
         state.savedMeals = existing ? list.map((m: Json) => (m.id === id ? saved : m)) : [...list, saved];
       }
@@ -1521,10 +1618,17 @@ const TOOLS: ToolDef[] = [
     name: 'log_saved_meal',
     title: 'Registrar prato salvo',
     description:
-      'Registra todos os itens de um prato salvo no diário, numa refeição. scale multiplica as quantidades (ex.: 1,5 = uma vez e meia). Confirme com o usuário antes.',
+      'Registra todos os itens de um prato salvo no diário, numa refeição. scale multiplica as quantidades (ex.: 1,5 = uma vez e meia). Prato em lote (tem batch em list_saved_meals): informe servings (porções) ou cooked_grams (gramas prontos da balança); cada ingrediente entra com o peso cru equivalente. Confirme com o usuário antes.',
     inputSchema: {
       type: 'object',
-      properties: { meal_id: { type: 'string' }, date: DATE, meal: { type: 'string', enum: MEAL_KEYS }, scale: { type: 'number', exclusiveMinimum: 0, maximum: 10, default: 1 } },
+      properties: {
+        meal_id: { type: 'string' },
+        date: DATE,
+        meal: { type: 'string', enum: MEAL_KEYS },
+        scale: { type: 'number', exclusiveMinimum: 0, maximum: 10, default: 1 },
+        servings: { type: 'number', exclusiveMinimum: 0, maximum: 20, description: 'Lote: quantas porções do lote' },
+        cooked_grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000, description: 'Lote: gramas prontos pesados na balança' },
+      },
       required: ['meal_id', 'meal'],
       additionalProperties: false,
     },
@@ -1535,21 +1639,33 @@ const TOOLS: ToolDef[] = [
       if (!MEAL_KEYS.includes(args.meal)) throw new ToolError('Refeição inválida.');
       const m = savedMealList(state).find((x) => x.id === args.meal_id);
       if (!m) throw new ToolError('Prato não encontrado. Use list_saved_meals.');
-      const scale = args.scale ?? 1;
+      const b = batchInfo(m);
+      const ways = [args.scale, args.servings, args.cooked_grams].filter((v) => v !== undefined).length;
+      if (ways > 1) throw new ToolError('Informe só um entre scale, servings e cooked_grams.');
+      if ((args.servings !== undefined || args.cooked_grams !== undefined) && !b) {
+        throw new ToolError('Este prato não é um lote (sem peso pronto nem porções). Use scale, ou salve o lote com save_saved_meal (cooked_weight_g e servings).');
+      }
+      const scale = args.cooked_grams !== undefined ? args.cooked_grams / b!.final : args.servings !== undefined ? args.servings / b!.servings : (args.scale ?? 1);
       const foods = allFoods(state);
-      const entries = (m.items as Json[]).map((i) => ({
-        id: ctx.newId(),
-        date,
-        meal: args.meal,
-        foodId: i.foodId,
-        grams: Math.round(i.grams * scale * 10) / 10,
-        ...(i.portion ? { portion: i.portion } : {}),
-        ...(typeof i.quantity === 'number' ? { quantity: Math.round(i.quantity * scale * 100) / 100 } : {}),
-        ...(i.note ? { note: i.note } : {}),
-      }));
+      const entries = (m.items as Json[]).map((i) => {
+        const grams = Math.round(i.grams * scale * 10) / 10;
+        // Lote: o ingrediente entra cru, com a anotação do lote (igual ao app de iPhone).
+        if (b) return { id: ctx.newId(), date, meal: args.meal, foodId: i.foodId, grams, note: `${grams.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} g cru · lote ${m.name}` };
+        return {
+          id: ctx.newId(),
+          date,
+          meal: args.meal,
+          foodId: i.foodId,
+          grams,
+          ...(i.portion ? { portion: i.portion } : {}),
+          ...(typeof i.quantity === 'number' ? { quantity: Math.round(i.quantity * scale * 100) / 100 } : {}),
+          ...(i.note ? { note: i.note } : {}),
+        };
+      });
       state.entries = [...(state.entries ?? []), ...entries];
       if (isSwiftState(state) && state.savedMeals?.[m.id]) state.savedMeals = { ...state.savedMeals, [m.id]: { ...state.savedMeals[m.id], lastUsedAt: ctx.nowIso } };
       return {
+        ...(b ? { batch: { cooked_grams: r1(b.final * scale), servings: r1(scale * b.servings) } } : {}),
         added: entries.map((e) => ({ entry_id: e.id, food: foods[e.foodId]?.name ?? 'alimento removido', grams: e.grams, ...macros(foods[e.foodId] ? D.scaleNutrients(foods[e.foodId].per100g, e.grams) : {}) })),
         day_totals: macros(D.dayTotals(entriesByDate(state)[date], foods)),
         day_target: dayTargetFor(state, ctx, date),
@@ -1573,7 +1689,7 @@ const TOOLS: ToolDef[] = [
     name: 'save_recipe',
     title: 'Criar ou editar receita',
     description:
-      'Cria uma receita (ou substitui, com recipe_id) no app Android, web e desktop: ingredientes crus com gramas (food_id de search_foods), em quantas porções/marmitas foi dividida e, se souber, o peso da panela pronta (sem a panela). O app calcula os valores por 100 g, e a receita vira um alimento para o diário. No iPhone use save_saved_meal. Confirme com o usuário antes.',
+      'Cria uma receita em lote (ou edita, com recipe_id: o que não for informado continua) no app Android, web e desktop: ingredientes CRUS com gramas (food_id de search_foods), servings = em quantas porções/marmitas foi dividida e cooked_weight_g = peso total depois de pronto (sem a panela). O app calcula os nutrientes por 100 g prontos (soma crua ÷ peso pronto), e a receita vira um alimento para o diário: registre com log_foods em gramas prontos ou servings. Sem peso pronto, o app usa a soma crua. Dá para informar ou corrigir o peso pronto depois (ex.: assou em várias fornadas). No iPhone use save_saved_meal com cooked_weight_g e servings. Confirme com o usuário antes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1585,25 +1701,30 @@ const TOOLS: ToolDef[] = [
           maxItems: 40,
           items: { type: 'object', properties: { food_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 20000 } }, required: ['food_id', 'grams'], additionalProperties: false },
         },
-        portions: { type: 'integer', minimum: 1, maximum: 50, default: 1 },
-        cooked_weight_grams: { type: 'number', exclusiveMinimum: 0, maximum: 50000 },
+        servings: { type: 'integer', minimum: 1, maximum: 50, description: 'Em quantas porções/marmitas foi dividida' },
+        cooked_weight_g: { type: 'number', minimum: 0, maximum: 50000, description: 'Peso total depois de pronto, sem a panela; 0 apaga (volta à soma crua)' },
+        portions: { type: 'integer', minimum: 1, maximum: 50, description: 'Nome antigo de servings' },
+        cooked_weight_grams: { type: 'number', minimum: 0, maximum: 50000, description: 'Nome antigo de cooked_weight_g' },
       },
-      required: ['name', 'ingredients'],
       additionalProperties: false,
     },
     readOnly: false,
     run: (state, args, ctx) => {
       if (isSwiftState(state)) throw new ToolError('O app de iPhone não tem receitas. Salve como prato com save_saved_meal (ingredientes e gramas).');
       const foods = allFoods(state);
-      for (const i of args.ingredients as Json[]) if (!foods[i.food_id] || String(i.food_id).startsWith('recipe-')) throw new ToolError(`Ingrediente ${i.food_id} não existe (receitas não entram como ingrediente).`);
+      for (const i of (args.ingredients ?? []) as Json[]) if (!foods[i.food_id] || String(i.food_id).startsWith('recipe-')) throw new ToolError(`Ingrediente ${i.food_id} não existe (receitas não entram como ingrediente).`);
       const existing = args.recipe_id ? state.recipes?.[args.recipe_id] : undefined;
       if (args.recipe_id && !existing) throw new ToolError('Receita não encontrada. Use list_recipes.');
+      if (!existing && (!args.name || !args.ingredients)) throw new ToolError('Receita nova precisa de name e ingredients.');
+      const servings = args.servings ?? args.portions ?? existing?.portions ?? 1;
+      const cookedArg = args.cooked_weight_g ?? args.cooked_weight_grams;
+      const cooked = cookedArg !== undefined ? (cookedArg > 0 ? r0(cookedArg) : undefined) : existing?.cookedWeightGrams;
       const recipe = {
         id: existing?.id ?? ctx.newId(),
-        name: String(args.name).trim(),
-        ingredients: (args.ingredients as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })),
-        portions: args.portions ?? 1,
-        ...(args.cooked_weight_grams ? { cookedWeightGrams: r0(args.cooked_weight_grams) } : {}),
+        name: args.name !== undefined ? String(args.name).trim() : existing.name,
+        ingredients: args.ingredients ? (args.ingredients as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })) : existing.ingredients,
+        portions: servings,
+        ...(cooked ? { cookedWeightGrams: cooked } : {}),
         createdAt: existing?.createdAt ?? ctx.nowIso,
       };
       state.recipes = { ...(state.recipes ?? {}), [recipe.id]: recipe };
@@ -1634,7 +1755,7 @@ const TOOLS: ToolDef[] = [
     name: 'create_food',
     title: 'Cadastrar alimento',
     description:
-      'Cadastra um alimento novo (ex.: de um rótulo) sem registrar no diário. Valores por 100 g; sódio em mg. Avisa quando as kcal não batem com os macros. Confira antes com search_foods se ele já existe.',
+      'Cadastra um alimento novo (ex.: de um rótulo) sem registrar no diário. Valores por 100 g: kcal e macros obrigatórios; também aceita fibra, açúcares, gorduras saturadas/trans, sódio (mg) e os micronutrientes do rótulo com as chaves do app (calcium, iron, magnesium, potassium, zinc, vitaminA, vitaminC, vitaminD, vitaminB12, phosphorus…, cada uma na unidade indicada). Eles entram nos totais e no resumo do dia. Avisa quando as kcal não batem com os macros. Confira antes com search_foods se ele já existe.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1685,6 +1806,69 @@ const TOOLS: ToolDef[] = [
       state.customFoods = custom;
       state.favorites = (state.favorites ?? []).filter((x: string) => x !== f.id);
       return { deleted: f.name, archived: inUse };
+    },
+  },
+  {
+    name: 'get_food_preparations',
+    title: 'Peso cru × pronto de um alimento',
+    description:
+      'Preparos em que dá para pesar o alimento (raw = cru, boiled = cozido em água, roasted = airfryer/assado, grilled = grelhado/refogado), com o fator de rendimento (pronto ÷ cru), se foi medido pelo usuário e quantos gramas de referência valem 100 g pesados nesse preparo. A conversão parte do estado em que o alimento foi cadastrado (ex.: "Batata, doce, cozida" ou "patinho grelhado"). Use antes de log_foods com preparation.',
+    inputSchema: { type: 'object', properties: { food_id: { type: 'string' } }, required: ['food_id'], additionalProperties: false },
+    readOnly: true,
+    run: (state, args) => {
+      const food = allFoods(state)[args.food_id];
+      if (!food) throw new ToolError('Alimento não encontrado. Use search_foods.');
+      const list = preparationsOut(state, food);
+      return {
+        food_id: food.id,
+        food: food.name,
+        registered_as: D.PREP_LABEL[D.basePreparation(food)],
+        preparations: list,
+        note: list.length
+          ? 'O fator só converte água; óleo e tempero entram numa receita em lote (save_recipe / save_saved_meal).'
+          : 'Sem preparo padrão para este alimento. Meça o rendimento com set_cooking_factor (pesou cru e pronto).',
+      };
+    },
+  },
+  {
+    name: 'set_cooking_factor',
+    title: 'Salvar rendimento medido (cru × pronto)',
+    description:
+      'Guarda o rendimento que o usuário mediu para um alimento num preparo: informe factor (pronto ÷ cru, ex.: 0,70) ou raw_grams e cooked_grams (pesou cru e pronto). Vale mais que o padrão e aparece no app como medida "g pronto – …". reset = true volta ao padrão. Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        food_id: { type: 'string' },
+        preparation: { type: 'string', enum: ['boiled', 'roasted', 'grilled'] },
+        factor: { type: 'number', minimum: 0.2, maximum: 5 },
+        raw_grams: { type: 'number', exclusiveMinimum: 0, maximum: 50000 },
+        cooked_grams: { type: 'number', exclusiveMinimum: 0, maximum: 50000 },
+        reset: { type: 'boolean' },
+      },
+      required: ['food_id', 'preparation'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args) => {
+      const food = allFoods(state)[args.food_id];
+      if (!food) throw new ToolError('Alimento não encontrado. Use search_foods.');
+      if (food.kind === 'recipe' || food.source === 'recipe') throw new ToolError('Receita não tem fator: o peso pronto dela fica na própria receita (save_recipe).');
+      if (!['boiled', 'roasted', 'grilled'].includes(args.preparation)) throw new ToolError('preparation deve ser boiled, roasted ou grilled.');
+      const all = { ...(state.cookingFactors ?? {}) };
+      const own = { ...(all[food.id] ?? {}) };
+      let factor: number | undefined;
+      if (args.reset) {
+        delete own[args.preparation];
+      } else {
+        factor = args.factor ?? (args.raw_grams && args.cooked_grams ? D.measuredFactor(args.raw_grams, args.cooked_grams) : undefined);
+        if (!factor) throw new ToolError('Informe factor, ou raw_grams e cooked_grams, ou reset.');
+        if (factor < 0.2 || factor > 5) throw new ToolError('Fator fora do esperado (entre 0,2 e 5). Confira os pesos.');
+        own[args.preparation] = Math.round(factor * 1000) / 1000;
+      }
+      if (Object.keys(own).length) all[food.id] = own;
+      else delete all[food.id];
+      state.cookingFactors = all;
+      return { food: food.name, preparation: args.preparation, factor: own[args.preparation] ?? null, preparations: preparationsOut(state, food) };
     },
   },
   {

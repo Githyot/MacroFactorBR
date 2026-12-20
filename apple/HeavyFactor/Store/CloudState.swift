@@ -91,6 +91,9 @@ extension PersistedState {
         if ok("shoppingList") {
             out.shoppingList = Shopping.merged(base: base?.shoppingList, hasBase: has, local: local.shoppingList, remote: remote.shoppingList)
         }
+        if ok("cookingFactors") {
+            out.cookingFactors = CloudMerge.keyed(base: base?.cookingFactors, local: local.cookingFactors, remote: remote.cookingFactors)
+        }
         if ok("shoppingHistory") {
             out.shoppingHistory = CloudMerge.list(base: base?.shoppingHistory, local: local.shoppingHistory, remote: remote.shoppingHistory) { $0.id }
                 .sorted { $0.startDate < $1.startDate }
