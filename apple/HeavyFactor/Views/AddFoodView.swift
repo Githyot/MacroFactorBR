@@ -115,7 +115,7 @@ struct FoodSearchList: View {
                 if !favorites.isEmpty {
                     Section("Favoritos") { ForEach(favorites) { row($0) } }
                 }
-                let mine = store.state.customFoods.values.filter { $0.archived != true && $0.source != .tbca }.sorted { $0.name < $1.name }
+                let mine = store.state.customFoods.values.filter { $0.archived != true }.sorted { $0.name < $1.name }
                 if !mine.isEmpty {
                     Section("Meus alimentos") { ForEach(mine) { row($0) } }
                 }

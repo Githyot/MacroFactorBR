@@ -157,7 +157,7 @@ final class AppStore {
         } else {
             state = PersistedState()
         }
-        if fileURL == nil { loadTBCA() }
+        if fileURL == nil { AppStore.removeOldTBCACache() }
     }
 
     /// Instância única do app (as ações do Atalhos usam a mesma da tela).
@@ -247,13 +247,11 @@ final class AppStore {
     var allFoods: [Food] { memo("allFoods") {
         // Alimento da base editado pela pessoa fica em customFoods com o mesmo id: mostra só a versão editada.
         FoodDatabase.builtIn.filter { state.customFoods[$0.id] == nil }
-            + tbcaFoods.values.filter { state.customFoods[$0.id] == nil }.sorted { $0.name < $1.name }
             + state.customFoods.values.sorted { $0.name < $1.name }
     }}
 
     var foodsById: [String: Food] { memo("foodsById") {
         var out = Dictionary(uniqueKeysWithValues: FoodDatabase.builtIn.map { ($0.id, $0) })
-        for (id, f) in tbcaFoods { out[id] = f }
         for (id, f) in state.customFoods { out[id] = f }
         return out
     }}
@@ -476,13 +474,7 @@ final class AppStore {
         var e = DiaryEntry(date: date, meal: meal, foodId: foodId, grams: grams, note: note)
         e.portion = portion
         e.quantity = quantity
-        // Alimento da TBCA usado no diário vira cópia em "Meus alimentos": vai junto no backup e na nuvem,
-        // mesmo num aparelho que ainda não baixou a tabela.
-        let tbca = state.customFoods[foodId] == nil ? tbcaFoods[foodId] : nil
-        mutate { s in
-            if let tbca { s.customFoods[tbca.id] = tbca }
-            s.entries.append(e)
-        }
+        mutate { $0.entries.append(e) }
     }
 
     func updateEntry(_ e: DiaryEntry) {
@@ -493,79 +485,11 @@ final class AppStore {
 
     func removeEntry(_ id: String) { mutate { $0.entries.removeAll { $0.id == id } } }
 
-    // MARK: TBCA (USP)
-
-    enum TBCAStatus: Equatable {
-        case idle, downloading(done: Int, total: Int), failed(String)
-    }
-
-    /// Alimentos da TBCA baixados no aparelho (cache em Application Support; nunca no backup nem na nuvem).
-    private(set) var tbcaFoods: [String: Food] = [:]
-    private(set) var tbcaStatus: TBCAStatus = .idle
-    @ObservationIgnored private var tbcaTask: Task<Void, Never>?
-    @ObservationIgnored private var tbcaUnsaved = 0
-
-    static var tbcaURL: URL {
-        AppStore.defaultURL.deletingLastPathComponent().appendingPathComponent("tbca-foods.json")
-    }
-
-    /// A tabela tem ~5.900 alimentos; abaixo disso o download ficou pela metade.
-    var tbcaComplete: Bool { UserDefaults.standard.bool(forKey: "tbca.complete") && !tbcaFoods.isEmpty }
-
-    private func loadTBCA() {
-        let url = AppStore.tbcaURL
-        Task { @MainActor in
-            let foods = await Task.detached(priority: .utility) { () -> [Food] in
-                guard let data = try? Data(contentsOf: url) else { return [] }
-                return (try? AppStore.decoder.decode([Food].self, from: data)) ?? []
-            }.value
-            self.tbcaFoods = Dictionary(foods.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            self.revision &+= 1
-            // Sem download automático: em dez/2026 a USP passou a recusar acesso automatizado
-            // ("Acesso automatizado não permitido"). O app só usa o que já tiver sido baixado.
-        }
-    }
-
-    /// Baixa a TBCA do site da USP (continua de onde parou). `refresh` baixa tudo de novo.
-    func downloadTBCA(refresh: Bool = false) {
-        if case .downloading = tbcaStatus { return }
-        if readOnly { return }
-        tbcaStatus = .downloading(done: 0, total: 0)
-        let have = refresh ? Set<String>() : Set(tbcaFoods.keys)
-        tbcaTask = Task { @MainActor in
-            do {
-                tbcaUnsaved = 0
-                try await TBCA.download(have: have, progress: { p in
-                    await MainActor.run { self.tbcaStatus = .downloading(done: p.done, total: p.total) }
-                }, save: { foods in
-                    await MainActor.run {
-                        for f in foods { self.tbcaFoods[f.id] = f }
-                        self.revision &+= 1
-                        self.tbcaUnsaved += foods.count
-                        if self.tbcaUnsaved >= 500 { self.tbcaUnsaved = 0; self.saveTBCA() }
-                    }
-                })
-                saveTBCA()
-                UserDefaults.standard.set(true, forKey: "tbca.complete")
-                tbcaStatus = .idle
-            } catch is CancellationError {
-                saveTBCA()
-                tbcaStatus = .idle
-            } catch {
-                saveTBCA()
-                tbcaStatus = .failed("Não deu para baixar agora (\(error.localizedDescription)). Tente de novo com internet.")
-            }
-        }
-    }
-
-    func cancelTBCA() { tbcaTask?.cancel() }
-
-    private func saveTBCA() {
-        let foods = Array(tbcaFoods.values)
-        let url = AppStore.tbcaURL
-        Task.detached(priority: .utility) {
-            if let data = try? AppStore.encoder.encode(foods) { try? data.write(to: url, options: .atomic) }
-        }
+    /// Remove o cache da TBCA que versões antigas baixavam (a TBCA saiu do app).
+    private static func removeOldTBCACache() {
+        let url = AppStore.defaultURL.deletingLastPathComponent().appendingPathComponent("tbca-foods.json")
+        try? FileManager.default.removeItem(at: url)
+        UserDefaults.standard.removeObject(forKey: "tbca.complete")
     }
 
     // MARK: Pratos salvos

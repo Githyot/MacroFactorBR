@@ -15,23 +15,6 @@ ids = {e["id"] for e in lib}
 missing = sorted(set(G) - ids)
 assert not missing, f"ids fora da biblioteca: {missing}"
 
-EQUIP = {"maquina": "lever", "articulada": "lever", "polia": "cable", "halter": "dumbbell", "barra": "barbell",
-         "barra_w": "ez barbell", "smith": "smith", "elastico": "band", "kettlebell": "kettlebell", "suspenso": "suspension"}
-
-def query(e):
-    if e["id"] in G:
-        return G[e["id"]]["edb"]
-    frames = e.get("frames") or []
-    if not frames:
-        return None
-    name = frames[0].split("/")[-2]
-    name = re.sub(r"_-_.*$", "", name).replace("_", " ").replace("-", " ").lower()
-    eq = EQUIP.get(e["equipment"])
-    if eq and eq.split()[-1] not in name:
-        name = f"{eq} {name}"
-    return name
-
-edb = {e["id"]: q for e in lib if (q := query(e))}
 
 rules = {
     "pt": [
@@ -55,8 +38,8 @@ rules = {
 }
 
 guides = {k: {"pt": v["pt"], "en": v["en"]} for k, v in sorted(G.items())}
-out = {"guides": guides, "edb": dict(sorted(edb.items())), "rules": rules}
+out = {"guides": guides, "rules": rules}
 path = os.path.join(ROOT, "exercise-guides.json")
 with open(path, "w") as f:
     json.dump(out, f, ensure_ascii=False, indent=1)
-print(f"{len(guides)} guias, {len(edb)} buscas → {os.path.relpath(path)}")
+print(f"{len(guides)} guias → {os.path.relpath(path)}")
