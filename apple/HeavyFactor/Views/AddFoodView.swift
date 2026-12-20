@@ -464,7 +464,8 @@ struct SavedMealSheet: View {
     private var isSuggestion: Bool { savedMeal.id == MealSuggestion.suggestedId }
     private var chosen: SavedMeal {
         var m = stored ?? savedMeal
-        m.items = items.filter { !skipped.contains($0.id) }
+        // Item cujo alimento não existe neste aparelho fica de fora (não registra "nada" no diário).
+        m.items = items.filter { !skipped.contains($0.id) && store.foodsById[$0.foodId] != nil }
         return m
     }
 
@@ -506,7 +507,7 @@ struct SavedMealSheet: View {
                             if let food = store.foodsById[item.foodId] {
                                 SavedMealItemRow(item: $item, food: food).opacity(on ? 1 : 0.45)
                             } else {
-                                Text("Alimento removido").foregroundStyle(.secondary)
+                                MissingFoodRow(grams: item.grams)
                             }
                         }
                     }
@@ -619,7 +620,7 @@ struct SavedMealEditor: View {
                         if let food = store.foodsById[item.foodId] {
                             SavedMealItemRow(item: $item, food: food)
                         } else {
-                            Text("Alimento removido").foregroundStyle(.secondary)
+                            MissingFoodRow(grams: item.grams, editing: true)
                         }
                     }
                     .onDelete { savedMeal.items.remove(atOffsets: $0) }
@@ -810,5 +811,22 @@ struct FoodPickerSheet: View {
             }
         }
         .tint(.primary)
+    }
+}
+
+/// Item de prato cujo alimento não está neste aparelho (apagado, ou criado pelo Claude e ainda não sincronizado).
+struct MissingFoodRow: View {
+    var grams: Double
+    var editing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("Alimento não encontrado · \(formatNumber(grams)) g", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+            Text(editing
+                 ? "Foi apagado ou ainda não chegou da nuvem. Arraste para a esquerda para tirar do prato."
+                 : "Fica de fora ao adicionar. Puxe para atualizar no Painel ou edite o prato para tirar.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

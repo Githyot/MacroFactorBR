@@ -124,7 +124,7 @@ struct DiaryView: View {
                 Button { editing = e } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(food?.name ?? "Alimento removido").fitting(2, scale: 0.85)
+                            Text(food?.name ?? "Alimento não encontrado").fitting(2, scale: 0.85)
                             Text(e.note ?? e.amountLabel)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
