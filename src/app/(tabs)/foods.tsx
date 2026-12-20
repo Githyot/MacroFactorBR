@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,7 +7,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ActionTile, ListCard, ListRow } from '../../components/diet';
 import { Badge, Button, Card, colors, LinkText, Muted, styles, useTheme } from '../../components/ui';
 import { Food, Meal, MEALS, recentFoodIds, searchFoods, todayIso } from '../../domain/foods';
+import { CATALOG_SOURCE_LABEL, CatalogHit, catalogHitToFood, newCatalogHits } from '../../domain/foodCatalog';
 import { decodeRecipe } from '../../domain/recipes';
+import { searchCatalog } from '../../services/foodCatalog';
 import { useAllFoods, useAppStore } from '../../store/useAppStore';
 
 const SOURCE_LABEL: Record<Food['source'], string> = {
@@ -50,6 +52,34 @@ export default function FoodsScreen() {
   const [segment, setSegment] = useState<Segment>(() => (useAppStore.getState().entries.length ? 'recent' : 'all'));
   const [importCode, setImportCode] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  // Base de alimentos do HeavyFactor (online): produtos com código de barras e rótulos conferidos.
+  const [catalog, setCatalog] = useState<{ query: string; hits: CatalogHit[] } | null>(null);
+  const searchesCatalog = (segment === 'all' || segment === 'recent') && query.trim().length >= 2;
+
+  useEffect(() => {
+    if (!searchesCatalog) return;
+    let live = true;
+    const q = query.trim();
+    const t = setTimeout(() => {
+      searchCatalog(q, 20)
+        .then((hits) => live && setCatalog(hits ? { query: q, hits } : null))
+        .catch(() => undefined);
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query, searchesCatalog]);
+
+  const catalogHits = useMemo(
+    () => (searchesCatalog && catalog?.query === query.trim() ? newCatalogHits(catalog.hits, Object.values(foods)) : []),
+    [catalog, foods, query, searchesCatalog],
+  );
+
+  const openCatalogHit = (h: CatalogHit) => {
+    const food = foods[h.id] ?? addFood(catalogHitToFood(h));
+    router.push({ pathname: '/food/[id]', params: { id: food.id, ...ctx } });
+  };
 
   const list = useMemo(() => {
     let base = Object.values(foods).filter((f) => !f.archived);
@@ -206,6 +236,28 @@ export default function FoodsScreen() {
         ListHeaderComponent={header}
         contentContainerStyle={[styles.content, { gap: 0 }]}
         initialNumToRender={20}
+        ListFooterComponent={
+          catalogHits.length ? (
+            <View style={{ marginTop: 18 }}>
+              <Text style={{ color: colors.muted, fontWeight: '600', fontSize: 13, marginBottom: 6 }}>BASE HEAVYFACTOR</Text>
+              <ListCard>
+                {catalogHits.map((h, i) => (
+                  <ListRow
+                    key={h.id}
+                    first={i === 0}
+                    icon={h.barcode ? 'barcode-outline' : 'nutrition-outline'}
+                    title={h.brand ? `${h.name} · ${h.brand}` : h.name}
+                    subtitle={`${Math.round(h.per100g.kcal ?? 0)} kcal · P ${h.per100g.protein ?? 0} · C ${h.per100g.carbs ?? 0} · G ${h.per100g.fat ?? 0} /100 ${h.liquid ? 'ml' : 'g'} · ${CATALOG_SOURCE_LABEL[h.source] ?? h.source}${h.source === 'shared' && h.status !== 'verified' ? ' (a conferir)' : ''}`}
+                    onPress={() => openCatalogHit(h)}
+                    chevron={false}
+                    right={<Ionicons name="add-circle" size={26} color={colors.primary} />}
+                  />
+                ))}
+              </ListCard>
+              <Muted style={{ fontSize: 12, marginTop: 6 }}>Produtos do Open Food Facts (ODbL) e rótulos enviados por usuários. Confira com a embalagem.</Muted>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={{ gap: 12 }}>
             <Muted>

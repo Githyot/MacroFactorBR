@@ -1,9 +1,12 @@
 name: Base Open Food Facts (Brasil)
 
 # Baixa a exportação do Open Food Facts, recorta os produtos do Brasil e publica
-# o arquivo compactado na branch "off-data". Roda à mão ou num push com [off] na mensagem.
+# o arquivo compactado na branch "off-data". Roda à mão, todo mês ou num push com [off] na mensagem.
+# Ao terminar, a ação "Base de alimentos" recarrega a tabela food_catalog do Supabase.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 9 1 * *' # todo dia 1, 6h de Brasília: produtos novos entram na base de alimentos
   push:
     paths: ['scripts/off/**', '.github/workflows/off-brasil.yml']
 
@@ -12,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[off]')
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[off]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -6,13 +6,14 @@
 // Este arquivo não depende do Deno nem do Supabase: index.ts injeta a autenticação e o banco,
 // e os testes usam versões falsas.
 
-import { AppState, ToolContext, ToolError, TOOL_BY_NAME, toolList } from './tools.ts';
+import { adoptCatalogFoods, AppState, CatalogApi, CatalogHit, isCatalogId, referencedFoodIds, ToolContext, ToolError, TOOL_BY_NAME, toolList } from './tools.ts';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_VERSION = '1.0.0';
 
 const INSTRUCTIONS = `HeavyFactor é um app brasileiro de dieta e treino focado em musculação e ganho de massa magra.
 Comece por get_overview para ver perfil, metas e o dia de hoje. Valores de alimentos são por 100 g; o diário guarda gramas.
+Para achar um alimento use search_foods (conta + base de alimentos do HeavyFactor) ou lookup_barcode com o código de barras, antes de cadastrar um novo.
 Antes de gravar (log_foods, log_weight, update_goals, save_routine, delete_diary_entries), mostre ao usuário o que vai mudar e peça confirmação.
 Responda em português do Brasil. Não sugira doses de medicamentos.`;
 
@@ -27,6 +28,8 @@ export type Deps = {
   load: (userId: string, token: string) => Promise<StoredState | null>;
   /** Grava só se ninguém mudou desde prevUpdatedAt; devolve false se houve conflito. */
   save: (userId: string, token: string, data: AppState, prevUpdatedAt: string, newUpdatedAt: string) => Promise<boolean>;
+  /** Base de alimentos do HeavyFactor, lida com o token do usuário. Sem ela, só os alimentos da conta. */
+  catalog?: (token: string) => CatalogApi;
   timeZone?: string;
   now?: () => Date;
   newId?: () => string;
@@ -75,6 +78,15 @@ export function createHandler(deps: Deps) {
   async function callTool(name: string, args: Record<string, unknown>, userId: string, token: string) {
     const tool = TOOL_BY_NAME.get(name);
     if (!tool) return { error: rpcError(null, -32602, `Ferramenta desconhecida: ${name}`) };
+    const catalog = deps.catalog?.(token);
+    // Consultas à base de alimentos ficam fora do laço de gravação (não mudam entre tentativas).
+    // Se a base falhar, a ferramenta segue só com os alimentos da conta (prefetched fica undefined).
+    let prefetched: unknown;
+    if (tool.prefetch && catalog) prefetched = await tool.prefetch(args ?? {}, catalog).catch(() => undefined);
+    // Escrita que cita alimento da base (off-…, hf-…, shared-…) que a conta ainda não tem:
+    // busca uma vez para copiar para a conta.
+    let adopt: CatalogHit[] | undefined;
+    const cited = tool.readOnly || !catalog ? [] : referencedFoodIds(args ?? {}).filter(isCatalogId);
     // Escritas usam controle otimista: se o app gravou no meio, relê e tenta de novo.
     for (let attempt = 0; attempt < 3; attempt++) {
       const stored = await deps.load(userId, token);
@@ -86,8 +98,11 @@ export function createHandler(deps: Deps) {
         };
       }
       const d = now();
-      const ctx: ToolContext = { today: todayIn(timeZone, d), timeZone, nowIso: d.toISOString().replace(/\.\d{3}Z$/, 'Z'), newId };
+      const ctx: ToolContext = { today: todayIn(timeZone, d), timeZone, nowIso: d.toISOString().replace(/\.\d{3}Z$/, 'Z'), newId, prefetched };
       const state = structuredClone(stored.data);
+      const missing = cited.filter((id) => !state.customFoods?.[id]);
+      if (missing.length && catalog && adopt === undefined) adopt = await catalog.items(missing.slice(0, 50)).catch(() => []);
+      if (missing.length && adopt?.length) adoptCatalogFoods(state, adopt, ctx.nowIso);
       let out: unknown;
       try {
         out = tool.run(state, args ?? {}, ctx);
