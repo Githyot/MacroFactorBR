@@ -11,6 +11,7 @@ export { FOOD_TIP_KIND_LABEL, tipsFor } from '../src/domain/foodTips';
 export { edibleFraction, WHOLE_FRUIT_LABEL } from '../src/domain/measures';
 export { DAILY_REFERENCE, LEGACY_SWIFT_NUTRIENT_KEYS, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
 export { basePreparation, gramsPerPreparedGram, measuredFactor, PREP_LABEL, PREPARATIONS, preparationsFor, prepMeasureLabel } from '../src/domain/preparation';
+export { dismissTopUp, hasDose, pickWhey, proteinTopUp, TOP_UP_MEAL, topUpDue, topUpSettings, wheyOptions } from '../src/domain/proteinTopUp';
 export { recipeFinalWeight, recipeRawWeight, recipeToFood } from '../src/domain/recipes';
 export {
   closeWeek,

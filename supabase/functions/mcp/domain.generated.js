@@ -669,6 +669,94 @@ function measuredFactor(rawGrams, cookedGrams) {
   return Math.round(cookedGrams / rawGrams * 1e3) / 1e3;
 }
 
+// src/domain/proteinTopUp.ts
+var TOP_UP_DEFAULTS = { enabled: true, checkTime: "20:00", minGapG: 10 };
+var SCOOP_G = 30;
+var HALF_SCOOP_G = 15;
+var MAX_SCOOPS = 2;
+var MAX_TOP_UP_PROTEIN_G = 40;
+var TOP_UP_MEAL = "supper";
+var LAST_MEALS = ["dinner", "supper"];
+var KEEP_DISMISSED = 14;
+function topUpSettings(s) {
+  const time = typeof s?.checkTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.checkTime) ? s.checkTime : TOP_UP_DEFAULTS.checkTime;
+  const gap = typeof s?.minGapG === "number" && s.minGapG >= 0 && s.minGapG <= 100 ? s.minGapG : TOP_UP_DEFAULTS.minGapG;
+  return {
+    enabled: s?.enabled !== false,
+    checkTime: time,
+    foodId: s?.foodId || void 0,
+    minGapG: gap,
+    dismissed: Array.isArray(s?.dismissed) ? s.dismissed.filter((d) => typeof d === "string") : []
+  };
+}
+function dismissTopUp(s, date) {
+  const days = [.../* @__PURE__ */ new Set([...s?.dismissed ?? [], date])].sort().slice(-KEEP_DISMISSED);
+  return { ...s ?? {}, dismissed: days };
+}
+var WHEY = /\bwhey\b|proteina do soro|soro de leite/;
+function isWheyPowder(f) {
+  if (f.archived || f.liquid) return false;
+  return WHEY.test(normalizeSearch(f.name)) && (f.per100g.protein ?? 0) >= 50;
+}
+function wheyOptions(foods, customIds = /* @__PURE__ */ new Set()) {
+  return Object.values(foods).filter(isWheyPowder).sort((a, b) => Number(customIds.has(b.id)) - Number(customIds.has(a.id)) || (b.per100g.protein ?? 0) - (a.per100g.protein ?? 0) || a.name.localeCompare(b.name));
+}
+function pickWhey(s, foods, customIds) {
+  const id = s?.foodId;
+  if (id && foods[id] && !foods[id].archived) return foods[id];
+  return wheyOptions(foods, customIds)[0];
+}
+function doseLabel(grams) {
+  const halves = Math.round(grams / HALF_SCOOP_G);
+  const whole = Math.floor(halves / 2);
+  const half = halves % 2 === 1;
+  const words = whole === 0 ? "meia dose" : `${whole} dose${whole > 1 ? "s" : ""}${half ? " e meia" : ""}`;
+  return `${words} (${grams} g)`;
+}
+function maxDoseGrams(proteinPer100g) {
+  const frac = proteinPer100g / 100;
+  let g = MAX_SCOOPS * SCOOP_G;
+  while (g > HALF_SCOOP_G && g * frac > MAX_TOP_UP_PROTEIN_G * 1.05) g -= HALF_SCOOP_G;
+  return g;
+}
+function hasDose(r) {
+  return r.status === "suggest" || r.status === "far_below";
+}
+var r1 = (n) => Math.round(n * 10) / 10;
+function proteinTopUp(i) {
+  const gap = r1(Math.max(0, i.targetProtein - i.eatenProtein));
+  if (gap <= 0) return { status: "met", gap: 0 };
+  if (gap <= (i.minGapG ?? TOP_UP_DEFAULTS.minGapG)) return { status: "small", gap };
+  const p100 = i.whey?.per100g.protein ?? 0;
+  if (!i.whey || p100 <= 0) return { status: "no_whey", gap };
+  const max = maxDoseGrams(p100);
+  const needed = gap * 100 / p100;
+  const grams = Math.min(max, Math.max(HALF_SCOOP_G, Math.round(needed / HALF_SCOOP_G) * HALF_SCOOP_G));
+  const protein = r1(p100 * grams / 100);
+  const kcal = Math.round((i.whey.per100g.kcal ?? 0) * grams / 100);
+  const kcalAfter = Math.round(i.eatenKcal + kcal);
+  return {
+    status: gap > MAX_TOP_UP_PROTEIN_G ? "far_below" : "suggest",
+    gap,
+    grams,
+    label: doseLabel(grams),
+    protein,
+    kcal,
+    kcalAfter,
+    overKcal: i.targetKcal > 0 && kcalAfter > i.targetKcal,
+    remainingGap: r1(Math.max(0, gap - protein))
+  };
+}
+function minutesOf(time) {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+}
+function topUpDue(s, date, today, nowMinutes, dayEntries) {
+  const c = topUpSettings(s);
+  if (!c.enabled || date !== today || c.dismissed.includes(date)) return false;
+  return nowMinutes >= minutesOf(c.checkTime) || dayEntries.some((e) => LAST_MEALS.includes(e.meal));
+}
+
 // src/domain/recipes.ts
 function recipeTotals(recipe, foods) {
   return sumNutrients(
@@ -1421,6 +1509,7 @@ export {
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
   TACO_FOODS,
+  TOP_UP_MEAL,
   TRAINING_LEVELS,
   WEEKLY_SETS_RANGE,
   WHOLE_FRUIT_LABEL,
@@ -1430,21 +1519,25 @@ export {
   computeTargets,
   dayTargets,
   dayTotals,
+  dismissTopUp,
   edibleFraction,
   estimate1RM,
   estimateAdaptiveTdee,
   explainTargets,
   gramsPerPreparedGram,
   groupedItems,
+  hasDose,
   isWorkingSet,
   listTotal,
   measuredFactor,
   personalRecords,
+  pickWhey,
   prepMeasureLabel,
   preparationsFor,
   priceChange,
   priceHistory,
   proteinPerMealRange,
+  proteinTopUp,
   recipeFinalWeight,
   recipeRawWeight,
   recipeToFood,
@@ -1457,8 +1550,11 @@ export {
   shoppingKey,
   sumNutrients,
   tipsFor,
+  topUpDue,
+  topUpSettings,
   trendWeights,
   unitPrice,
+  wheyOptions,
   workoutDurationMin,
   workoutVolume
 };
