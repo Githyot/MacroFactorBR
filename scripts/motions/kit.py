@@ -4,6 +4,7 @@ from engine import (Motion, L, STAND_ANKLE_Y, STAND_HIP_Y, add, sub, mul, dot, c
 import math
 
 M = {}  # id → Motion
+V = {}  # id → função(m, **opções): refaz a animação com outra posição dos pés (variações de feet.VARIANTS)
 
 
 def ex(i, cam=0):
@@ -12,6 +13,15 @@ def ex(i, cam=0):
         fn(m)
         assert i not in M, i
         M[i] = m
+        return fn
+    return deco
+
+
+def exv(i, cam=0):
+    """Como ex(), mas guarda a função para gerar as variações de posição dos pés (feet.VARIANTS)."""
+    def deco(fn):
+        ex(i, cam)(fn)
+        V[i] = fn
         return fn
     return deco
 
@@ -357,3 +367,12 @@ def thumbs(m, sides="RL"):
     """Polegar desenhado (mostra a pegada: supinada, neutra ou pronada; ver "pro" no braço)."""
     for s in sides:
         m.prop("tube", p=["ha" + s, "th" + s], r=1.7, c="hand")
+
+
+HEEL = 3.0   # calço/anilha sob o calcanhar (cm), variação "calcanhar elevado"
+
+
+def heel_wedge(m, x=0, w=15):
+    """Anilha fina sob os calcanhares (variação "calcanhar elevado")."""
+    for zz in (-w, w):
+        slab(m, (x - 12, HEEL / 2, zz), (x + 2, HEEL / 2, zz), t=HEEL, w=12, c="plate", z="back")

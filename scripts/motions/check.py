@@ -90,14 +90,18 @@ DORSI = {"agachamento-sissy": 45, "passada-andando": 40, "remada-trx": 42, "tric
          "levantamento-terra-trap": 42}
 LEG_PRESS = ["leg-press", "leg-press-unilateral", "leg-press-horizontal", "leg-press-pes-altos", "leg-press-vertical"]
 DORSI_MAX, PLANTAR_MAX = 35, 60
+# variações de posição dos pés (feet.VARIANTS): pés baixos/embaixo pedem mais tornozelo (é a ênfase em quadríceps);
+# pés altos param o joelho antes (o quadril chega ao limite)
+VARIANT_LIMITS = {"baixos": {"dorsi": 42}, "embaixo": {"dorsi": 42}, "altos": {"knee": 65}}
 
 
-def check(i, d, kneeling):
+def check(i, d, kneeling, variant=None):
     errs = []
+    vl = VARIANT_LIMITS.get(variant, {})
     M = measures(d)
     if i not in ANKLE_OK and i not in kneeling and i not in KNEELING:
         lo, hi = min(M["ankle"]), max(M["ankle"])
-        dmax = DORSI.get(i, DORSI_MAX)
+        dmax = vl.get("dorsi", DORSI.get(i, DORSI_MAX))
         if lo < -dmax:
             errs.append(f"dorsiflexão {-lo:.0f}° > {dmax}°")
         if hi > PLANTAR_MAX:
@@ -105,7 +109,7 @@ def check(i, d, kneeling):
     if i in SQUAT_LIKE:
         if min(M["knee"]) > 25:
             errs.append(f"joelho não estica no topo ({min(M['knee']):.0f}° > 25°)")
-        need = KNEE_BOTTOM.get(i, 90)
+        need = vl.get("knee", KNEE_BOTTOM.get(i, 90))
         if max(M["knee"]) < need:
             errs.append(f"joelho não chega a {need}° no fundo ({max(M['knee']):.0f}°)")
     if i in HINGE and max(M["hip"]) - min(M["hip"]) < 60:
@@ -150,10 +154,12 @@ def run(motions, kneeling=(), strict=True, quiet=False):
             errors.append(f"{i}: {e}")
         if not i.startswith("_"):
             seen.setdefault(fingerprint(d), []).append(i)
-        for k, v in (d.get("variants") or {}).items():
-            vd = dict(d, frames=v["frames"])
-            for e in check(i, vd, set(kneeling)):
-                errors.append(f"{i} [{k}]: {e}")
+        for v in d.get("variants") or []:
+            if "frames" not in v:
+                continue
+            vd = dict(d, **{f: v[f] for f in ("frames", "names", "fixed", "props") if f in v})
+            for e in check(i, vd, set(kneeling), v["key"]):
+                errors.append(f"{i} [{v['key']}]: {e}")
     dups = [ids for ids in seen.values() if len(ids) > 1]
     if not quiet:
         for ids in dups:

@@ -19,6 +19,36 @@ public struct ExerciseMotion: Decodable, Sendable {
     public var bound: [Double]
     /// Posição e inclinação dos pés (aparelhos e exercícios de perna), por idioma ("pt", "en").
     public var feet: [String: [String]]?
+    /// Posições dos pés que a pessoa pode escolher (a primeira é a animação padrão).
+    public var variants: [MotionVariant]?
+
+    /// A mesma animação com a posição dos pés escolhida (quadros, aparelho e duração dela).
+    public func with(variant key: String?) -> ExerciseMotion {
+        guard let key, let v = variants?.first(where: { $0.key == key }) else { return self }
+        var m = self
+        if let f = v.frames { m.frames = f }
+        if let n = v.names { m.names = n }
+        if let f = v.fixed { m.fixed = f }
+        if let p = v.props { m.props = p }
+        if let d = v.dur { m.dur = d }
+        return m
+    }
+}
+
+/// Uma posição dos pés: rótulo e dica por idioma ("pt", "en"), músculos que ela enfatiza e, menos na padrão,
+/// os próprios quadros (campos ausentes = iguais aos da animação padrão).
+public struct MotionVariant: Decodable, Sendable, Identifiable {
+    public var key: String
+    public var label: [String: String]
+    public var tip: [String: String]?
+    public var primary: [String]?
+    public var secondary: [String]?
+    public var dur: Double?
+    public var names: [String]?
+    public var frames: [[Double]]?
+    public var fixed: [String: [Double]]?
+    public var props: [MotionProp]?
+    public var id: String { key }
 }
 
 public struct MotionProp: Decodable, Sendable {
@@ -501,6 +531,15 @@ private struct Builder {
 extension MotionLibrary {
     /// Músculos que o boneco pinta: principal (vermelho forte) e auxiliares (rosa).
     /// Adutora e tibial não têm grupo próprio na biblioteca; aqui eles ganham o desenho certo.
+    /// Músculos da posição dos pés escolhida (ou os do exercício, se ela não muda nada).
+    public static func muscles(for e: Exercise, variant: MotionVariant?) -> (primary: Set<String>, secondary: Set<String>) {
+        var mu = muscles(for: e)
+        if let p = variant?.primary { mu.primary = Set(p) }
+        if let s = variant?.secondary { mu.secondary = Set(s) }
+        mu.secondary.subtract(mu.primary)
+        return mu
+    }
+
     public static func muscles(for e: Exercise) -> (primary: Set<String>, secondary: Set<String>) {
         var primary: Set<String> = [e.primary.rawValue]
         var secondary = Set(e.secondary.map(\.rawValue))

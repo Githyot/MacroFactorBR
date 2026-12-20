@@ -36,18 +36,30 @@ def _(m):
     lift(m, top, bot, concentric_first=False)
 
 
-@ex("agachamento-livre", cam=35)
-def _(m):
+@exv("agachamento-livre", cam=35)
+def _(m, sumo=False, heels=False):
     def bar(P):
         return add(P["sh"], anterior(P), -9)
     barbell(m, center=bar, axis=lambda P: sub(P["shR"], P["shL"]))
+    w, toeout, ko = (27, 40, 0.6) if sumo else (15, 18, 0.2)
+    hy = HEEL if heels else 0.0
+    if heels:
+        heel_wedge(m, 0, w)
+        lg = {"ankle": (0, STAND_ANKLE_Y + hy), "foot": -14}
+    else:
+        lg = {"ankle": (0, STAND_ANKLE_Y), "foot": 0}
     def pose(hip, lean, head):
-        p = standing(hip=hip, lean=lean, head=head, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 15, "toeout": 18, "pole": (0, 1, 0.2)}))
+        p = standing(hip=hip, lean=lean, head=head, **legs(dict(lg, w=w, toeout=toeout, pole=(0, 1, ko))))
         sh, T, A, R = sh_of(p)
         h = add(sh, A, -7)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 32, "pole": (-1, -0.6, 0.2)}))
-    top = pose((-3, STAND_HIP_Y - 0.8), 8, 0)
-    bot = pose((-30, 46), 42, -12)
+    top = pose((-3, STAND_HIP_Y - 0.8 + hy), 8, 0)
+    if sumo:
+        bot = pose((-22, 46), 30, -10)
+    elif heels:
+        bot = pose((-24, 46 + hy), 34, -10)
+    else:
+        bot = pose((-30, 46), 42, -12)
     lift(m, top, bot, concentric_first=False)
 
 

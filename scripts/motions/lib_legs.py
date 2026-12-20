@@ -23,8 +23,12 @@ def _hip_angle(P, s="R"):
 
 
 
-def feet(w=15, toeout=18, x=0, knees_out=0.2):
+def feet(w=15, toeout=18, x=0, knees_out=0.2, heels=False):
+    if heels:   # calcanhar elevado: tornozelo mais alto e pé inclinado para a frente
+        return legs({"ankle": (x, A0 + HEEL), "foot": -14, "w": w, "toeout": toeout, "pole": (0, 1, knees_out)})
     return legs({"ankle": (x, A0), "foot": 0, "w": w, "toeout": toeout, "pole": (0, 1, knees_out)})
+
+
 
 
 def hang_db(m):
@@ -45,11 +49,13 @@ def back_arms(p):
 
 # ---------- agachamentos ----------
 
-def squat(m, load="barra", w=15, toeout=18, depth=1.0, pause=0.3, box=False, jump=False, smith=False, sumo=False):
+def squat(m, load="barra", w=15, toeout=18, depth=1.0, pause=0.3, box=False, jump=False, smith=False, sumo=False, heels=False):
     if sumo:
         w, toeout = 27, 40
     ko = 0.6 if sumo else 0.2
-    ft = feet(w, toeout, x=8 if smith else 0, knees_out=ko)
+    ft = feet(w, toeout, x=8 if smith else 0, knees_out=ko, heels=heels)
+    if heels:
+        heel_wedge(m, 8 if smith else 0, w)
     front = load in ("frontal", "goblet", "kettlebell")
     top_l, bot_l = (4, 22) if front else ((8, 42) if not sumo else (8, 30))
     if smith:
@@ -60,6 +66,9 @@ def squat(m, load="barra", w=15, toeout=18, depth=1.0, pause=0.3, box=False, jum
         bx = -20
     if box:
         bh, bx = 56, -32
+    hy = HEEL if heels else 0.0
+    if heels:   # o joelho avança mais e o tronco fica mais em pé
+        bx, bot_l, bh = bx + 6, bot_l - 8, bh + hy
 
     def pose(hip, lean, head):
         p = standing(hip=hip, lean=lean, head=head, **ft)
@@ -78,7 +87,7 @@ def squat(m, load="barra", w=15, toeout=18, depth=1.0, pause=0.3, box=False, jum
             return merge(p, **arms({"sh": 0, "abd": 9, "el": 4}))
         return p
 
-    top = pose((-3, STAND_HIP_Y - 0.8), top_l, 0)
+    top = pose((-3, STAND_HIP_Y - 0.8 + hy), top_l, 0)
     bot = pose((bx, bh), bot_l, -10)
     if load == "nenhum":
         top = merge(top, **arms({"sh": 10, "abd": 10, "el": 20}))
@@ -110,9 +119,9 @@ def squat(m, load="barra", w=15, toeout=18, depth=1.0, pause=0.3, box=False, jum
     lift(m, top, bot, concentric_first=False, bottom=pause)
 
 
-ex("agachamento-frontal", cam=35)(lambda m: squat(m, "frontal"))
-ex("agachamento-smith", cam=35)(lambda m: squat(m, "smith", smith=True))
-ex("agachamento-goblet", cam=35)(lambda m: squat(m, "goblet", w=17))
+exv("agachamento-frontal", cam=35)(lambda m, **o: squat(m, "frontal", **o))
+exv("agachamento-smith", cam=35)(lambda m, **o: squat(m, "smith", smith=True, **o))
+exv("agachamento-goblet", cam=35)(lambda m, **o: squat(m, "goblet", **{"w": 17, **o}))
 ex("agachamento-kettlebell", cam=35)(lambda m: squat(m, "kettlebell", w=17))
 ex("agachamento-sumo", cam=90)(lambda m: squat(m, "halter_sumo", sumo=True))
 ex("agachamento-sumo-barra", cam=90)(lambda m: squat(m, "barra", sumo=True))
@@ -152,13 +161,16 @@ MACHINE_SQUAT = {
 }
 
 
-def machine_squat(m, kind="hack"):
+def machine_squat(m, kind="hack", ax=0.0, w=15, toeout=15, ankle_max=34):
     """Hack, hack invertido, pêndulo e V-squat. O topo é calculado para o joelho ficar quase esticado (~15°) e o
     fundo desce até o joelho passar de 90° sem o tornozelo ou o quadril passarem do limite."""
-    c = MACHINE_SQUAT[kind]
-    plat = (c["ankle_x"], 14)
-    slab(m, (plat[0] - 30, plat[1] - 4, 0), (plat[0] + 30, plat[1] + 18, 0), t=4, w=70, c="steel", z="back")
-    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": c["foot"], "w": 15, "toeout": 15, "wpole": (1, 0.1, 0.25)})
+    c = dict(MACHINE_SQUAT[kind])
+    # ax: pés mais à frente (+) ou mais embaixo do corpo (−) na plataforma; o quadril fica no mesmo lugar
+    c["dx"] -= ax
+    plat = (c["ankle_x"] + ax, 14)
+    px = c["ankle_x"]
+    slab(m, (px - 30, plat[1] - 4, 0), (px + 30, plat[1] + 18, 0), t=4, w=70, c="steel", z="back")
+    ft = legs({"ankle": (plat[0], plat[1] + A0), "foot": c["foot"], "w": w, "toeout": toeout, "wpole": (1, 0.1, 0.25)})
     lt, lb = c["lean"]
     T, _, _ = torso_frame({"lean": lt})
     path = norm((-T[0], -T[1], 0)) if c["path"] is None else norm((c["path"][0], c["path"][1], 0))
@@ -181,7 +193,7 @@ def machine_squat(m, kind="hack"):
         lean = lt + (lb - lt) * min(1.0, s_ / 40)
         hx, hy = top_hip[0] + path[0] * s_, top_hip[1] + path[1] * s_
         P = solve(pose_at(hx, hy, lean))
-        if _knee_angle(P) > 112 or _ankle_angle(P) < -34 or _hip_angle(P) > 125:
+        if _knee_angle(P) > 112 or _ankle_angle(P) < -ankle_max or _hip_angle(P) > 125:
             break
         bot_hip, bot_lean = (hx, hy), lean
     top, bot = pose_at(*top_hip, lt), pose_at(*bot_hip, bot_lean)
@@ -206,9 +218,9 @@ def machine_squat(m, kind="hack"):
     lift(m, top, bot, concentric_first=False)
 
 
-ex("hack", cam=35)(lambda m: machine_squat(m))
-ex("agachamento-v-squat", cam=35)(lambda m: machine_squat(m, "vsquat"))
-ex("agachamento-pendulo", cam=35)(lambda m: machine_squat(m, "pendulo"))
+exv("hack", cam=35)(lambda m, **o: machine_squat(m, **o))
+exv("agachamento-v-squat", cam=35)(lambda m, **o: machine_squat(m, "vsquat", **o))
+exv("agachamento-pendulo", cam=35)(lambda m, **o: machine_squat(m, "pendulo", **o))
 ex("hack-invertido", cam=35)(lambda m: machine_squat(m, "invertido"))
 
 
@@ -239,14 +251,16 @@ def split_pose(hip_y, front_x=30, back_x=-44, back_h=None, lean=4, back_foot=-85
     return {"hip": (hx, hip_y), "lean": lean, "head": 0, "legR": lr, "legL": ll}
 
 
-def lunge(m, load="halter", bulgarian=False, smith=False):
+def lunge(m, load="halter", bulgarian=False, smith=False, step=0.0):
     if bulgarian:
         bench(m, -96, -44, 46, w=30)
-        top = split_pose(88, front_x=26, back_x=-56, back_h=50, lean=8, hx=-4)
-        bot = split_pose(56, front_x=26, back_x=-56, back_h=50, lean=16, hx=-12)
+        # step: pé da frente mais longe do banco (+) ou mais perto (−)
+        top = split_pose(88, front_x=26 + step, back_x=-56, back_h=50, lean=8 - step * 0.4, hx=-4)
+        bot = split_pose(56 - max(0, step) * 0.4, front_x=26 + step, back_x=-56, back_h=50, lean=16 - step * 0.6, hx=-12 + step * 0.6)
     else:
-        top = split_pose(86, lean=2)
-        bot = split_pose(52, lean=4)
+        # step: passo mais longo (+) ou mais curto (−), metade para cada pé
+        top = split_pose(86, front_x=30 + step / 2, back_x=-44 - step / 2, lean=2 + max(0, step) * 0.3)
+        bot = split_pose(52 - max(0, step) * 0.4, front_x=30 + step / 2, back_x=-44 - step / 2, lean=4 + max(0, step) * 0.5)
     if load == "halter":
         a = hang_db(m)
         top, bot = merge(top, **a), merge(bot, **a)
@@ -258,12 +272,12 @@ def lunge(m, load="halter", bulgarian=False, smith=False):
     lift(m, top, bot, concentric_first=False)
 
 
-ex("afundo", cam=35)(lambda m: lunge(m))
-ex("afundo-barra", cam=35)(lambda m: lunge(m, "barra"))
-ex("afundo-smith", cam=35)(lambda m: lunge(m, "barra", smith=True))
-ex("agachamento-bulgaro", cam=35)(lambda m: lunge(m, bulgarian=True))
-ex("agachamento-bulgaro-smith", cam=35)(lambda m: lunge(m, "barra", bulgarian=True, smith=True))
-ex("agachamento-bulgaro-barra", cam=35)(lambda m: lunge(m, "barra", bulgarian=True))
+exv("afundo", cam=35)(lambda m, **o: lunge(m, **o))
+exv("afundo-barra", cam=35)(lambda m, **o: lunge(m, "barra", **o))
+exv("afundo-smith", cam=35)(lambda m, **o: lunge(m, "barra", smith=True, **o))
+exv("agachamento-bulgaro", cam=35)(lambda m, **o: lunge(m, bulgarian=True, **o))
+exv("agachamento-bulgaro-smith", cam=35)(lambda m, **o: lunge(m, "barra", bulgarian=True, smith=True, **o))
+exv("agachamento-bulgaro-barra", cam=35)(lambda m, **o: lunge(m, "barra", bulgarian=True, **o))
 
 
 @ex("afundo-reverso", cam=35)
@@ -312,7 +326,7 @@ LEG_PRESS = {
 }
 
 
-def leg_press(m, kind="45", shift=0.0, w=14, toeout=10, one=False, line_extra=0.0):
+def leg_press(m, kind="45", shift=0.0, w=14, toeout=10, one=False, line_extra=0.0, ankle_max=34):
     """Leg press. Os pés ficam numa linha a (trilho + 5°) a partir do quadril, a 85 cm no topo (joelho quase
     esticado), e o carrinho desce ao longo do trilho até o joelho passar de 90° sem o tornozelo dobrar além de
     ~33°. shift: quanto o pé anda na plataforma (cm, + = mais alto); w/toeout: base."""
@@ -359,7 +373,7 @@ def leg_press(m, kind="45", shift=0.0, w=14, toeout=10, one=False, line_extra=0.
         t = k * 0.5
         P = solve(merge(base, **lg(add(a_top, rd, -t))))
         hipf = 180 - math.degrees(math.acos(max(-1, min(1, dot(norm(sub(P["sh"], P["hip"])), norm(sub(P["knR"], P["hpR"])))))))
-        if _knee_angle(P) > 112 or _ankle_angle(P) < -34 or hipf > 142:   # além disso a lombar descola do encosto
+        if _knee_angle(P) > 112 or _ankle_angle(P) < -ankle_max or hipf > 142:   # além disso a lombar descola do encosto
             break
         travel = t
     a_bot = add(a_top, rd, -travel)
@@ -374,11 +388,11 @@ def leg_press(m, kind="45", shift=0.0, w=14, toeout=10, one=False, line_extra=0.
     lift(m, top, bot, concentric_first=False)
 
 
-ex("leg-press", cam=35)(lambda m: leg_press(m, "45"))
-ex("leg-press-horizontal", cam=35)(lambda m: leg_press(m, "horizontal"))
+exv("leg-press", cam=35)(lambda m, **o: leg_press(m, "45", **o))
+exv("leg-press-horizontal", cam=35)(lambda m, **o: leg_press(m, "horizontal", **o))
 ex("leg-press-unilateral", cam=35)(lambda m: leg_press(m, "45", one=True))
 ex("leg-press-pes-altos", cam=35)(lambda m: leg_press(m, "45", shift=12))
-ex("leg-press-vertical", cam=35)(lambda m: leg_press(m, "vertical"))
+exv("leg-press-vertical", cam=35)(lambda m, **o: leg_press(m, "vertical", **o))
 
 
 # ---------- cadeiras e mesas ----------
@@ -597,7 +611,7 @@ def _(m):
 
 # ---------- glúteos no banco e no chão ----------
 
-def hip_thrust(m, kind="barra"):
+def hip_thrust(m, kind="barra", feet_x=0.0):
     bench(m, -70, 4, 46, w=60)
     shp = (-4, 54)
     one = kind == "unilateral"
@@ -607,7 +621,7 @@ def hip_thrust(m, kind="barra"):
         return {"shAt": shp, "head": 30, **legs({"ankle": (ax, A0), "foot": 0, "w": 13, "toeout": 12, "wpole": (0, 1, 0.08)})}
     Tt, _, _ = torso_frame({"lean": lean_top})
     knee_line = add(add(shp, Tt, -L["torso"]), Tt, -L["thigh"])   # joelho na linha do tronco
-    ank_x = knee_line[0] + 2   # canela vertical embaixo do joelho
+    ank_x = knee_line[0] + 2 + feet_x   # canela vertical embaixo do joelho (feet_x: pés mais longe/perto)
     base = mk(ank_x)
     def pose(lean):
         p = merge(base, lean=lean)
@@ -632,9 +646,9 @@ def hip_thrust(m, kind="barra"):
     lift(m, bot, top, top=0.7)
 
 
-ex("elevacao-pelvica", cam=35)(lambda m: hip_thrust(m, "barra"))
-ex("elevacao-pelvica-maquina", cam=35)(lambda m: hip_thrust(m, "maquina"))
-ex("elevacao-pelvica-smith", cam=35)(lambda m: hip_thrust(m, "smith"))
+exv("elevacao-pelvica", cam=35)(lambda m, **o: hip_thrust(m, "barra", **o))
+exv("elevacao-pelvica-maquina", cam=35)(lambda m, **o: hip_thrust(m, "maquina", **o))
+exv("elevacao-pelvica-smith", cam=35)(lambda m, **o: hip_thrust(m, "smith", **o))
 ex("elevacao-pelvica-unilateral", cam=35)(lambda m: hip_thrust(m, "unilateral"))
 
 
@@ -669,12 +683,12 @@ ex("frog-pump", cam=35)(lambda m: bridge(m, frog=True, bar=False))
 
 # ---------- panturrilhas ----------
 
-def calf_stand(m, load="maquina", one=False, bent=False):
+def calf_stand(m, load="maquina", one=False, bent=False, toeout=4):
     step = 14
     slab(m, (-8, step / 2, 0), (30, step / 2, 0), t=step, w=60, c="frame", z="back")
     toe = (24, step + 0.5)
     def pose_for(fa):
-        lr = {"toe": toe, "foot": fa, "w": 11, "toeout": 4}
+        lr = {"toe": toe, "foot": fa, "w": 11, "toeout": toeout}
         an = add(add((toe[0], toe[1], 0), dir2(fa - 90), -L["sole"] * 0.694), dir2(fa), -9.96)
         hip = add(an, (-2.5, L["thigh"] + L["shin"] - 0.8, 0))
         p = {"hip": (hip[0], hip[1]), "lean": 80 if bent else 2, "head": 20 if bent else 0, "legR": lr,
@@ -717,11 +731,11 @@ def calf_stand(m, load="maquina", one=False, bent=False):
     lift(m, bot, top, top=0.6, bottom=0.6, up=0.9, down=1.6)
 
 
-ex("panturrilha-smith", cam=35)(lambda m: calf_stand(m, "smith"))
+exv("panturrilha-smith", cam=35)(lambda m, **o: calf_stand(m, "smith", **o))
 ex("panturrilha-halter", cam=35)(lambda m: calf_stand(m, "halter", one=True))
-ex("panturrilha-hack", cam=35)(lambda m: calf_stand(m, "hack"))
-ex("panturrilha-burrinho", cam=0)(lambda m: calf_stand(m, "maquina", bent=True))
-ex("panturrilha-degrau", cam=35)(lambda m: calf_stand(m, "nenhum"))
+exv("panturrilha-hack", cam=35)(lambda m, **o: calf_stand(m, "hack", **o))
+exv("panturrilha-burrinho", cam=0)(lambda m, **o: calf_stand(m, "maquina", bent=True, **o))
+exv("panturrilha-degrau", cam=35)(lambda m, **o: calf_stand(m, "nenhum", **o))
 
 
 @ex("panturrilha-sentado", cam=35)

@@ -97,9 +97,10 @@ struct MotionStill: View {
     var exercise: Exercise
     var time: Double = 0
     var theta: Double?
+    var variant: MotionVariant?
 
     var body: some View {
-        let mu = MotionLibrary.muscles(for: exercise)
+        let mu = MotionLibrary.muscles(for: exercise, variant: variant)
         Canvas { ctx, size in
             let side = min(size.width, size.height)
             ctx.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
@@ -114,6 +115,8 @@ struct MotionPlayer: View {
     var motion: ExerciseMotion
     var exercise: Exercise
     var showControls = true
+    /// Posição dos pés escolhida: só muda os músculos pintados (os quadros já vêm em `motion`).
+    var variant: MotionVariant?
     @State private var theta: Double?
     @State private var dragStart: Double?
     @State private var paused = false
@@ -124,7 +127,7 @@ struct MotionPlayer: View {
     private var angle: Double { theta ?? motion.cam }
 
     var body: some View {
-        let mu = MotionLibrary.muscles(for: exercise)
+        let mu = MotionLibrary.muscles(for: exercise, variant: variant)
         VStack(spacing: 8) {
             TimelineView(.animation(paused: paused || reduceMotion)) { tl in
                 let t = paused || reduceMotion ? pausedAt : tl.date.timeIntervalSince(start)
@@ -174,10 +177,11 @@ struct MotionPlayer: View {
 /// Mapa muscular: boneco de frente e de costas com o músculo principal em vermelho e os auxiliares em rosa.
 struct MuscleMapView: View {
     var exercise: Exercise
+    var variant: MotionVariant?
 
     var body: some View {
         if let still = MotionLibrary.body {
-            let mu = MotionLibrary.muscles(for: exercise)
+            let mu = MotionLibrary.muscles(for: exercise, variant: variant)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     figure(still, "Frente", 90)
@@ -193,7 +197,7 @@ struct MuscleMapView: View {
     }
 
     private func figure(_ still: ExerciseMotion, _ title: String, _ theta: Double) -> some View {
-        MotionStill(motion: still, exercise: exercise, theta: theta)
+        MotionStill(motion: still, exercise: exercise, theta: theta, variant: variant)
             .aspectRatio(0.8, contentMode: .fit)
             .clipShape(.rect(cornerRadius: Layout.innerCorner))
             .overlay(alignment: .topLeading) {
