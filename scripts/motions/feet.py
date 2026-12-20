@@ -181,3 +181,91 @@ FEET = {
     "cadeira-abdutora-inclinada": (_ABD_PT, _ABD_EN),
     "cadeira-adutora": (_ADD_PT, _ADD_EN),
 }
+
+
+# ---------- Variações de posição dos pés (seletor abaixo da animação) ----------
+# Cada variação gera outra animação com as opções da função do exercício (kit.V). A primeira é a padrão
+# (a animação normal). primary/secondary: músculos pintados nessa variação (None = os do exercício).
+# Os efeitos são de ênfase, não de isolamento: o texto da dica diz isso.
+
+def _v(key, pt, en, opts, primary=None, secondary=None, tip_pt="", tip_en=""):
+    return {"key": key, "label": {"pt": pt, "en": en}, "opts": opts, "primary": primary, "secondary": secondary,
+            "tip": {"pt": tip_pt, "en": tip_en}}
+
+
+_V_PRESS = [
+    _v("padrao", "Padrão", "Default", {}, tip_pt="Pés no meio da plataforma, na largura do quadril.",
+       tip_en="Feet mid-platform, hip-width."),
+    _v("altos", "Pés altos", "Feet high", {"shift": 12}, ["quadriceps", "gluteos"], ["posteriores"],
+       "O quadril dobra mais e o joelho menos: mais glúteos e posteriores.",
+       "More hip bend, less knee bend: more glutes and hamstrings."),
+    _v("baixos", "Pés baixos", "Feet low", {"shift": -10, "ankle_max": 40}, ["quadriceps"], ["gluteos"],
+       "O joelho dobra mais e passa da ponta do pé: mais quadríceps. Só se o joelho e o tornozelo não doerem.",
+       "More knee bend, knees past the toes: more quads. Only if knees and ankles are pain-free."),
+    _v("afastados", "Afastados", "Wide", {"w": 24, "toeout": 30}, ["quadriceps", "adutores"], ["gluteos"],
+       "Pés afastados com as pontas para fora: mais adutores e glúteos.",
+       "Wide stance with toes out: more adductors and glutes."),
+    _v("juntos", "Juntos", "Narrow", {"w": 8, "toeout": 4}, ["quadriceps"], [],
+       "Pés juntos: mais quadríceps, principalmente a parte de fora (vasto lateral).",
+       "Narrow stance: more quads, especially the outer quad (vastus lateralis)."),
+]
+_V_MACHINE = [
+    _v("padrao", "Padrão", "Default", {}, tip_pt="Pés na largura do quadril, um pouco à frente do corpo.",
+       tip_en="Feet hip-width, slightly in front of the body."),
+    _v("frente", "Pés à frente", "Feet forward", {"ax": 12}, ["quadriceps", "gluteos"], ["posteriores"],
+       "Pés mais à frente: mais glúteos e posteriores, menos carga no joelho.",
+       "Feet further forward: more glutes and hamstrings, less stress on the knee."),
+    _v("embaixo", "Pés embaixo", "Feet under", {"ax": -6, "ankle_max": 41}, ["quadriceps"], ["gluteos"],
+       "Pés mais embaixo do corpo: o joelho avança mais → mais quadríceps.",
+       "Feet more under the body: knees travel further → more quads."),
+    _v("larga", "Base larga", "Wide", {"w": 24, "toeout": 30}, ["quadriceps", "adutores"], ["gluteos"],
+       "Base larga com as pontas para fora: mais adutores e glúteos.",
+       "Wide stance with toes out: more adductors and glutes."),
+]
+_V_SQUAT = [
+    _v("padrao", "Padrão", "Default", {}, tip_pt="Pés na largura dos ombros, pontas um pouco para fora.",
+       tip_en="Feet shoulder-width, toes slightly out."),
+    _v("sumo", "Sumô", "Sumo", {"sumo": True}, ["quadriceps", "adutores", "gluteos"], ["posteriores"],
+       "Base bem larga com as pontas para fora: mais adutores e glúteos, tronco mais em pé.",
+       "Very wide stance with toes out: more adductors and glutes, more upright torso."),
+    _v("calcanhar", "Calcanhar elevado", "Heels raised", {"heels": True}, ["quadriceps"], ["gluteos"],
+       "Calcanhar numa anilha fina (ou tênis de levantamento): o joelho avança mais → mais quadríceps.",
+       "Heels on a thin plate (or lifting shoes): knees travel further → more quads."),
+]
+_V_LUNGE = [
+    _v("padrao", "Padrão", "Default", {}, tip_pt="Passo médio: as duas pernas perto de 90° embaixo.",
+       tip_en="Medium step: both knees near 90° at the bottom."),
+    _v("curto", "Passo curto", "Short step", {"step": -12}, ["quadriceps"], ["gluteos"],
+       "Passo curto: o joelho da frente avança mais → mais quadríceps.",
+       "Short step: the front knee travels further → more quads."),
+    _v("longo", "Passo longo", "Long step", {"step": 14}, ["gluteos", "quadriceps"], ["posteriores", "adutores"],
+       "Passo longo e tronco um pouco inclinado: mais glúteos.",
+       "Long step and a slight forward lean: more glutes."),
+]
+_V_THRUST = [
+    _v("padrao", "Padrão", "Default", {}, tip_pt="No topo, canela na vertical.", tip_en="At the top, shins vertical."),
+    _v("longe", "Pés longe", "Feet far", {"feet_x": 10}, ["gluteos"], ["posteriores"],
+       "Pés mais longe do banco: mais posteriores de coxa.", "Feet further from the bench: more hamstrings."),
+    _v("perto", "Pés perto", "Feet close", {"feet_x": -8}, ["gluteos"], ["quadriceps"],
+       "Pés mais perto: o joelho dobra mais → mais quadríceps.", "Feet closer: more knee bend → more quads."),
+]
+_V_CALF = [
+    _v("padrao", "Neutro", "Neutral", {}, tip_pt="Pontas para a frente.", tip_en="Toes pointing forward."),
+    _v("fora", "Pontas para fora", "Toes out", {"toeout": 28}, None, None,
+       "Pontas para fora: um pouco mais a cabeça interna da panturrilha. O efeito é pequeno.",
+       "Toes out: slightly more inner calf head. The effect is small."),
+    _v("dentro", "Pontas para dentro", "Toes in", {"toeout": -14}, None, None,
+       "Pontas para dentro: um pouco mais a cabeça externa da panturrilha. O efeito é pequeno.",
+       "Toes in: slightly more outer calf head. The effect is small."),
+]
+
+VARIANTS = {}
+for _g, _ids in ((_V_PRESS, ["leg-press", "leg-press-horizontal", "leg-press-vertical"]),
+                 (_V_MACHINE, ["hack", "agachamento-pendulo", "agachamento-v-squat"]),
+                 (_V_SQUAT, ["agachamento-livre", "agachamento-smith", "agachamento-frontal", "agachamento-goblet"]),
+                 (_V_LUNGE, ["afundo", "afundo-barra", "afundo-smith", "agachamento-bulgaro", "agachamento-bulgaro-smith",
+                             "agachamento-bulgaro-barra"]),
+                 (_V_THRUST, ["elevacao-pelvica", "elevacao-pelvica-smith", "elevacao-pelvica-maquina"]),
+                 (_V_CALF, ["panturrilha-smith", "panturrilha-hack", "panturrilha-degrau", "panturrilha-burrinho"])):
+    for _i in _ids:
+        VARIANTS[_i] = _g

@@ -119,16 +119,16 @@ function hull(pts) {
 // Superfície de um segmento: ponto (u, ângulo) e janela visível
 function surface(S, u, a, bul) {
   const k = 1 + bul;
-  const C = add(S.a, S.d, u * S.len), ca = Math.cos(rad(a)), sa = Math.sin(rad(a));
+  const C = S.ctr ? S.ctr(u) : add(S.a, S.d, u * S.len), ca = Math.cos(rad(a)), sa = Math.sin(rad(a));
   const F = S.front ? S.front(u) : S.f;
-  const Rv = S.front ? norm(cross(F, S.d)) : S.r;
+  const Rv = S.front ? norm(cross(F, S.dir ? S.dir(u) : S.d)) : S.r;
   return add(add(C, F, ca * S.rA(u) * k), Rv, sa * S.rL(u) * k);
 }
 function patch(c, S, cam, mus, tone, gap) {
   const [id, , u0, u1, a0, hw, bul, kind] = mus;
   if (hw <= 0) return;
   const um = (u0 + u1) / 2;
-  const F = S.front ? S.front(um) : S.f, Rv = S.front ? norm(cross(F, S.d)) : S.r;
+  const F = S.front ? S.front(um) : S.f, Rv = S.front ? norm(cross(F, S.dir ? S.dir(um) : S.d)) : S.r;
   const beta = (Math.atan2(dot(Rv, cam.toCam) / S.rL(um), dot(F, cam.toCam) / S.rA(um)) * 180) / Math.PI;
   let d = a0 - beta; d = ((d + 540) % 360) - 180;
   const N = 8, left = [], right = [];
@@ -200,9 +200,13 @@ function bodyPieces(P, cam, muscles, out) {
   }
   // tronco
   const hip = P.hip, sh = P.sh, T = norm(sub(sh, hip)), len = Math.hypot(...sub(sh, hip));
-  const Fh = perp(sub(P.aT, hip), T), Fs = perp(sub(P.aS, sh), T);
-  const front = (u) => perp(mix(Fh, Fs, Math.max(0, Math.min(1, u))), T);
-  const St = { a: hip, d: T, len, front, rA: (u) => table(TORSO_U, TORSO_A, u), rL: (u) => table(TORSO_U, TORSO_L, u) };
+  // coluna curva (abdominal): eixo do tronco é uma curva que passa pela lombar ("lo") no meio
+  const lo = P.lo || mix(hip, sh, 0.5), Q = sub(mul(lo, 2), mix(hip, sh, 0.5));
+  const ctr = (u) => add(add(mul(hip, (1 - u) * (1 - u)), Q, 2 * u * (1 - u)), sh, u * u);
+  const dir = (u) => norm(add(mul(sub(Q, hip), 2 * (1 - u)), sub(sh, Q), 2 * u));
+  const Fh = perp(sub(P.aT, hip), dir(0)), Fs = perp(sub(P.aS, sh), dir(1));
+  const front = (u) => perp(mix(Fh, Fs, Math.max(0, Math.min(1, u))), dir(u));
+  const St = { a: hip, d: T, len, ctr, dir, front, rA: (u) => table(TORSO_U, TORSO_A, u), rL: (u) => table(TORSO_U, TORSO_L, u) };
   const tz = (center) - 3;
   out.push({ z: tz, draw: (c) => {
     // pescoço e silhueta do tronco (fatias elípticas)

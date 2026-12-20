@@ -267,22 +267,30 @@ private struct ExerciseHowTo: View {
                                                                  target: Locale.Language(identifier: "pt-BR"))
     @AppStorage("guideLanguage") private var langRaw = GuideLanguage.device.rawValue
     @State private var showRules = false
+    /// Posição dos pés escolhida nos botões abaixo da animação (nil = padrão).
+    @State private var variantKey: String?
 
     private var lang: GuideLanguage { GuideLanguage(rawValue: langRaw) ?? .pt }
+    private var langKey: String { lang == .pt ? "pt" : "en" }
     private var guide: ExerciseGuide? { TrainingLibrary.guide(exercise.id, lang) }
     private var steps: [String] { TrainingLibrary.instructions[exercise.id] ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.gap) {
-            if let motion = MotionLibrary.motion(exercise.id) {
-                MotionPlayer(motion: motion, exercise: exercise)
+            let motion = MotionLibrary.motion(exercise.id)
+            let variant = motion?.variants?.first { $0.key == variantKey } ?? motion?.variants?.first
+            if let motion {
+                MotionPlayer(motion: motion.with(variant: variant?.key), exercise: exercise, variant: variant)
                     .frame(maxWidth: 420)
                     .frame(maxWidth: .infinity)
+                if let variants = motion.variants, variants.count > 1 {
+                    footPositions(variants, selected: variant)
+                }
             }
             if MotionLibrary.body != nil {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(lang == .pt ? "Músculos trabalhados" : "Muscles worked").font(.headline)
-                    MuscleMapView(exercise: exercise)
+                    MuscleMapView(exercise: exercise, variant: variant)
                 }
                 .glassCard()
             }
@@ -315,6 +323,32 @@ private struct ExerciseHowTo: View {
         .sheet(isPresented: $showRules) {
             NavigationStack { TrainingRulesView() }
         }
+    }
+
+    /// Botões de posição dos pés: trocam a animação, os músculos pintados e a dica.
+    private func footPositions(_ variants: [MotionVariant], selected: MotionVariant?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(lang == .pt ? "Posição dos pés" : "Foot position", systemImage: "shoeprints.fill")
+                .font(.subheadline.weight(.semibold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(variants) { v in
+                        let on = v.key == selected?.key
+                        Button(v.label[langKey] ?? v.key) { withAnimation(.smooth) { variantKey = v.key } }
+                            .font(.caption)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(Capsule().fill(on ? Color.accentColor : Color.secondary.opacity(0.18)))
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            if let tip = selected?.tip?[langKey], !tip.isEmpty {
+                Text(tip).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func guideCard(_ g: ExerciseGuide) -> some View {

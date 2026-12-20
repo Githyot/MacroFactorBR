@@ -49,6 +49,25 @@ import Testing
         #expect(MotionLibrary.motion("rosca-direta")?.feet == nil)
     }
 
+    @Test func posicaoDosPesTrocaQuadrosEMusculos() throws {
+        let m = try #require(MotionLibrary.motion("leg-press"))
+        let vs = try #require(m.variants)
+        #expect(vs.first?.key == "padrao" && vs.first?.frames == nil)
+        let altos = try #require(vs.first { $0.key == "altos" })
+        #expect(altos.label["pt"] == "Pés altos" && altos.label["en"] != nil && altos.tip?["pt"]?.isEmpty == false)
+        let v = m.with(variant: "altos")
+        #expect(v.frames != m.frames && v.names == m.names)
+        #expect(m.with(variant: nil).frames == m.frames && m.with(variant: "nao-existe").frames == m.frames)
+        // a variação desenha sem erro e pinta os músculos dela
+        let s = v.scene(time: v.dur / 2, theta: 0, size: 300, primary: ["gluteos"], secondary: [])
+        #expect(!s.shapes.isEmpty)
+        let ex = try #require(TrainingLibrary.exercises.first { $0.id == "leg-press" })
+        let mu = MotionLibrary.muscles(for: ex, variant: altos)
+        #expect(mu.primary.contains("gluteos") && !mu.secondary.contains("gluteos"))
+        #expect(MotionLibrary.muscles(for: ex, variant: vs.first).primary == MotionLibrary.muscles(for: ex).primary)
+        #expect(MotionLibrary.motion("rosca-direta")?.variants == nil)
+    }
+
     @Test func todasAsAnimacoesSaoDeExerciciosDaBiblioteca() {
         let ids = Set(TrainingLibrary.exercises.map(\.id))
         let motions = MotionLibrary.ids

@@ -36,18 +36,30 @@ def _(m):
     lift(m, top, bot, concentric_first=False)
 
 
-@ex("agachamento-livre", cam=35)
-def _(m):
+@exv("agachamento-livre", cam=35)
+def _(m, sumo=False, heels=False):
     def bar(P):
         return add(P["sh"], anterior(P), -9)
     barbell(m, center=bar, axis=lambda P: sub(P["shR"], P["shL"]))
+    w, toeout, ko = (27, 40, 0.6) if sumo else (15, 18, 0.2)
+    hy = HEEL if heels else 0.0
+    if heels:
+        heel_wedge(m, 0, w)
+        lg = {"ankle": (0, STAND_ANKLE_Y + hy), "foot": -14}
+    else:
+        lg = {"ankle": (0, STAND_ANKLE_Y), "foot": 0}
     def pose(hip, lean, head):
-        p = standing(hip=hip, lean=lean, head=head, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 15, "toeout": 18, "pole": (0, 1, 0.2)}))
+        p = standing(hip=hip, lean=lean, head=head, **legs(dict(lg, w=w, toeout=toeout, pole=(0, 1, ko))))
         sh, T, A, R = sh_of(p)
         h = add(sh, A, -7)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 32, "pole": (-1, -0.6, 0.2)}))
-    top = pose((-3, STAND_HIP_Y - 0.8), 8, 0)
-    bot = pose((-30, 46), 42, -12)
+    top = pose((-3, STAND_HIP_Y - 0.8 + hy), 8, 0)
+    if sumo:
+        bot = pose((-22, 46), 30, -10)
+    elif heels:
+        bot = pose((-24, 46 + hy), 34, -10)
+    else:
+        bot = pose((-30, 46), 42, -12)
     lift(m, top, bot, concentric_first=False)
 
 
@@ -66,16 +78,6 @@ def _(m):
     barbell(m, plate=16)
     bot = standing(head=-6, **arms({"sh": 4, "abd": 6, "el": 8}))
     top = standing(head=-6, **arms({"sh": 14, "abd": 6, "el": 142}))
-    lift(m, bot, top)
-
-
-@ex("remada-curvada", cam=35)
-def _(m):
-    barbell(m)
-    lean = 58
-    base = standing(hip=(-18, 80), lean=lean, head=-30)
-    bot = merge(base, **arms({"sh": lean, "abd": 10, "el": 0}))
-    top = merge(base, **arms({"sh": -18, "abd": 22, "el": 100}))
     lift(m, bot, top)
 
 
@@ -102,32 +104,6 @@ def _(m):
     top = standing(**arms({"sh": 10, "abd": 86, "el": 14}))
     dumbbell(m, "R", grip="fwd"); dumbbell(m, "L", grip="fwd")
     lift(m, bot, top)
-
-
-@ex("leg-press")
-def _(m):
-    hip, lean = (0, 40), -62
-    T, A, R = torso_frame({"lean": lean})
-    back0 = add(hip, A, -12)
-    slab(m, add(back0, T, -4), add(back0, T, 64), t=9, w=40, z="back")
-    slab(m, back0, add(add(back0, A, 4), (1, 0, 0), 30), t=9, w=40, z="back")
-    tube(m, [(-46, 1.5, 0), (130, 1.5, 0)], r=2.6, z="back")
-    tube(m, [add(back0, T, 20), (-30, 1.5, 0)], z="back")
-    rail = dir2(45)
-    a_bot = (32, 58)
-    a_top = add(a_bot, rail, 42)
-    r0 = add(add(a_bot, rail, L["sole"] + 14), dir2(135), -10)
-    c = r0[1] - r0[0]
-    for zz in (-24, 24):
-        tube(m, [(18 - c, 18, zz), (125 - c, 125, zz)], r=3, z="back")
-        tube(m, [(18 - c, 18, zz), (18 - c, 1.5, zz)], z="back")
-    base = {"hip": hip, "lean": lean, "head": -14, **arms({"sh": 28, "abd": 12, "el": 40})}
-    lg = lambda a: legs({"ankle": a, "foot": 135, "w": 14, "toeout": 10})
-    bot = merge(base, **lg(a_bot)); top = merge(base, **lg((a_top[0], a_top[1])))
-    m.extra("pf1", lambda P: add(add(mid(P["anR"], P["anL"]), rail, L["sole"] + 3), dir2(135), 8))
-    m.extra("pf2", lambda P: add(add(mid(P["anR"], P["anL"]), rail, L["sole"] + 3), dir2(135), -30))
-    m.prop("slab", a="pf1", b="pf2", t=4, w=56, c="steel")
-    lift(m, top, bot, concentric_first=False)
 
 
 @ex("cadeira-extensora")
@@ -166,15 +142,6 @@ def _(m):
     lift(m, top, bot, top=0.5)
 
 
-@ex("stiff", cam=35)
-def _(m):
-    barbell(m)
-    ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 12})
-    top = standing(hip=(-3, STAND_HIP_Y - 1.5), lean=0, **ft, **arms({"sh": 4, "abd": 4, "el": 2}))
-    bot = standing(hip=(-20, 86), lean=74, head=-22, **ft, **arms({"sh": 74, "abd": 4, "el": 2}))
-    lift(m, top, bot, concentric_first=False, down=2.2, up=1.2)
-
-
 @ex("desenvolvimento-halter", cam=90)
 def _(m):
     lean, hip = -6, (0, 58)
@@ -188,22 +155,6 @@ def _(m):
     top = merge(base, **arms({"hand": (sh[0] + 3, sh[1] + 56), "w": 22, "pole": (-1, 0, 1)}))
     dumbbell(m, "R"); dumbbell(m, "L")
     lift(m, bot, top)
-
-
-@ex("elevacao-pelvica")
-def _(m):
-    bench(m, -70, 4, 46, w=60)
-    shp = (-4, 54)
-    base = {"shAt": shp, "head": 30, **legs({"ankle": (74, STAND_ANKLE_Y), "foot": 0, "w": 18})}
-    def pose(lean):
-        p = merge(base, lean=lean)
-        T, A, R = torso_frame(p)
-        hip = add(shp, T, -L["torso"])
-        h = add(add(hip, A, 13), T, 4)
-        return merge(p, **arms({"hand": (h[0], h[1]), "w": 30, "pole": (0.3, 1, 1)}))
-    bot, top = pose(-52), pose(-92)
-    barbell(m, center=lambda P: add(P["hip"], anterior(P), 15), axis=lambda P: sub(P["hpR"], P["hpL"]))
-    lift(m, bot, top, top=0.7)
 
 
 @ex("mesa-flexora")

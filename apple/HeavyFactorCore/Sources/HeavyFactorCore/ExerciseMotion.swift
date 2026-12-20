@@ -19,6 +19,36 @@ public struct ExerciseMotion: Decodable, Sendable {
     public var bound: [Double]
     /// Posição e inclinação dos pés (aparelhos e exercícios de perna), por idioma ("pt", "en").
     public var feet: [String: [String]]?
+    /// Posições dos pés que a pessoa pode escolher (a primeira é a animação padrão).
+    public var variants: [MotionVariant]?
+
+    /// A mesma animação com a posição dos pés escolhida (quadros, aparelho e duração dela).
+    public func with(variant key: String?) -> ExerciseMotion {
+        guard let key, let v = variants?.first(where: { $0.key == key }) else { return self }
+        var m = self
+        if let f = v.frames { m.frames = f }
+        if let n = v.names { m.names = n }
+        if let f = v.fixed { m.fixed = f }
+        if let p = v.props { m.props = p }
+        if let d = v.dur { m.dur = d }
+        return m
+    }
+}
+
+/// Uma posição dos pés: rótulo e dica por idioma ("pt", "en"), músculos que ela enfatiza e, menos na padrão,
+/// os próprios quadros (campos ausentes = iguais aos da animação padrão).
+public struct MotionVariant: Decodable, Sendable, Identifiable {
+    public var key: String
+    public var label: [String: String]
+    public var tip: [String: String]?
+    public var primary: [String]?
+    public var secondary: [String]?
+    public var dur: Double?
+    public var names: [String]?
+    public var frames: [[Double]]?
+    public var fixed: [String: [Double]]?
+    public var props: [MotionProp]?
+    public var id: String { key }
 }
 
 public struct MotionProp: Decodable, Sendable {
@@ -217,6 +247,9 @@ public struct MotionCamera: Sendable {
 /// Segmento do corpo como superfície: ponto (u, ângulo) em volta do eixo.
 private struct Segment {
     var a: V3, d: V3, len: Double
+    /// Eixo curvo (tronco com a coluna enrolada): centro e direção em cada u. Nil = reta de a na direção d.
+    var ctr: ((Double) -> V3)? = nil
+    var dir: ((Double) -> V3)? = nil
     var front: (Double) -> V3
     /// Lado +90°: nos membros, para fora; no tronco, a direita da pessoa.
     var side: Double?
@@ -224,14 +257,15 @@ private struct Segment {
     var rL: (Double) -> Double
 
     func frame(_ u: Double) -> (V3, V3) {
-        let f = front(u)
-        if let side { return (f, d.cross(f).normalized * side) }
-        return (f, f.cross(d).normalized)
+        let f = front(u), dd = dir?(u) ?? d
+        if let side { return (f, dd.cross(f).normalized * side) }
+        return (f, f.cross(dd).normalized)
     }
     func surface(_ u: Double, _ angle: Double, _ bulge: Double) -> V3 {
         let k = 1 + bulge, (f, r) = frame(u)
         let ca = cos(angle * .pi / 180), sa = sin(angle * .pi / 180)
-        return a + d * (u * len) + f * (ca * rA(u) * k) + r * (sa * rL(u) * k)
+        let c = ctr?(u) ?? (a + d * (u * len))
+        return c + f * (ca * rA(u) * k) + r * (sa * rL(u) * k)
     }
 }
 
@@ -403,9 +437,13 @@ private struct Builder {
         }
         // tronco
         let hip = pt("hip"), sh = pt("sh"), T = (sh - hip).normalized, len = (sh - hip).length
-        let fh = (pt("aT") - hip).perp(T), fs = (pt("aS") - sh).perp(T)
-        let seg = Segment(a: hip, d: T, len: len,
-                          front: { u in fh.mix(fs, min(1, max(0, u))).perp(T) }, side: nil,
+        // coluna curva (abdominal): o eixo do tronco passa pela lombar ("lo") no meio
+        let lo = P["lo"] ?? hip.mix(sh, 0.5), q = lo * 2 - hip.mix(sh, 0.5)
+        let ctr: (Double) -> V3 = { u in hip * ((1 - u) * (1 - u)) + q * (2 * u * (1 - u)) + sh * (u * u) }
+        let dir: (Double) -> V3 = { u in ((q - hip) * (2 * (1 - u)) + (sh - q) * (2 * u)).normalized }
+        let fh = (pt("aT") - hip).perp(dir(0)), fs = (pt("aS") - sh).perp(dir(1))
+        let seg = Segment(a: hip, d: T, len: len, ctr: ctr, dir: dir,
+                          front: { u in fh.mix(fs, min(1, max(0, u))).perp(dir(u)) }, side: nil,
                           rA: { u in Anatomy.table(Anatomy.torsoU, Anatomy.torsoA, u) },
                           rL: { u in Anatomy.table(Anatomy.torsoU, Anatomy.torsoL, u) })
         let tz = center - 3
@@ -493,6 +531,15 @@ private struct Builder {
 extension MotionLibrary {
     /// Músculos que o boneco pinta: principal (vermelho forte) e auxiliares (rosa).
     /// Adutora e tibial não têm grupo próprio na biblioteca; aqui eles ganham o desenho certo.
+    /// Músculos da posição dos pés escolhida (ou os do exercício, se ela não muda nada).
+    public static func muscles(for e: Exercise, variant: MotionVariant?) -> (primary: Set<String>, secondary: Set<String>) {
+        var mu = muscles(for: e)
+        if let p = variant?.primary { mu.primary = Set(p) }
+        if let s = variant?.secondary { mu.secondary = Set(s) }
+        mu.secondary.subtract(mu.primary)
+        return mu
+    }
+
     public static func muscles(for e: Exercise) -> (primary: Set<String>, secondary: Set<String>) {
         var primary: Set<String> = [e.primary.rawValue]
         var secondary = Set(e.secondary.map(\.rawValue))

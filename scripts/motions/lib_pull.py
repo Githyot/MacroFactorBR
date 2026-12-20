@@ -123,8 +123,10 @@ def _(m):
 # ---------- remadas ----------
 
 def bent_row(m, equip="barra", lean=58, w=None, supinated=False, pendlay=False):
-    base = standing(hip=(-18, 80), lean=lean, head=-30, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13}))
+    # fundo: ombros sobre o meio do pé, barra pendurada embaixo deles (roçando as pernas)
+    base = hinge_bottom(lean, 25, bar_x=6, head=-30, w=24, ft=legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13}))
     if pendlay:
+        base = standing(hip=(-18, 80), lean=lean, head=-30, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13}))
         base = merge(base, hip=(-30, 76), lean=84, head=-40)
         lean = 84
     if equip in ("barra", "smith"):
@@ -135,8 +137,8 @@ def bent_row(m, equip="barra", lean=58, w=None, supinated=False, pendlay=False):
     else:
         dumbbell(m, "R"); dumbbell(m, "L")
     abd0, abd1 = (6, 12) if supinated else (10, 26)
-    bot = merge(base, **arms({"sh": lean, "abd": abd0, "el": 0}))
-    top = merge(base, **arms({"sh": -16, "abd": abd1, "el": 100 if not supinated else 110}))
+    bot = base if not pendlay else merge(base, **arms({"sh": lean, "abd": abd0, "el": 0}))
+    top = dict(base, **arms({"sh": -16, "abd": abd1, "el": 100 if not supinated else 110}))
     if pendlay:
         top = merge(base, **arms({"sh": -8, "abd": 30, "el": 105}))
         m.timeline(bot, (top, 0.7, "out"), hold(top, 0.2), (bot, 1.0, "in"), hold(bot, 0.6))
@@ -144,6 +146,7 @@ def bent_row(m, equip="barra", lean=58, w=None, supinated=False, pendlay=False):
         lift(m, bot, top)
 
 
+ex("remada-curvada", cam=35)(lambda m: bent_row(m))
 ex("remada-curvada-supinada", cam=35)(lambda m: bent_row(m, supinated=True))
 ex("remada-pendlay", cam=35)(lambda m: bent_row(m, pendlay=True))
 ex("remada-smith", cam=35)(lambda m: bent_row(m, "smith"))
@@ -201,7 +204,8 @@ def _(m):
     slab(m, b0, add(b0, T, 70), t=8, w=30, z="back")
     tube(m, [add(b0, T, 20), (20, 1.5, 0)], z="back")
     tube(m, [add(b0, T, 50), (60, 1.5, 0)], z="back")
-    base = {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": (-26, STAND_ANKLE_Y), "foot": 0, "w": 14})}
+    # pés atrás, na ponta (bola do pé no chão), pernas quase esticadas
+    base = {"hip": hip, "lean": lean, "head": -10, **legs({"toe": (-52, 1.0), "foot": -60, "w": 14, "pole": (0, 1, 0.1)})}
     bot = merge(base, **arms({"sh": lean, "abd": 8, "el": 0}))
     top = merge(base, **arms({"sh": -12, "abd": 22, "el": 100}))
     dumbbell(m, "R"); dumbbell(m, "L")
@@ -258,7 +262,7 @@ def machine_row(m, unilateral=False):
     p0 = add(sh, (18, -42, 0))
     slab(m, p0, add(p0, (0, 40, 0)), t=8, w=34, z="back")
     tube(m, [p0, (p0[0], 1.5, 0)], z="back")
-    a = merge(base, **arms({"hand": (sh[0] + 54, sh[1] - 4), "w": 22, "pole": (0, -1, 0.4)}))
+    a = merge(base, **arms({"hand": (sh[0] + 57, sh[1] - 4), "w": 22, "pole": (0, -1, 0.4)}))   # braço esticado, costas alongadas
     b = merge(base, **arms({"hand": (sh[0] + 8, sh[1] - 12), "w": 24, "pole": (0, -1, 0.4)}))
     if unilateral:
         rest = {"sh": 15, "abd": 12, "el": 40}
@@ -343,17 +347,17 @@ ex("rack-pull", cam=35)(lambda m: deadlift(m, "rack"))
 def hinge(m, equip="barra", knee=False, single=False):
     ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 12})
     lean_b = 74 if not knee else 66
-    hip_b = (-20, 86) if not knee else (-22, 82)
     if single:
-        top = {"hip": (-3, STAND_HIP_Y - 1.5), "lean": 0, "head": 0, "legR": {"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 10},
+        top = {"hip": (-3, STAND_HIP_Y + 0.4), "lean": 0, "head": 0, "legR": {"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 10},
                "legL": {"hip": -2, "knee": 6, "pf": 20}, **arms({"sh": 4, "abd": 8, "el": 4})}
         bot = {"hip": (-14, 88), "lean": 80, "head": -12, "legR": {"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 10},
                "legL": {"hip": -2, "knee": 4, "pf": 60}, **arms({"sh": 80, "abd": 8, "el": 4})}
         dumbbell(m, "R", grip="fwd"); dumbbell(m, "L", grip="fwd")
         lift(m, top, bot, concentric_first=False, down=2.2, up=1.2)
         return
-    top = standing(hip=(-3, STAND_HIP_Y - 1.5), lean=0, **ft, **arms({"sh": 4, "abd": 4, "el": 2}))
-    bot = standing(hip=hip_b, lean=lean_b, head=-22, **ft, **arms({"sh": lean_b, "abd": 4, "el": 2}))
+    top = standing(hip=(-3, STAND_HIP_Y + 0.4), lean=0, **ft, **arms({"sh": 4, "abd": 4, "el": 2}))
+    # stiff: pernas quase retas (joelho ~12°); terra romeno: joelho ~28°. Barra sobre o meio do pé.
+    bot = hinge_bottom(lean_b, 28 if knee else 12, bar_x=6, head=-22, w=22, ft=ft)
     if equip in ("barra", "smith"):
         barbell(m)
         if equip == "smith":
@@ -363,11 +367,17 @@ def hinge(m, equip="barra", knee=False, single=False):
         dumbbell(m, "R"); dumbbell(m, "L")
     elif equip == "kettlebell":
         top = merge(top, **arms({"sh": 6, "abd": -2, "el": 2}))
-        bot = merge(bot, **arms({"sh": lean_b, "abd": -2, "el": 2}))
+        bot = hinge_bottom(lean_b, 28, bar_x=6, head=-22, w=10, ft=ft)
         kettlebell(m, "R", center=lambda P: add(mid(P["haR"], P["haL"]), (0, -9, 0)))
-    lift(m, top, bot, concentric_first=False, down=2.2, up=1.2)
+    # braços do topo também por alvo de mão (o meio do caminho é interpolado entre poses do mesmo tipo)
+    Pt = solve(top)
+    wt = abs(Pt["haR"][2])
+    top = dict(top, **arms({"hand": (Pt["haR"][0], Pt["haR"][1]), "w": wt, "pole": (-1, 0, 0.3)}))
+    mid_p = mid_knee(top, bot, (6 + (28 if knee else 12)) / 2)
+    lift_via(m, top, mid_p, bot, down=2.2, up=1.2)
 
 
+ex("stiff", cam=35)(lambda m: hinge(m, "barra"))
 ex("stiff-halter", cam=35)(lambda m: hinge(m, "halter"))
 ex("stiff-smith", cam=35)(lambda m: hinge(m, "smith"))
 ex("stiff-unilateral", cam=35)(lambda m: hinge(m, single=True))
@@ -384,14 +394,14 @@ def _(m):
         sh, T, A, R = sh_of(p)
         h = add(sh, A, -7)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 32, "pole": (-1, -0.6, 0.2)}))
-    lift(m, pose((-3, STAND_HIP_Y - 1.5), 0, 0), pose((-22, 86), 72, -18), concentric_first=False)
+    lift(m, pose((-3, STAND_HIP_Y + 0.4), 0, 0), pose((-22, 86), 72, -18), concentric_first=False)
 
 
 @ex("kettlebell-swing", cam=35)
 def _(m):
     ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 18, "toeout": 15})
     bot = standing(hip=(-24, 74), lean=62, head=-20, **ft, **arms({"sh": 20, "abd": -4, "el": 0}))
-    top = standing(hip=(-3, STAND_HIP_Y - 1), lean=-4, head=0, **ft, **arms({"sh": 92, "abd": -4, "el": 0}))
+    top = standing(hip=(-3, STAND_HIP_Y + 0.4), lean=-4, head=0, **ft, **arms({"sh": 92, "abd": -4, "el": 0}))
     kettlebell(m, "R", center=lambda P: add(mid(P["haR"], P["haL"]), norm(sub(mid(P["haR"], P["haL"]), P["sh"])), 8))
     m.timeline(bot, (top, 0.5, "out"), hold(top, 0.1), (bot, 0.6, "in"), hold(bot, 0.1))
 
@@ -401,7 +411,7 @@ def _(m):
     tower(m, -110)
     ft = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 20, "toeout": 15})
     bot = standing(hip=(-22, 80), lean=70, head=-18, **ft, **arms({"hand": (-28, 40), "w": 4, "pole": (-1, -1, 0)}))
-    top = standing(hip=(-3, STAND_HIP_Y - 1), lean=-2, head=0, **ft, **arms({"hand": (4, 76), "w": 5, "pole": (-1, -1, 0)}))
+    top = standing(hip=(-3, STAND_HIP_Y + 0.4), lean=-2, head=0, **ft, **arms({"hand": (4, 76), "w": 5, "pole": (-1, -1, 0)}))
     m.extra("ptc", lambda P: mid(P["haR"], P["haL"]))
     cable(m, (-106, 12, 0), to="ptc")
     lift(m, bot, top, top=0.6)

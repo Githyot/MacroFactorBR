@@ -28,6 +28,7 @@
   canvas { touch-action: pan-y; cursor: grab; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) body { background: #111; color: #eee; } :root:not([data-theme=light]) .cap { background: #1b1b1d; border-color: #2a2a2d; } :root:not([data-theme=light]) .bar { background: #111; } :root:not([data-theme=light]) .bar input { background: #1b1b1d; border-color: #2a2a2d; } }
   :root[data-theme=dark] body { background: #111; color: #eee; } :root[data-theme=dark] .cap { background: #1b1b1d; border-color: #2a2a2d; } :root[data-theme=dark] .bar { background: #111; } :root[data-theme=dark] .bar input { background: #1b1b1d; border-color: #2a2a2d; }
+.vars{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.vars button{font:inherit;font-size:12px;border:1px solid #d6d9de;background:#fff;border-radius:999px;padding:5px 10px;min-height:30px;cursor:pointer}.vars button.on{background:#E0312B;border-color:#E0312B;color:#fff}.vtip{font-size:12px;color:#555;margin:6px 0 0}
 .feet{margin-top:6px;font-size:12px;color:#444}.feet summary{cursor:pointer;font-weight:600}.feet ul{margin:4px 0 0;padding-left:16px}.feet li{margin:2px 0}
 </style>
 </head>
@@ -57,7 +58,7 @@ function drawMap(k) {
   k.mapDone = true;
   for (const [cv2, th] of [[k.mf, 90], [k.mb, -90]]) {
     const s = Math.round(cv2.clientWidth * DPR); cv2.width = s; cv2.height = s;
-    draw(cv2.getContext('2d'), MOTIONS._corpo, pose(MOTIONS._corpo, 0), INFO[k.id], s, th);
+    draw(cv2.getContext('2d'), MOTIONS._corpo, pose(MOTIONS._corpo, 0), k.info, s, th);
   }
 }
 function build() {
@@ -66,7 +67,7 @@ function build() {
     const el = document.createElement('div'); el.className = 'card';
     const cv = document.createElement('canvas'); el.appendChild(cv);
     const cap = document.createElement('div'); cap.className = 'cap';
-    const k = { id, m, cv, el, theta: m.cam, vis: false, mapDone: false };
+    const k = { id, m, cv, el, theta: m.cam, vis: false, mapDone: false, info: INFO[id] };
     cap.innerHTML = `<b></b><span></span><div class="map"><canvas></canvas><canvas></canvas><p>Frente e costas: principal em vermelho, auxiliares em rosa</p></div><div class="views"></div>`;
     cap.querySelector('b').textContent = INFO[id].name;
     cap.querySelector('span').textContent = [INFO[id].primary, ...INFO[id].secondary].join(' · ');
@@ -76,6 +77,28 @@ function build() {
       fd.innerHTML = '<summary>Posição dos pés</summary><ul></ul>';
       for (const t of m.feet.pt) { const li = document.createElement('li'); li.textContent = t; fd.querySelector('ul').appendChild(li); }
       cap.appendChild(fd);
+    }
+    if (m.variants) {
+      // seletor de posição dos pés: troca a animação, os músculos pintados e a dica
+      const row = document.createElement('div'); row.className = 'vars';
+      const tip = document.createElement('p'); tip.className = 'vtip';
+      const pick = (v, bt) => {
+        const o = {};
+        for (const f of ['dur', 'names', 'frames', 'fixed', 'props']) if (v[f]) o[f] = v[f];
+        k.m = Object.assign({}, m, o);
+        k.info = Object.assign({}, INFO[id], v.primary ? { primary: v.primary } : {}, v.secondary ? { secondary: v.secondary } : {});
+        cap.querySelector('span').textContent = [...[].concat(k.info.primary), ...k.info.secondary].join(' · ');
+        tip.textContent = v.tip.pt;
+        for (const b of row.children) b.classList.toggle('on', b === bt);
+        if (k.mapDone) drawMap(k);
+      };
+      for (const v of m.variants) {
+        const bt = document.createElement('button'); bt.textContent = v.label.pt;
+        bt.onclick = () => pick(v, bt);
+        row.appendChild(bt);
+      }
+      cap.appendChild(row); cap.appendChild(tip);
+      pick(m.variants[0], row.children[0]);
     }
     const vs = cap.querySelector('.views');
     for (const [label, th] of VIEWS) {
@@ -105,7 +128,7 @@ function frame(t) {
     if (!k.vis && !window.__still) continue;
     const s = Math.round(k.cv.clientWidth * DPR);
     if (k.cv.width !== s) { k.cv.width = s; k.cv.height = s; }
-    draw(k.cv.getContext('2d'), k.m, pose(k.m, t), INFO[k.id], s, k.theta);
+    draw(k.cv.getContext('2d'), k.m, pose(k.m, t), k.info, s, k.theta);
   }
 }
 window.__frame = frame;

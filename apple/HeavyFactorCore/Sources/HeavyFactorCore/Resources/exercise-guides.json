@@ -730,6 +730,36 @@
     ]
    }
   },
+  "elevacao-pernas-paralela": {
+   "pt": {
+    "setup": [
+     "Antebraços apoiados, costas no encosto, pernas estendidas."
+    ],
+    "steps": [
+     "Suba as **pernas retas** até a linha do quadril ou um pouco acima.",
+     "Desça devagar, sem balançar."
+    ],
+    "mistakes": [
+     "Dobrar os joelhos para facilitar.",
+     "Arquear a lombar na descida."
+    ],
+    "tip": "Se ainda não fizer 8 com as pernas retas, comece pela versão com joelhos dobrados."
+   },
+   "en": {
+    "setup": [
+     "Forearms on the pads, back against the backrest, legs straight."
+    ],
+    "steps": [
+     "Raise the **straight legs** to hip level or slightly above.",
+     "Lower slowly, no swinging."
+    ],
+    "mistakes": [
+     "Bending the knees to make it easier.",
+     "Arching the lower back on the way down."
+    ],
+    "tip": "If you can't do 8 with straight legs yet, start with the bent-knee version."
+   }
+  },
   "eliptico": {
    "pt": {
     "setup": [

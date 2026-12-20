@@ -84,9 +84,9 @@ def seated_press(m, direction=0, equip="maquina", lean=-10, unilateral=False):
         s0, s1 = add(sh, (5, 10, 0)), add(sh, (3, 56.5, 0))
         w0, w1, pole = 36, 24, (-1, 0, 0.7)
     else:
-        s0 = add(add(sh, D, 12), dir2(direction - 90), 6)
-        s1 = add(sh, D, 55)
-        w0, w1, pole = 30, 22, (-0.4, -1, 0.6)
+        s0 = add(add(sh, D, 25), dir2(direction - 90), 6)   # pegada na altura do peito: cotovelo em ~120°
+        s1 = add(sh, D, 58.5)
+        w0, w1, pole = 30, 20, (-0.4, -1, 0.6)
     st = merge(base, **arms({"hand": (s0[0], s0[1]), "w": w0, "pole": pole}))
     en = merge(base, **arms({"hand": (s1[0], s1[1]), "w": w1, "pole": pole}))
     if unilateral:
@@ -335,7 +335,7 @@ ex("triceps-paralela-maquina", cam=35)(lambda m: dips(m, machine=True))
 def _(m):
     bench(m, -60, 0, 45, w=40)
     hand = (-10, 49)
-    lg = legs({"ankle": (78, STAND_ANKLE_Y), "foot": 0, "w": 12})
+    lg = legs({"ankle": (78, 7.2), "foot": 60, "w": 12})   # calcanhar no chão, ponta para cima
     top = {"shAt": (hand[0] + 4, hand[1] + 56), "lean": -4, "head": 0, **lg, **arms({"hand": hand, "w": 22, "pole": (0, -1, 0)})}
     bot = {"shAt": (hand[0] + 8, hand[1] + 26), "lean": 6, "head": 6, **lg, **arms({"hand": hand, "w": 22, "pole": (0, -1, 0)})}
     lift(m, top, bot, concentric_first=False)
@@ -371,7 +371,7 @@ def _(m):
 
 # ---------- elevações de ombro ----------
 
-def raise_(m, st, en, equip="halter", seated=False, lean=0, cam_cable=None, unilateral=False, side_lying=False):
+def raise_(m, st, en, equip="halter", seated=False, lean=0, cam_cable=None, unilateral=False, side_lying=False, behind=False):
     if seated:
         hip = (0, 58)
         seat(m, hip, -2, back=False)
@@ -387,8 +387,10 @@ def raise_(m, st, en, equip="halter", seated=False, lean=0, cam_cable=None, unil
         if not unilateral:
             dumbbell(m, "L", grip="fwd")
     elif equip == "polia":
-        tower(m, 8, z=-48)
-        cable(m, (8, 14, -44), to="haR")
+        # "por trás": a polia fica atrás do quadril e o cabo passa por trás do corpo; senão, pela frente
+        px = -14 if behind else 8
+        tower(m, px, z=-48)
+        cable(m, (px, 14, -44), to="haR")
     elif equip == "elastico":
         m.extra("bfR", lambda P: P["toR"]); m.extra("bfL", lambda P: P["toL"])
         band(m, "bfR", "haR"); band(m, "bfL", "haL")
@@ -401,7 +403,7 @@ def raise_(m, st, en, equip="halter", seated=False, lean=0, cam_cable=None, unil
 
 ex("elevacao-lateral-sentado", cam=90)(lambda m: raise_(m, {"sh": 6, "abd": 12, "el": 10}, {"sh": 10, "abd": 86, "el": 14}, seated=True))
 ex("elevacao-lateral-polia", cam=90)(lambda m: raise_(m, {"sh": 8, "abd": -8, "el": 10}, {"sh": 12, "abd": 85, "el": 14}, equip="polia", unilateral=True))
-ex("elevacao-lateral-unilateral-polia", cam=90)(lambda m: raise_(m, {"sh": 8, "abd": -8, "el": 10}, {"sh": 12, "abd": 85, "el": 14}, equip="polia", unilateral=True))
+ex("elevacao-lateral-unilateral-polia", cam=90)(lambda m: raise_(m, {"sh": -6, "abd": -8, "el": 10}, {"sh": 2, "abd": 85, "el": 14}, equip="polia", unilateral=True, behind=True))
 ex("elevacao-lateral-elastico", cam=90)(lambda m: raise_(m, {"sh": 6, "abd": 10, "el": 10}, {"sh": 10, "abd": 82, "el": 14}, equip="elastico"))
 ex("elevacao-lateral-maquina", cam=90)(lambda m: raise_(m, {"sh": 6, "abd": 12, "el": 80}, {"sh": 6, "abd": 85, "el": 80}, equip="maquina", seated=True))
 
@@ -448,7 +450,7 @@ def rear_fly(m, kind="halter"):
             b0 = add(add(hip, A, 12.5), T, -4)
             slab(m, b0, add(b0, T, 56), t=8, w=30, z="back")
             tube(m, [add(b0, T, 20), (20, 1.5, 0)], z="back")
-            base = {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": (-18, STAND_ANKLE_Y), "foot": 0, "w": 14})}
+            base = {"hip": hip, "lean": lean, "head": -10, **legs({"toe": (-40, 1.0), "foot": -60, "w": 14, "pole": (0, 1, 0.1)})}
         else:
             base = standing(hip=(-16, 82), lean=72, head=-20, **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13}))
         ln = base["lean"]

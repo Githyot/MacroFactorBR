@@ -346,6 +346,11 @@ function recipeToFood(recipe, foods) {
 }
 
 // src/domain/targets.ts
+var DIET_STYLES = {
+  balanced: { label: "Equilibrada", fatPct: 0.25, description: "Gordura em ~25% das calorias, o resto em carboidrato. A melhor para quem treina pesado." },
+  lowfat: { label: "Menos gordura", fatPct: 0.2, description: "Gordura em ~20% das calorias e mais carboidrato para o treino." },
+  lowcarb: { label: "Menos carboidrato", fatPct: 0.35, description: "Gordura em ~35% das calorias. Para quem se sente melhor com menos carboidrato." }
+};
 var TRAINING_LEVELS = {
   beginner: { label: "Iniciante (< 1 ano)", monthlyGainPct: 1.25, description: "1\u20131,5% do peso por m\xEAs" },
   intermediate: { label: "Intermedi\xE1rio (1\u20133 anos)", monthlyGainPct: 0.75, description: "0,5\u20131% do peso por m\xEAs" },
@@ -353,13 +358,29 @@ var TRAINING_LEVELS = {
 };
 var CUT_WEEKLY_LOSS_PCT = 0.75;
 var KCAL_PER_KG2 = 7700;
-function targetWeeklyChangeKg(p) {
-  if (p.goal === "bulk") {
-    const pct = TRAINING_LEVELS[p.trainingLevel ?? "intermediate"].monthlyGainPct;
-    return p.weightKg * pct / 100 / (30 / 7);
-  }
-  if (p.goal === "cut") return -(p.weightKg * CUT_WEEKLY_LOSS_PCT) / 100;
+function recommendedWeeklyRatePct(goal, level = "intermediate") {
+  if (goal === "bulk") return TRAINING_LEVELS[level].monthlyGainPct / (30 / 7);
+  if (goal === "cut") return CUT_WEEKLY_LOSS_PCT;
   return 0;
+}
+var RATE_LIMITS = { bulk: { min: 0.05, max: 0.75 }, cut: { min: 0.1, max: 1.25 } };
+function weeklyRatePct(p) {
+  if (p.goal === "recomp") return 0;
+  const lim = RATE_LIMITS[p.goal];
+  const chosen = p.weeklyRatePct;
+  if (chosen === void 0 || !(chosen > 0)) return recommendedWeeklyRatePct(p.goal, p.trainingLevel);
+  return Math.min(lim.max, Math.max(lim.min, chosen));
+}
+function goalReached(p, currentKg = p.weightKg) {
+  if (p.goalWeightKg === void 0) return false;
+  if (p.goal === "bulk") return currentKg >= p.goalWeightKg;
+  if (p.goal === "cut") return currentKg <= p.goalWeightKg;
+  return false;
+}
+function targetWeeklyChangeKg(p) {
+  if (p.goal === "recomp" || goalReached(p)) return 0;
+  const kg = p.weightKg * weeklyRatePct(p) / 100;
+  return p.goal === "bulk" ? kg : -kg;
 }
 var ACTIVITY_FACTORS = {
   sedentary: { factor: 1.2, label: "Sedent\xE1rio (sem treino)" },
@@ -369,9 +390,9 @@ var ACTIVITY_FACTORS = {
   athlete: { factor: 1.9, label: "Atleta (2 treinos/dia ou trabalho f\xEDsico)" }
 };
 var GOALS = {
-  bulk: { label: "Ganho de massa magra", description: "Super\xE1vit pequeno (5\u201315%), calculado pela taxa de ganho do seu n\xEDvel" },
+  bulk: { label: "Ganho de massa magra", description: "Super\xE1vit calculado pelo ritmo de ganho escolhido (o recomendado depende do seu n\xEDvel)" },
   recomp: { label: "Recomposi\xE7\xE3o", description: "Calorias de manuten\xE7\xE3o" },
-  cut: { label: "Defini\xE7\xE3o", description: "D\xE9ficit para perder ~0,75% do peso por semana, prote\xEDna alta" }
+  cut: { label: "Defini\xE7\xE3o", description: "D\xE9ficit calculado pelo ritmo de perda escolhido, com prote\xEDna alta" }
 };
 var PROTEIN_PER_MEAL_PER_KG = 0.4;
 function ageFromBirthDate(birthDate, today = /* @__PURE__ */ new Date()) {
@@ -394,16 +415,19 @@ function formulaTdee(p, today = /* @__PURE__ */ new Date()) {
   return bmr(p, today) * ACTIVITY_FACTORS[p.activity].factor;
 }
 function energyDelta(p, tdee) {
+  if (goalReached(p)) return 0;
   const raw = targetWeeklyChangeKg(p) * KCAL_PER_KG2 / 7;
-  if (p.goal === "bulk") return Math.min(Math.max(raw, tdee * 0.05), tdee * 0.15);
-  if (p.goal === "cut") return Math.max(Math.min(raw, -tdee * 0.1), -tdee * 0.25);
+  const chosen = p.weeklyRatePct !== void 0 && p.weeklyRatePct > 0;
+  if (p.goal === "bulk") return chosen ? Math.min(raw, tdee * 0.2) : Math.min(Math.max(raw, tdee * 0.05), tdee * 0.15);
+  if (p.goal === "cut") return chosen ? Math.max(raw, -tdee * 0.3) : Math.max(Math.min(raw, -tdee * 0.1), -tdee * 0.25);
   return 0;
 }
 function computeTargets(p, adaptiveTdee, today = /* @__PURE__ */ new Date()) {
   const tdee = adaptiveTdee ?? formulaTdee(p, today);
   const kcal = tdee + energyDelta(p, tdee) + (adaptiveTdee === void 0 ? p.kcalAdjustment ?? 0 : 0);
   const protein = p.proteinPerKg * p.weightKg;
-  const fat = Math.max(kcal * 0.25 / 9, 0.6 * p.weightKg);
+  const fatPct = DIET_STYLES[p.dietStyle ?? "balanced"].fatPct;
+  const fat = Math.max(kcal * fatPct / 9, 0.6 * p.weightKg);
   const carbs = Math.max(0, (kcal - protein * 4 - fat * 9) / 4);
   const proteinPerMeal = Math.max(protein / Math.max(1, p.mealsPerDay), 0);
   return {
@@ -427,23 +451,32 @@ function dayTargets(t, p, isTrainingDay) {
   const carbs = Math.max(0, t.carbs + delta / 4);
   return { kcal: Math.round(t.kcal + (carbs - t.carbs) * 4), carbs: Math.round(carbs), isTrainingDay };
 }
+var fmtKg = (kg) => kg.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+var fmtPct = (pct) => pct.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 function explainTargets(p, t, today = /* @__PURE__ */ new Date()) {
   const adj = t.tdeeSource === "formula" ? p.kcalAdjustment ?? 0 : 0;
   const delta = t.kcal - t.tdee - adj;
   const lines = [
     `Gasto di\xE1rio estimado: ${t.tdee} kcal (${t.tdeeSource === "adaptive" ? "calculado pelo seu peso e pelo que voc\xEA comeu" : `taxa basal ${Math.round(bmr(p, today))} kcal \xD7 fator de atividade ${ACTIVITY_FACTORS[p.activity].factor}`}).`
   ];
-  if (p.goal === "bulk") {
-    const lvl = TRAINING_LEVELS[p.trainingLevel ?? "intermediate"];
-    lines.push(`Super\xE1vit de ${Math.round(delta)} kcal para ganhar ${lvl.description} (${(targetWeeklyChangeKg(p) * 1e3).toFixed(0)} g por semana), ritmo que favorece massa magra.`);
+  const rate = fmtPct(weeklyRatePct(p));
+  const grams = Math.abs(targetWeeklyChangeKg(p) * 1e3).toFixed(0);
+  const target = p.goalWeightKg !== void 0 ? ` at\xE9 ${fmtKg(p.goalWeightKg)} kg` : "";
+  if (goalReached(p)) {
+    lines.push(`Voc\xEA chegou ao peso alvo de ${fmtKg(p.goalWeightKg)} kg: calorias de manuten\xE7\xE3o. Defina uma meta nova no perfil quando quiser.`);
+  } else if (p.goal === "bulk") {
+    lines.push(`Super\xE1vit de ${Math.round(delta)} kcal para ganhar ${grams} g por semana (${rate}% do peso)${target}, ritmo que favorece massa magra.`);
+    if (weeklyRatePct(p) > recommendedWeeklyRatePct("bulk", p.trainingLevel) * 1.5)
+      lines.push("Esse ritmo est\xE1 acima do recomendado para o seu n\xEDvel: parte do ganho tende a ser gordura.");
   } else if (p.goal === "cut") {
-    lines.push(`D\xE9ficit de ${Math.round(-delta)} kcal para perder cerca de ${(-targetWeeklyChangeKg(p) * 1e3).toFixed(0)} g por semana.`);
+    lines.push(`D\xE9ficit de ${Math.round(-delta)} kcal para perder cerca de ${grams} g por semana (${rate}% do peso)${target}.`);
   } else {
     lines.push("Calorias de manuten\xE7\xE3o: o treino e a prote\xEDna alta fazem a recomposi\xE7\xE3o.");
   }
   if (adj) lines.push(`Ajuste dos check-ins semanais: ${adj > 0 ? "+" : ""}${adj} kcal.`);
   lines.push(`Prote\xEDna: ${p.proteinPerKg} g \xD7 ${p.weightKg} kg = ${t.protein} g (faixa com melhor evid\xEAncia para hipertrofia: 1,6\u20132,2 g/kg).`);
-  lines.push(`Gordura: ${t.fat} g, pelo menos 25% das calorias e 0,6 g/kg para a sa\xFAde hormonal.`);
+  const style = DIET_STYLES[p.dietStyle ?? "balanced"];
+  lines.push(`Gordura: ${t.fat} g, cerca de ${Math.round(style.fatPct * 100)}% das calorias (dieta ${style.label.toLowerCase()}) e pelo menos 0,6 g/kg para a sa\xFAde hormonal.`);
   lines.push(`Carboidrato: o restante, ${t.carbs} g, combust\xEDvel para o treino.`);
   return lines;
 }
@@ -760,6 +793,7 @@ var ROWS = [
   ["abdominal-obliquo", "Abdominal obl\xEDquo", "abdomen", [], "peso_corporal", "bodyweight_reps"],
   ["elevacao-pernas-barra", "Eleva\xE7\xE3o de pernas na barra fixa", "abdomen", [], "peso_corporal", "bodyweight_reps"],
   ["elevacao-joelhos-paralela", "Eleva\xE7\xE3o de joelhos na paralela (cadeira capit\xE3o)", "abdomen", [], "peso_corporal", "bodyweight_reps"],
+  ["elevacao-pernas-paralela", "Eleva\xE7\xE3o de pernas retas na paralela (cadeira capit\xE3o)", "abdomen", [], "peso_corporal", "bodyweight_reps"],
   ["prancha-lateral", "Prancha lateral", "abdomen", [], "peso_corporal", "duration"],
   ["pallof-press", "Pallof press (antirrota\xE7\xE3o)", "abdomen", [], "polia"],
   ["rotacao-polia", "Rota\xE7\xE3o de tronco na polia (lenhador)", "abdomen", [], "polia"],

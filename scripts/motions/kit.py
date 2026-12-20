@@ -4,6 +4,7 @@ from engine import (Motion, L, STAND_ANKLE_Y, STAND_HIP_Y, add, sub, mul, dot, c
 import math
 
 M = {}  # id → Motion
+V = {}  # id → função(m, **opções): refaz a animação com outra posição dos pés (variações de feet.VARIANTS)
 
 
 def ex(i, cam=0):
@@ -12,6 +13,15 @@ def ex(i, cam=0):
         fn(m)
         assert i not in M, i
         M[i] = m
+        return fn
+    return deco
+
+
+def exv(i, cam=0):
+    """Como ex(), mas guarda a função para gerar as variações de posição dos pés (feet.VARIANTS)."""
+    def deco(fn):
+        ex(i, cam)(fn)
+        V[i] = fn
         return fn
     return deco
 
@@ -49,7 +59,7 @@ def arms(spec_r, spec_l=None):
 
 
 def standing(**kw):
-    p = {"hip": (-2, STAND_HIP_Y - 0.5), "lean": 0, "head": 0,
+    p = {"hip": (-2, STAND_HIP_Y + 0.5), "lean": 0, "head": 0,   # joelho em ~5° (antes ficava dobrado ~18°)
          **legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 11}),
          **arms({"sh": 4, "abd": 8, "el": 10})}
     return merge(p, **kw)
@@ -294,3 +304,75 @@ def gait(base, run=False, arms_on=True, stride=1.0, n=24, lean=None, arm_fn=None
         p["hip"] = (p["hip"][0], hy)
         keys.append(p)
     return keys
+
+
+def hinge_bottom(lean, knee, bar_x=6.0, head=-22, w=22, ft=None, sh_ahead=5.0):
+    """Fundo de um hinge (stiff, terra romeno, remada curvada): quadril para trás até os ombros ficarem sobre o
+    meio do pé, com o joelho dobrado no ângulo pedido; mãos (IK) penduradas embaixo dos ombros, na barra que
+    desce roçando as pernas. Devolve a pose."""
+    ft = ft or legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 12})
+    best = None
+    for ix in range(0, 61):
+        hx = -5 - ix * 0.7
+        for iy in range(0, 61):
+            hy = 60 + iy * 0.7
+            p = {"hip": (hx, hy), "lean": lean, "head": head, **ft, **arms({"sh": lean, "el": 0})}
+            try:
+                P = solve(p)
+            except Exception:
+                continue
+            u = norm(sub(P["knR"], P["hpR"])); v = norm(sub(P["anR"], P["knR"]))
+            k = math.degrees(math.acos(max(-1, min(1, dot(u, v)))))
+            # pernas alcançam o chão?
+            if abs(math.dist(P["hpR"], P["anR"]) - 0) < 1e-6:
+                continue
+            reach = math.dist(P["hpR"], P["anR"]) <= L["thigh"] + L["shin"] - 0.2
+            if not reach:
+                continue
+            err = abs(k - knee) + abs(P["sh"][0] - bar_x - sh_ahead) * 0.8
+            if best is None or err < best[0]:
+                best = (err, hx, hy)
+    _, hx, hy = best
+    p = {"hip": (hx, hy), "lean": lean, "head": head, **ft}
+    sh = solve(dict(p, **arms({"sh": 0})))["sh"]
+    reach = (L["uarm"] + L["farm"]) * 0.99
+    hand_y = sh[1] - math.sqrt(max(1.0, reach ** 2 - sh_ahead ** 2))
+    return merge(p, **arms({"hand": (bar_x, hand_y), "w": w, "pole": (-1, 0, 0.3)}))
+
+
+def lift_via(m, start, mid, end, up=1.0, down=2.0, top=0.4, bottom=0.3):
+    """Como lift(concentric_first=False), passando por uma pose do meio (para o joelho não dobrar no caminho)."""
+    m.timeline(start, (mid, down / 2, "in"), (end, down / 2, "out"), hold(end, bottom),
+               (mid, up / 2, "in"), (start, up / 2, "out"), hold(start, top))
+    return m
+
+
+def mid_knee(a, b, knee):
+    """Pose no meio de a e b com a altura do quadril ajustada para o joelho ficar no ângulo pedido."""
+    from engine import lerp
+    p = lerp(a, b, 0.5)
+    hx, hy0 = p["hip"][0], p["hip"][1]
+    best = None
+    for k in range(-150, 151):
+        hy = hy0 + k * 0.1
+        P = solve(dict(p, hip=(hx, hy)))
+        u = norm(sub(P["knR"], P["hpR"])); v = norm(sub(P["anR"], P["knR"]))
+        kk = math.degrees(math.acos(max(-1, min(1, dot(u, v)))))
+        if best is None or abs(kk - knee) < best[0]:
+            best = (abs(kk - knee), hy)
+    return dict(p, hip=(hx, best[1]))
+
+
+def thumbs(m, sides="RL"):
+    """Polegar desenhado (mostra a pegada: supinada, neutra ou pronada; ver "pro" no braço)."""
+    for s in sides:
+        m.prop("tube", p=["ha" + s, "th" + s], r=1.7, c="hand")
+
+
+HEEL = 3.0   # calço/anilha sob o calcanhar (cm), variação "calcanhar elevado"
+
+
+def heel_wedge(m, x=0, w=15):
+    """Anilha fina sob os calcanhares (variação "calcanhar elevado")."""
+    for zz in (-w, w):
+        slab(m, (x - 12, HEEL / 2, zz), (x + 2, HEEL / 2, zz), t=HEEL, w=12, c="plate", z="back")
