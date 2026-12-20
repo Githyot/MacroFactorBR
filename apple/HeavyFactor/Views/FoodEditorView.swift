@@ -9,6 +9,8 @@ struct FoodEditorView: View {
     @State var draft: FoodDraft
     @State var parsed: ParsedLabel?
     var autoCamera: Bool
+    /// Alimento já salvo que está sendo editado (nil = novo).
+    var editing: Food? = nil
     var onSaved: (Food) -> Void
 
     @State private var showCamera = false
@@ -20,6 +22,16 @@ struct FoodEditorView: View {
         _draft = State(initialValue: draft)
         _parsed = State(initialValue: parsed)
         self.autoCamera = autoCamera
+        self.onSaved = onSaved
+    }
+
+    /// Editar um alimento que já está no app (Fanta sem açúcar, valor errado…): grava por cima, mesmo id.
+    init(editing food: Food, onSaved: @escaping (Food) -> Void) {
+        _draft = State(initialValue: FoodDraft(name: food.name, brand: food.brand, barcode: food.barcode, per100g: food.per100g,
+                                               servingGrams: food.servingGrams, servingDescription: food.servingDescription))
+        _parsed = State(initialValue: nil)
+        self.autoCamera = false
+        self.editing = food
         self.onSaved = onSaved
     }
 
@@ -75,15 +87,26 @@ struct FoodEditorView: View {
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
-            .navigationTitle(draft.barcode.map { "Produto \($0)" } ?? "Novo alimento")
+            .navigationTitle(editing != nil ? "Editar alimento" : draft.barcode.map { "Produto \($0)" } ?? "Novo alimento")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salvar", systemImage: "checkmark") {
                         if draft.per100g[.kcal] == nil { draft.per100g[.kcal] = draft.per100g.atwaterKcal.rounded() }
-                        let food = store.addFood(draft, source: parsed != nil ? .label : draft.barcode != nil ? .openfoodfacts : .manual)
-                        onSaved(food)
+                        if var food = editing {
+                            food.name = draft.name
+                            food.brand = draft.brand
+                            food.barcode = draft.barcode
+                            food.per100g = draft.per100g
+                            food.servingGrams = draft.servingGrams
+                            food.servingDescription = draft.servingDescription
+                            store.saveFood(food)
+                            onSaved(food)
+                        } else {
+                            let food = store.addFood(draft, source: parsed != nil ? .label : draft.barcode != nil ? .openfoodfacts : .manual)
+                            onSaved(food)
+                        }
                     }
                     .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty || draft.per100g[.protein] == nil && draft.per100g[.kcal] == nil)
                 }
@@ -134,6 +157,7 @@ struct PortionSheet: View {
     private let original: Food
     /// O alimento como está agora no app (muda se a pessoa informar o açúcar aqui).
     private var food: Food { store.foodsById[original.id] ?? original }
+    @State private var editingFood = false
     var date: String
     @State var meal: Meal
     var existing: DiaryEntry?
@@ -200,6 +224,9 @@ struct PortionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Editar alimento", systemImage: "pencil") { editingFood = true }
+                }
                 ToolbarItem(placement: .principal) {
                     Picker("Refeição", selection: $meal) {
                         ForEach(Meal.allCases) { Text($0.label).tag($0) }
@@ -209,6 +236,9 @@ struct PortionSheet: View {
             }
         }
         .presentationDetents([.large])
+        .sheet(isPresented: $editingFood) {
+            FoodEditorView(editing: food) { _ in editingFood = false }
+        }
     }
 
     // MARK: Cabeçalho

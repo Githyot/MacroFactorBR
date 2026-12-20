@@ -242,7 +242,8 @@ final class AppStore {
     var profile: Profile? { state.profile }
 
     var allFoods: [Food] { memo("allFoods") {
-        FoodDatabase.builtIn
+        // Alimento da base editado pela pessoa fica em customFoods com o mesmo id: mostra só a versão editada.
+        FoodDatabase.builtIn.filter { state.customFoods[$0.id] == nil }
             + tbcaFoods.values.filter { state.customFoods[$0.id] == nil }.sorted { $0.name < $1.name }
             + state.customFoods.values.sorted { $0.name < $1.name }
     }}
@@ -510,7 +511,8 @@ final class AppStore {
             }.value
             self.tbcaFoods = Dictionary(foods.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             self.revision &+= 1
-            if !self.tbcaComplete { self.downloadTBCA() }
+            // Sem download automático: em dez/2026 a USP passou a recusar acesso automatizado
+            // ("Acesso automatizado não permitido"). O app só usa o que já tiver sido baixado.
         }
     }
 

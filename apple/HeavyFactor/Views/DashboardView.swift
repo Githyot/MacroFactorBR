@@ -10,6 +10,9 @@ struct DashboardView: View {
     @State private var showWeight = false
     @State private var showCheckIn = false
     @State private var showStepsHelp = false
+    @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
+    /// 0 = automático pela meta e idade (StepGoal).
+    @AppStorage("stepGoal") private var stepGoal = 0
 
     private var today: String { DayKey.today }
 
@@ -108,12 +111,17 @@ struct DashboardView: View {
 
     private func macrosGrid(_ t: Targets) -> some View {
         let n = store.totals(on: today)
-        let carbsGoal = Double(store.dayTargets(on: today)?.carbs ?? t.carbs)
+        let day = store.dayTargets(on: today)
+        let carbsGoal = Double(day?.carbs ?? t.carbs)
+        let foods = store.foodsById
+        let sugar = store.entries(on: today).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId]).sugarForDisplay ?? 0) }
         return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
             GridRow {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t.protein), color: MacroColor.protein)
-                MacroCell(label: "Carboidrato", value: n[.carbs] ?? 0, goal: carbsGoal, color: MacroColor.carbs)
+                MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: carbsGoal, color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t.fat), color: MacroColor.fat)
+                // Açúcar é teto (OMS: 5% ou 10% das calorias), não meta.
+                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? t.kcal) * Double(sugarLimitPct) / 100 / 4)
             }
         }
         .glassCard()
@@ -138,11 +146,15 @@ struct DashboardView: View {
             )
             // Passos: do Saúde direto ou do Atalhos; sem nenhum, tocar ensina a automação.
             let fromShortcut = store.state.stepsLog[DayKey.today]
+            let steps = health.stepsToday ?? fromShortcut
+            let goal = stepGoal > 0 ? stepGoal : StepGoal.suggested(goal: p.goal, age: TargetsMath.age(birthDate: p.birthDate))
             Button { showStepsHelp = true } label: {
                 StatTile(
                     title: "Passos hoje",
-                    value: (health.stepsToday ?? fromShortcut).map { formatNumber(Double($0)) } ?? "–",
-                    detail: health.stepsToday != nil ? "Apple Saúde" : fromShortcut != nil ? "Pelo Atalhos" : "Toque para trazer do Saúde",
+                    value: steps.map { formatNumber(Double($0)) } ?? "–",
+                    detail: steps != nil
+                        ? "meta \(formatNumber(Double(goal))) · \(Int((Double(steps!) / Double(goal) * 100).rounded()))%"
+                        : "Toque para trazer do Saúde",
                     symbol: "figure.walk", color: MacroColor.fat
                 )
             }
