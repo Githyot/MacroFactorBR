@@ -7,7 +7,7 @@ O que o Claude consegue fazer:
 
 | Ferramenta | O que faz |
 | --- | --- |
-| `get_overview` | Perfil, objetivo, metas do dia (kcal e macros), gasto adaptativo, o que já comeu hoje, último peso e último treino |
+| `get_overview` | Perfil, objetivo, metas do dia (kcal e macros), gasto adaptativo, o que já comeu hoje, média dos últimos 7 dias (e quantos dias bateu as metas), peso de tendência e variação na semana, último peso e último treino |
 | `get_diary` | Refeições de um dia ou período, alimento por alimento |
 | `get_nutrition_summary` | Médias de calorias, macros e micronutrientes, dias em que bateu a proteína |
 | `get_weight_history` | Pesagens com o peso de tendência e a variação semanal |
@@ -20,6 +20,8 @@ O que o Claude consegue fazer:
 | `log_weight` | Registra uma pesagem |
 | `update_goals` | Muda objetivo, proteína por kg, atividade e outros parâmetros das metas |
 | `save_routine`, `create_custom_exercise` | Cria ou edita rotinas e exercícios |
+| `edit_workout` | Corrige treinos registrados: carga, repetições, tipo e RPE das séries, ou apaga séries e exercícios (ex.: erros de digitação que inflam recordes) |
+| `update_food` | Corrige um alimento cadastrado ou escaneado (nome, marca, valores por 100 g, porção) e avisa quando as kcal não batem com os macros |
 
 ## Como funciona
 

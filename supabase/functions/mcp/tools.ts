@@ -151,15 +151,75 @@ function describeWorkout(w: Json, ex: Record<string, Json>, detailed: boolean) {
   if (!detailed) return { ...base, exercises: w.exercises.map((e: Json) => ex[e.exerciseId]?.name ?? e.exerciseId) };
   return {
     ...base,
-    exercises: w.exercises.map((e: Json) => ({
+    exercises: w.exercises.map((e: Json, exerciseIndex: number) => ({
+      exercise_index: exerciseIndex,
       exercise_id: e.exerciseId,
       name: ex[e.exerciseId]?.name ?? e.exerciseId,
       notes: e.notes,
       sets: e.sets
-        .filter((s: Json) => s.done)
-        .map((s: Json) => ({ type: s.type, kg: s.weightKg, reps: s.reps, seconds: s.durationSec, km: s.distanceKm, rpe: s.rpe })),
+        .map((s: Json, setIndex: number) => ({ set_index: setIndex, ...setOut(s) }))
+        .filter((_: Json, i: number) => e.sets[i].done),
     })),
   };
+}
+
+function setOut(s: Json) {
+  return { type: s.type, kg: s.weightKg, reps: s.reps, seconds: s.durationSec, km: s.distanceKm, rpe: s.rpe };
+}
+
+/** kcal declaradas × 4P + 4C + 9G (fibra fora). Avisa quando a diferença passa de 15%. */
+export function macroKcalCheck(per100g: Json) {
+  const fromMacros = 4 * (per100g.protein ?? 0) + 4 * (per100g.carbs ?? 0) + 9 * (per100g.fat ?? 0);
+  const kcal = per100g.kcal ?? 0;
+  const diff = Math.abs(kcal - fromMacros) / Math.max(kcal, fromMacros, 1);
+  return {
+    kcal,
+    kcal_from_macros: r0(fromMacros),
+    ...(diff > 0.15 && Math.abs(kcal - fromMacros) > 10
+      ? { warning: `As kcal (${r0(kcal)}) não batem com os macros (${r0(fromMacros)} kcal por 4P+4C+9G). Confira o rótulo.` }
+      : {}),
+  };
+}
+
+/** Média dos 7 dias antes de hoje (hoje ainda está em andamento) e a tendência do peso na semana. */
+function lastWeek(state: AppState, ctx: ToolContext, foods: Record<string, Json>, t: Json) {
+  const byDate = entriesByDate(state);
+  const start = addDays(ctx.today, -7);
+  const end = addDays(ctx.today, -1);
+  const totals: Json[] = [];
+  let kcalHit = 0;
+  let proteinHit = 0;
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    const list = byDate[d];
+    if (!list?.length) continue;
+    const n = D.dayTotals(list, foods);
+    totals.push(n);
+    const target = dayTargetFor(state, ctx, d, t);
+    if (target && Math.abs((n.kcal ?? 0) - target.kcal) <= target.kcal * 0.1) kcalHit++;
+    if (target && (n.protein ?? 0) >= target.protein * 0.95) proteinHit++;
+  }
+  const avg = (k: string) => (totals.length ? totals.reduce((s, n) => s + (n[k] ?? 0), 0) / totals.length : undefined);
+  const nutrition = {
+    start_date: start,
+    end_date: end,
+    logged_days: totals.length,
+    average: totals.length ? { kcal: r0(avg('kcal')), protein: r1(avg('protein')), carbs: r1(avg('carbs')), fat: r1(avg('fat')), fiber: r1(avg('fiber')) } : null,
+    ...(t ? { kcal_target_hit_days: kcalHit, protein_target_hit_days: proteinHit, note: 'Meta de kcal batida = dentro de 10% da meta do dia; proteína = 95% ou mais.' } : {}),
+  };
+
+  const trend = (D.trendWeights(state.weights ?? []) as Json[]).filter((w) => w.date <= ctx.today);
+  const now = trend.at(-1);
+  const before = [...trend].reverse().find((w) => now && w.date <= addDays(now.date, -7));
+  const weight = now
+    ? {
+        trend_kg: r1(now.kg),
+        as_of: now.date,
+        ...(before
+          ? { trend_kg_week_before: r1(before.kg), change_kg_per_week: Math.round(((now.kg - before.kg) / daysBetween(before.date, now.date)) * 7 * 100) / 100 }
+          : { note: 'Ainda não há pesagem de uma semana antes para comparar.' }),
+      }
+    : null;
+  return { nutrition, weight };
 }
 
 function routineOut(r: Json, ex: Record<string, Json>) {
@@ -190,7 +250,7 @@ const TOOLS: ToolDef[] = [
     name: 'get_overview',
     title: 'Resumo de hoje',
     description:
-      'Visão geral do usuário no HeavyFactor: perfil, objetivo, metas diárias (kcal, proteína, carboidrato, gordura), gasto energético (adaptativo quando há dados), o que já comeu hoje, último peso e último treino. Use primeiro para entender o contexto.',
+      'Visão geral do usuário no HeavyFactor: perfil, objetivo, metas diárias (kcal, proteína, carboidrato, gordura), gasto energético (adaptativo quando há dados), o que já comeu hoje, média dos últimos 7 dias (sem contar hoje) com quantos dias bateu as metas, peso de tendência e a variação na semana, último peso e último treino. Use primeiro para entender o contexto.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     readOnly: true,
     run: (state, _args, ctx) => {
@@ -200,6 +260,7 @@ const TOOLS: ToolDef[] = [
       const weights = [...(state.weights ?? [])].sort((a: Json, b: Json) => a.date.localeCompare(b.date));
       const workouts = [...(state.workouts ?? [])].sort((a: Json, b: Json) => String(b.startedAt).localeCompare(String(a.startedAt)));
       const ex = exerciseMap(state);
+      const week = lastWeek(state, ctx, foods, t);
       return {
         today: ctx.today,
         profile: t?.profile ?? null,
@@ -211,6 +272,8 @@ const TOOLS: ToolDef[] = [
             : { source: 'fórmula', note: 'Ainda faltam dias registrados ou pesagens para o gasto adaptativo.' },
         eaten_today: macros(D.dayTotals(today, foods)),
         entries_today: today.length,
+        last_7_days: week.nutrition,
+        weight_trend: week.weight,
         last_weight: weights.at(-1) ?? null,
         last_workout: workouts[0] ? describeWorkout(workouts[0], ex, false) : null,
         counts: {
@@ -365,7 +428,7 @@ const TOOLS: ToolDef[] = [
     name: 'get_exercise_history',
     title: 'Histórico de um exercício',
     description:
-      'Evolução de um exercício: melhor série de cada treino, 1RM estimado (Epley), volume e recordes pessoais. Informe exercise_id (de search_exercises) ou o nome.',
+      'Evolução de um exercício: melhor série de cada treino, 1RM estimado (Epley), volume e recordes pessoais. Informe exercise_id (de search_exercises) ou o nome. Cada série vem com workout_id, exercise_index e set_index, que edit_workout usa para corrigir erros de digitação.',
     inputSchema: {
       type: 'object',
       properties: { exercise_id: { type: 'string' }, name: { type: 'string', description: 'Nome em português, ex.: "supino reto barra"' }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
@@ -380,13 +443,17 @@ const TOOLS: ToolDef[] = [
       const history = ((state.workouts ?? []) as Json[]).filter((w) => w.endedAt).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
       const sessions = [];
       for (const w of history) {
-        const sets = w.exercises.filter((e: Json) => e.exerciseId === id).flatMap((e: Json) => e.sets).filter(D.isWorkingSet);
+        const located = w.exercises.flatMap((e: Json, ei: number) =>
+          e.exerciseId === id ? e.sets.map((s: Json, si: number) => ({ s, ei, si })).filter((x: Json) => D.isWorkingSet(x.s)) : [],
+        );
+        const sets = located.map((x: Json) => x.s);
         if (!sets.length) continue;
         const best = sets.reduce((a: Json, b: Json) => (D.estimate1RM(b.weightKg ?? 0, b.reps ?? 0) > D.estimate1RM(a.weightKg ?? 0, a.reps ?? 0) ? b : a));
         sessions.push({
           date: String(w.startedAt).slice(0, 10),
           workout: w.name,
-          sets: sets.map((s: Json) => ({ kg: s.weightKg, reps: s.reps, seconds: s.durationSec, rpe: s.rpe })),
+          workout_id: w.id,
+          sets: located.map((x: Json) => ({ exercise_index: x.ei, set_index: x.si, kg: x.s.weightKg, reps: x.s.reps, seconds: x.s.durationSec, rpe: x.s.rpe })),
           best_set: { kg: best.weightKg, reps: best.reps },
           est_1rm_kg: r1(D.estimate1RM(best.weightKg ?? 0, best.reps ?? 0)),
           volume_kg: r0(sets.reduce((s: number, x: Json) => s + (x.weightKg ?? 0) * (x.reps ?? 0), 0)),
@@ -430,7 +497,7 @@ const TOOLS: ToolDef[] = [
     name: 'search_foods',
     title: 'Buscar alimentos',
     description:
-      'Busca na base do app (Tabela TACO completa, suplementos e alimentos que o usuário cadastrou ou escaneou), com sinônimos regionais. Devolve id e valores por 100 g. Use o id em log_foods.',
+      'Busca na base do app (Tabela TACO completa, suplementos e alimentos que o usuário cadastrou ou escaneou), com sinônimos regionais. Devolve id e valores por 100 g, e se o alimento pode ser corrigido (editable). Use o id em log_foods ou update_food.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', minLength: 2 }, limit: { type: 'integer', minimum: 1, maximum: 30, default: 10 } },
@@ -447,6 +514,8 @@ const TOOLS: ToolDef[] = [
           brand: f.brand,
           source: f.source,
           per100g: { ...macros(f.per100g), sodium_mg: r0(f.per100g.sodium) },
+          editable: Boolean(state.customFoods?.[f.id]),
+          ...(macroKcalCheck(f.per100g).warning ? { warning: macroKcalCheck(f.per100g).warning } : {}),
           serving: f.servingGrams ? { grams: f.servingGrams, description: f.servingDescription } : undefined,
         })),
       };
@@ -549,7 +618,8 @@ const TOOLS: ToolDef[] = [
         }
         const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams: item.grams, ...(item.note ? { note: String(item.note) } : {}) };
         newEntries.push(entry);
-        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)) });
+        const check = item.per100g ? macroKcalCheck(food.per100g) : undefined;
+        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
       }
       state.customFoods = customFoods;
       state.entries = [...(state.entries ?? []), ...newEntries];
@@ -712,6 +782,159 @@ const TOOLS: ToolDef[] = [
         state.settings = { ...state.settings, routineFolders: [...state.settings.routineFolders, routine.folder] };
       }
       return { saved: routineOut(routine, ex), created: !existing };
+    },
+  },
+  {
+    name: 'edit_workout',
+    title: 'Corrigir treino registrado',
+    description:
+      'Corrige um treino já registrado: nome, anotações, e séries (kg, repetições, tipo, RPE, segundos, km) ou apaga séries e exercícios. Use workout_id, exercise_index e set_index de get_workouts ou get_exercise_history. Útil para erros de digitação que inflam recordes (ex.: 35 × 511). Mostre ao usuário o antes e o depois e confirme antes de gravar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workout_id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        notes: { type: 'string', maxLength: 500 },
+        set_changes: {
+          type: 'array',
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              exercise_index: { type: 'integer', minimum: 0 },
+              set_index: { type: 'integer', minimum: 0 },
+              kg: { type: ['number', 'null'], minimum: 0, maximum: 1000, description: 'null apaga a carga' },
+              reps: { type: ['integer', 'null'], minimum: 0, maximum: 1000 },
+              type: { type: 'string', enum: ['warmup', 'normal', 'failure', 'drop'] },
+              rpe: { type: ['number', 'null'], minimum: 6, maximum: 10 },
+              seconds: { type: ['integer', 'null'], minimum: 0, maximum: 86400 },
+              km: { type: ['number', 'null'], minimum: 0, maximum: 500 },
+              delete: { type: 'boolean', description: 'Apaga a série' },
+            },
+            required: ['exercise_index', 'set_index'],
+            additionalProperties: false,
+          },
+        },
+        remove_exercise_indexes: { type: 'array', items: { type: 'integer', minimum: 0 }, maxItems: 30 },
+      },
+      required: ['workout_id'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args) => {
+      const workouts = [...((state.workouts ?? []) as Json[])];
+      const index = workouts.findIndex((w) => w.id === args.workout_id);
+      if (index < 0) throw new ToolError('Treino não encontrado. Use get_workouts para ver os ids.');
+      const ex = exerciseMap(state);
+      const original = workouts[index];
+      const w = structuredClone(original);
+      const changed: Json[] = [];
+      const toDelete = new Map<number, Set<number>>();
+      for (const c of (args.set_changes ?? []) as Json[]) {
+        const e = w.exercises[c.exercise_index];
+        const set = e?.sets?.[c.set_index];
+        if (!set) throw new ToolError(`Série ${c.exercise_index}/${c.set_index} não existe nesse treino.`);
+        const before = setOut(set);
+        if (c.delete) {
+          if (!toDelete.has(c.exercise_index)) toDelete.set(c.exercise_index, new Set());
+          toDelete.get(c.exercise_index)!.add(c.set_index);
+          changed.push({ exercise: ex[e.exerciseId]?.name ?? e.exerciseId, exercise_index: c.exercise_index, set_index: c.set_index, before, deleted: true });
+          continue;
+        }
+        const put = (key: string, value: unknown, round: (n: number) => number) => {
+          if (value === undefined) return;
+          if (value === null) delete set[key];
+          else set[key] = round(value as number);
+        };
+        put('weightKg', c.kg, (n) => Math.round(n * 100) / 100);
+        put('reps', c.reps, Math.round);
+        put('rpe', c.rpe, (n) => Math.round(n * 2) / 2);
+        put('durationSec', c.seconds, Math.round);
+        put('distanceKm', c.km, (n) => Math.round(n * 1000) / 1000);
+        if (c.type) set.type = c.type;
+        changed.push({ exercise: ex[e.exerciseId]?.name ?? e.exerciseId, exercise_index: c.exercise_index, set_index: c.set_index, before, after: setOut(set) });
+      }
+      for (const [ei, sets] of toDelete) w.exercises[ei].sets = w.exercises[ei].sets.filter((_: Json, si: number) => !sets.has(si));
+      const removeExercises = new Set<number>(args.remove_exercise_indexes ?? []);
+      for (const ei of removeExercises) if (!w.exercises[ei]) throw new ToolError(`Exercício ${ei} não existe nesse treino.`);
+      // Exercício que ficou sem séries sai do treino.
+      const removed = w.exercises.filter((e: Json, ei: number) => removeExercises.has(ei) || !e.sets.length).map((e: Json) => ex[e.exerciseId]?.name ?? e.exerciseId);
+      w.exercises = w.exercises.filter((e: Json, ei: number) => !removeExercises.has(ei) && e.sets.length);
+      if (args.name !== undefined) w.name = String(args.name).trim();
+      if (args.notes !== undefined) {
+        if (String(args.notes).trim()) w.notes = String(args.notes).trim();
+        else delete w.notes;
+      }
+      if (!changed.length && !removed.length && args.name === undefined && args.notes === undefined) throw new ToolError('Nada para mudar.');
+      if (!w.exercises.length) throw new ToolError('O treino ficaria sem exercícios. Para isso, apague o treino no app.');
+      workouts[index] = w;
+      state.workouts = workouts;
+      return { changed_sets: changed, removed_exercises: removed, workout: describeWorkout(w, ex, true) };
+    },
+  },
+  {
+    name: 'update_food',
+    title: 'Corrigir alimento cadastrado',
+    description:
+      'Corrige um alimento que o usuário cadastrou ou escaneou (nome, marca, valores por 100 g, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimentos da Tabela TACO não podem ser editados. Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        food_id: { type: 'string' },
+        name: { type: 'string', minLength: 2, maxLength: 120 },
+        brand: { type: 'string', maxLength: 80, description: 'Texto vazio remove a marca' },
+        per100g: {
+          type: 'object',
+          properties: {
+            kcal: { type: 'number', minimum: 0, maximum: 950 },
+            protein: { type: 'number', minimum: 0, maximum: 100 },
+            carbs: { type: 'number', minimum: 0, maximum: 100 },
+            fat: { type: 'number', minimum: 0, maximum: 100 },
+            fiber: { type: 'number', minimum: 0, maximum: 100 },
+            sugar: { type: 'number', minimum: 0, maximum: 100 },
+            saturatedFat: { type: 'number', minimum: 0, maximum: 100 },
+            sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
+          },
+          additionalProperties: false,
+        },
+        serving_grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+        serving_description: { type: 'string', maxLength: 60 },
+      },
+      required: ['food_id'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const custom = state.customFoods ?? {};
+      const old = custom[args.food_id];
+      if (!old) {
+        const isBase = (D.TACO_FOODS as Json[]).some((f) => f.id === args.food_id);
+        throw new ToolError(
+          isBase
+            ? 'Esse alimento é da Tabela TACO e não pode ser editado. Para outros valores, cadastre um alimento novo (log_foods com name e per100g).'
+            : 'Alimento não encontrado entre os cadastrados pelo usuário. Use search_foods para achar o id.',
+        );
+      }
+      const food = structuredClone(old);
+      if (args.name !== undefined) food.name = String(args.name).trim();
+      if (args.brand !== undefined) {
+        if (String(args.brand).trim()) food.brand = String(args.brand).trim();
+        else delete food.brand;
+      }
+      if (args.per100g) {
+        for (const [k, v] of Object.entries(args.per100g)) if (typeof v === 'number') food.per100g[k] = Math.round(v * 100) / 100;
+      }
+      if (args.serving_grams !== undefined) food.servingGrams = args.serving_grams;
+      if (args.serving_description !== undefined) food.servingDescription = String(args.serving_description).trim();
+      state.customFoods = { ...custom, [food.id]: food };
+      const uses = ((state.entries ?? []) as Json[]).filter((e) => e.foodId === food.id).length;
+      return {
+        before: { name: old.name, brand: old.brand, per100g: old.per100g, serving_grams: old.servingGrams },
+        after: { name: food.name, brand: food.brand, per100g: food.per100g, serving_grams: food.servingGrams },
+        check: macroKcalCheck(food.per100g),
+        diary_entries_affected: uses,
+        today_totals: macros(D.dayTotals(entriesByDate(state)[ctx.today] ?? [], allFoods(state))),
+      };
     },
   },
   {

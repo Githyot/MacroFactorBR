@@ -241,3 +241,54 @@ Deno.test('sem dados sincronizados explica o que fazer', async () => {
   assertEquals(r.isError, true);
   assert(r.content[0].text.includes('entre com o mesmo e-mail'));
 });
+
+Deno.test('get_overview traz média dos últimos 7 dias e tendência do peso na semana', async () => {
+  const { call } = setup();
+  const o = (await call('get_overview')).structuredContent;
+  assertEquals(o.last_7_days.start_date, '2026-12-11');
+  assertEquals(o.last_7_days.end_date, '2026-12-17');
+  assertEquals(o.last_7_days.logged_days, 1);
+  assertEquals(o.last_7_days.average.kcal, 240);
+  assertEquals(o.weight_trend.as_of, '2026-12-17');
+  assertEquals(o.weight_trend.trend_kg_week_before, 79.6);
+  assert(o.weight_trend.change_kg_per_week > 0);
+});
+
+Deno.test('edit_workout corrige e apaga séries; recorde deixa de contar o erro', async () => {
+  const { call, row } = setup();
+  const h = (await call('get_exercise_history', { name: 'supino reto barra' })).structuredContent;
+  const s = h.sessions[0].sets.find((x: any) => x.kg === 85);
+  assertEquals([h.sessions[0].workout_id, s.exercise_index, s.set_index], ['w1', 0, 2]);
+  const r = await call('edit_workout', {
+    workout_id: 'w1',
+    set_changes: [
+      { exercise_index: 0, set_index: 2, kg: 58.5, reps: 7.4 },
+      { exercise_index: 0, set_index: 0, delete: true },
+    ],
+  });
+  assertEquals(r.isError, false);
+  assertEquals(r.structuredContent.changed_sets[0].before.kg, 85);
+  const sets = (row()!.data as any).workouts[0].exercises[0].sets;
+  assertEquals(sets.length, 2);
+  assertEquals(sets[1], { type: 'normal', weightKg: 58.5, reps: 7, done: true });
+  const bad = await call('edit_workout', { workout_id: 'w1', set_changes: [{ exercise_index: 0, set_index: 9, kg: 1 }] });
+  assertEquals(bad.isError, true);
+  const empty = await call('edit_workout', { workout_id: 'w1', remove_exercise_indexes: [0] });
+  assertEquals(empty.isError, true);
+});
+
+Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e recusa TACO', async () => {
+  const { call, row } = setup();
+  const r = await call('update_food', { food_id: 'meu-whey', name: 'Whey X', per100g: { kcal: 600 } });
+  assertEquals(r.isError, false);
+  assertEquals(r.structuredContent.after.per100g.kcal, 600);
+  assertEquals(r.structuredContent.after.per100g.protein, 80);
+  assert(r.structuredContent.check.warning);
+  assertEquals(r.structuredContent.diary_entries_affected, 2);
+  assertEquals((row()!.data as any).customFoods['meu-whey'].name, 'Whey X');
+  const ok = (await call('update_food', { food_id: 'meu-whey', per100g: { kcal: 406 } })).structuredContent;
+  assertEquals(ok.check.warning, undefined);
+  const found = (await call('search_foods', { query: 'arroz cozido' })).structuredContent;
+  const taco = await call('update_food', { food_id: found.foods[0].id, per100g: { kcal: 1 } });
+  assertEquals(taco.isError, true);
+});
