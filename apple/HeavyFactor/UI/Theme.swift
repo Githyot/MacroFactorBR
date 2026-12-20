@@ -19,7 +19,10 @@ enum MacroColor {
     static let fat = Color(red: 0.98, green: 0.76, blue: 0.22)
     static let carbs = Color(red: 0.30, green: 0.78, blue: 0.47)
     static let weight = Color(red: 0.62, green: 0.45, blue: 0.95)
-    static let sugar = Color(red: 0.93, green: 0.35, blue: 0.68)
+    /// Açúcar adicionado (o que conta no limite da OMS): rosa forte.
+    static let sugar = Color(red: 0.86, green: 0.16, blue: 0.47)
+    /// Açúcar natural (fruta, leite): rosa claro, só informação.
+    static let sugarNatural = Color(red: 0.96, green: 0.62, blue: 0.80)
     static let water = Color(red: 0.20, green: 0.68, blue: 0.90)
 
     static func of(_ key: NutrientKey) -> Color {
@@ -28,7 +31,8 @@ enum MacroColor {
         case .protein: protein
         case .fat: fat
         case .carbs: carbs
-        case .sugars, .addedSugars: sugar
+        case .sugars: sugarNatural
+        case .addedSugars: sugar
         default: .secondary
         }
     }

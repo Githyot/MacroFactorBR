@@ -162,6 +162,15 @@ struct DecimalField: View {
 extension Dictionary where Key == NutrientKey, Value == Double {
     /// Açúcar para mostrar nas listas: o adicionado do rótulo; sem ele, o total. A TACO não tem açúcar (nil).
     var sugarForDisplay: Double? { self[.addedSugars] ?? self[.sugars] }
+
+    /// Açúcar adicionado (rótulo). Sem a informação, conta como zero: o limite da OMS é só para ele.
+    var addedSugar: Double { self[.addedSugars] ?? 0 }
+
+    /// Açúcar natural (fruta, leite): o total menos o adicionado. nil quando a fonte não traz açúcar.
+    var naturalSugar: Double? {
+        guard let total = self[.sugars] else { return nil }
+        return Swift.max(0, total - addedSugar)
+    }
 }
 
 /// "P 5  C 52  G 2  Aç 1" com a cor de cada macro, para bater o olho e ver o que pesa no alimento.
@@ -175,7 +184,9 @@ struct MacroLine: View {
             part("P", n[.protein] ?? 0, MacroColor.protein)
             part("C", n[.carbs] ?? 0, MacroColor.carbs)
             part("G", n[.fat] ?? 0, MacroColor.fat)
-            if let sugar = n.sugarForDisplay { part("Aç", sugar, MacroColor.sugar) }
+            // Açúcar natural (fruta, leite) em rosa claro; adicionado em rosa forte, com "+".
+            if let natural = n.naturalSugar, natural > 0 || n.addedSugar == 0 { part("Aç", natural, MacroColor.sugarNatural) }
+            if n.addedSugar > 0 { part("Aç+", n.addedSugar, MacroColor.sugar) }
             if let suffix { Text(suffix).foregroundStyle(.secondary) }
         }
         .font(font)
