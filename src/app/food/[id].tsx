@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BreakdownRow, fmtNum, soft } from '../../components/dash';
 import { Ring } from '../../components/diet';
 import { Badge, Button, Card, Chips, colors, Field, isGlass, LinkText, Muted, parseInput, styles, Title, ToggleRow, useTheme } from '../../components/ui';
 import { rawFromCooked, yieldFor } from '../../domain/cooking';
+import { FOOD_TIP_KIND_LABEL, tipsFor } from '../../domain/foodTips';
 import { costPer30gProtein, defaultMeal, Meal, MEALS, proteinPerReal, todayIso } from '../../domain/foods';
 import { computeHighIn, HIGH_IN_LABEL } from '../../domain/labelFront';
-import { measuresFor } from '../../domain/measures';
+import { measuresFor, WHOLE_FRUIT_LABEL } from '../../domain/measures';
 import { microTargets } from '../../domain/micros';
 import { NUTRIENT_BY_KEY, NutrientKey, scaleNutrients } from '../../domain/nutrients';
 import { LEUCINE_PER_MEAL_TARGET, leucineIn, PROTEIN_SOURCES, proteinSource, qualityAdjustedProtein } from '../../domain/protein';
@@ -176,11 +177,19 @@ export default function FoodDetailScreen() {
           <Card>
             <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 10 }}>Medida</Text>
             <Chips
-              options={[{ value: '', label: 'gramas' }, ...measures.map((m) => ({ value: m.label, label: `${m.label} (${Math.round(m.grams)} g)` }))]}
+              options={[
+                { value: '', label: 'gramas' },
+                ...measures.map((m) => ({
+                  value: m.label,
+                  label: m.label === WHOLE_FRUIT_LABEL ? `${m.label} · ${Math.round(m.grams * 100)}% se come` : `${m.label} (${Math.round(m.grams)} g)`,
+                })),
+              ]}
               value={measureLabel ?? ''}
               onChange={(v) => {
                 setMeasureLabel(v || null);
-                setAmount(v ? '1' : String(food.servingGrams ?? 100));
+                const whole = measures.find((m) => m.label === v && v === WHOLE_FRUIT_LABEL);
+                // Fruta pesada inteira: mantém a mesma quantidade comida, em peso com casca.
+                setAmount(whole ? String(Math.round((servedGrams || 100) / whole.grams)) : v ? '1' : String(food.servingGrams ?? 100));
               }}
             />
             {factor ? (
@@ -228,6 +237,26 @@ export default function FoodDetailScreen() {
             <Card>
               <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800' }}>Vitaminas e minerais</Text>
               {MICRO_KEYS.map((k) => row(k, k === 'sodium' ? colors.danger : colors.kcal, micro[k]?.target, micro[k]?.kind ?? 'min'))}
+            </Card>
+          ) : null}
+
+          {tipsFor(food).length ? (
+            <Card>
+              <Text style={{ color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 4 }}>Dicas</Text>
+              {tipsFor(food).map((t) => (
+                <View key={t.id} style={{ marginTop: 10, gap: 4 }}>
+                  <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                    {FOOD_TIP_KIND_LABEL[t.kind]}
+                  </Text>
+                  <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>{t.title}</Text>
+                  <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>{t.text}</Text>
+                  {t.sources.map((src) => (
+                    <LinkText key={src.url} onPress={() => Linking.openURL(src.url)}>
+                      {src.name}
+                    </LinkText>
+                  ))}
+                </View>
+              ))}
             </Card>
           ) : null}
 

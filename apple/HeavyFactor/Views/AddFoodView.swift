@@ -34,6 +34,7 @@ enum AddRoute: Identifiable {
 /// Lista de busca reaproveitada pela aba Adicionar e pelo "+" de cada refeição no Diário.
 struct FoodSearchList: View {
     @Environment(AppStore.self) private var store
+    @Environment(CloudSyncService.self) private var cloud
     @Environment(\.dismiss) private var dismiss
     var date: String
     var meal: Meal
@@ -66,7 +67,7 @@ struct FoodSearchList: View {
                 if let lookingUp {
                     HStack {
                         ProgressView()
-                        Text("Buscando \(lookingUp) na Open Food Facts…").font(.subheadline).fitting(2)
+                        Text("Buscando o produto \(lookingUp)…").font(.subheadline).fitting(2)
                     }
                 }
                 if let message {
@@ -316,8 +317,17 @@ struct FoodSearchList: View {
             offResults = local
             if !local.isEmpty { offQuery = q }
         }
-        // …depois a busca online, para produtos novos que ainda não estão na base embutida.
-        try? await Task.sleep(for: .milliseconds(900))
+        // …depois a base do HeavyFactor (rótulos conferidos e da comunidade), quando o conector está ligado…
+        try? await Task.sleep(for: .milliseconds(500))
+        if Task.isCancelled { return }
+        if let hits = await cloud.catalog(store, "search_food_catalog", ["q": q, "max_results": 30]) {
+            if Task.isCancelled { return }
+            local = FoodCatalog.merge(local: local, online: hits)
+            offResults = local
+            if !local.isEmpty { offQuery = q }
+        }
+        // …e por fim a busca online da Open Food Facts, para produtos novos que ainda não estão nas bases.
+        try? await Task.sleep(for: .milliseconds(400))
         if Task.isCancelled { return }
         offLoading = true
         offFailed = false
@@ -354,11 +364,20 @@ struct FoodSearchList: View {
             }
     }
 
-    /// Código lido: primeiro os alimentos já cadastrados, depois a Open Food Facts, por fim a foto da tabela.
+    /// Código lido: primeiro os alimentos já cadastrados, depois a base do HeavyFactor (com o conector ligado),
+    /// a base embutida, a Open Food Facts e por fim a foto da tabela.
     private func handle(code: String) async {
         message = nil
         if let food = store.food(barcode: code) {
             route = .portion(food)
+            return
+        }
+        lookingUp = code
+        let hit = await cloud.catalog(store, "food_by_barcode", ["code": code])?.first
+        lookingUp = nil
+        if let hit {
+            if hit.status != "verified" { message = "Rótulo enviado por outro usuário, ainda não conferido: compare com a embalagem." }
+            route = .editor(hit.draft, nil, autoCamera: false)
             return
         }
         if let p = await OfflineFoodBase.shared()?.product(barcode: code) {

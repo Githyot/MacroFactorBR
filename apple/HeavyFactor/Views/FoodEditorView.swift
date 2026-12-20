@@ -206,6 +206,9 @@ struct PortionSheet: View {
     /// "g", "ml" ou "lata • 350 ml" (bebidas em ml).
     private var unitLabel: String {
         if portion == .gram || portion.name == "ml" { return portion.name }
+        if portion.name == FoodPortions.wholeFruitName {
+            return "g com casca • \(formatNumber(grams, digits: 0)) g se come"
+        }
         let u = FoodPortions.isLiquid(food) ? "ml" : "g"
         return "\(portion.name) • \(formatNumber(portion.grams, digits: 1)) \(u)"
     }
@@ -227,6 +230,7 @@ struct PortionSheet: View {
                     }
                     impact(n)
                     breakdown(n)
+                    tips
                 }
                 .padding(Layout.margin)
                 .padding(.bottom, 20)
@@ -331,6 +335,31 @@ struct PortionSheet: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Dicas (limpeza, armazenamento, preparo)
+
+    @ViewBuilder
+    private var tips: some View {
+        let list = FoodTips.tips(for: food)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Dicas").font(.title3.bold())
+                ForEach(list) { t in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(t.kindLabel.uppercased(), systemImage: t.symbol)
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(t.title).font(.headline)
+                        Text(t.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        ForEach(t.sources, id: \.url) { src in
+                            if let url = URL(string: src.url) {
+                                Link(src.name, destination: url).font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Detalhamento

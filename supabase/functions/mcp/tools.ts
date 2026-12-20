@@ -23,9 +23,33 @@ export type ToolContext = {
   /** Hora atual em ISO, sem milissegundos (o app de iPhone não lê milissegundos). */
   nowIso: string;
   newId: () => string;
+  /** O que a ferramenta buscou antes na base de alimentos (prefetch), quando há base. */
+  prefetched?: Json;
 };
 
 export class ToolError extends Error {}
+
+/** Um alimento da base do HeavyFactor (tabela food_catalog + rótulos compartilhados, no Supabase). */
+export type CatalogHit = {
+  id: string;
+  source: 'taco' | 'off' | 'heavyfactor' | 'shared';
+  barcode: string | null;
+  name: string;
+  brand: string | null;
+  category: string | null;
+  per100g: Json;
+  serving_grams: number | null;
+  serving_description: string | null;
+  liquid: boolean;
+  status: string;
+};
+
+/** Acesso à base de alimentos (lido com o token do usuário). */
+export type CatalogApi = {
+  search: (query: string, limit: number) => Promise<CatalogHit[]>;
+  byBarcode: (code: string) => Promise<CatalogHit[]>;
+  items: (ids: string[]) => Promise<CatalogHit[]>;
+};
 
 type ToolDef = {
   name: string;
@@ -34,6 +58,8 @@ type ToolDef = {
   inputSchema: Json;
   readOnly: boolean;
   destructive?: boolean;
+  /** Consulta a base de alimentos antes de rodar; o resultado chega em ctx.prefetched. */
+  prefetch?: (args: Json, catalog: CatalogApi) => Promise<Json>;
   run: (state: AppState, args: Json, ctx: ToolContext) => Json;
 };
 
@@ -103,6 +129,96 @@ function allFoods(state: AppState): Record<string, Json> {
   }
   return foods;
 }
+
+// ---------- base de alimentos do HeavyFactor ----------
+
+const CATALOG_SOURCE_LABEL: Record<string, string> = {
+  taco: 'TACO',
+  off: 'Open Food Facts',
+  heavyfactor: 'Rótulo conferido (HeavyFactor)',
+  shared: 'Rótulo enviado por usuários',
+};
+/** Origem gravada no alimento da conta (só valores que os dois apps conhecem). */
+const CATALOG_TO_APP_SOURCE: Record<string, string> = { taco: 'taco', off: 'openfoodfacts', heavyfactor: 'label', shared: 'shared' };
+
+/** Ids da base que ainda não estão na conta (o resto o app já conhece). */
+export function isCatalogId(id: unknown): id is string {
+  return typeof id === 'string' && /^(off|hf|shared)-/.test(id);
+}
+
+/** Todos os food_id citados nos argumentos (food_id, items[].food_id, ingredients[].food_id). */
+export function referencedFoodIds(args: Json): string[] {
+  const out = new Set<string>();
+  const visit = (v: Json) => {
+    if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'food_id' && typeof x === 'string') out.add(x);
+        else visit(x);
+      }
+    }
+  };
+  visit(args);
+  return [...out];
+}
+
+function cleanPer100g(p: Json): Json {
+  const out: Json = {};
+  for (const [k, v] of Object.entries(p ?? {})) if (D.NUTRIENTS.some((n: Json) => n.key === k) && typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  return out;
+}
+
+/** Alimento da base no formato do app desta conta (o mesmo id da base, para não duplicar). */
+export function catalogFoodForState(state: AppState, hit: CatalogHit, nowIso: string): Json {
+  const swift = isSwiftState(state);
+  return {
+    id: hit.id,
+    name: hit.name,
+    ...(hit.brand ? { brand: hit.brand } : {}),
+    ...(hit.barcode ? { barcode: hit.barcode } : {}),
+    source: CATALOG_TO_APP_SOURCE[hit.source] ?? 'manual',
+    kind: 'food',
+    ...(hit.category ? { category: hit.category } : {}),
+    per100g: cleanPer100g(hit.per100g),
+    ...(hit.serving_grams ? { servingGrams: Number(hit.serving_grams) } : {}),
+    ...(hit.serving_description ? { servingDescription: hit.serving_description } : {}),
+    // Campos só do app Expo (o iPhone ignoraria e apagaria no próximo envio).
+    ...(!swift && hit.liquid ? { liquid: true } : {}),
+    ...(!swift && hit.source === 'shared' ? { sharedId: hit.id.replace(/^shared-/, ''), sharedStatus: hit.status } : {}),
+    createdAt: nowIso,
+  };
+}
+
+/** Copia para a conta os alimentos da base citados numa escrita (ex.: log_foods com id off-…). */
+export function adoptCatalogFoods(state: AppState, hits: CatalogHit[], nowIso: string): string[] {
+  const known = allFoods(state);
+  const added: string[] = [];
+  for (const h of hits) {
+    if (known[h.id] || h.status === 'rejected') continue;
+    const food = catalogFoodForState(state, h, nowIso);
+    if (!food.per100g.kcal && food.per100g.kcal !== 0) continue;
+    state.customFoods = { ...(state.customFoods ?? {}), [food.id]: food };
+    added.push(food.id);
+  }
+  return added;
+}
+
+function catalogOut(h: CatalogHit) {
+  return {
+    id: h.id,
+    name: h.name,
+    brand: h.brand ?? undefined,
+    barcode: h.barcode ?? undefined,
+    source: CATALOG_SOURCE_LABEL[h.source] ?? h.source,
+    ...(h.source === 'shared' && h.status !== 'verified' ? { note: 'Rótulo ainda não conferido por outros usuários: confira com a embalagem.' } : {}),
+    per100g: { ...macros(h.per100g ?? {}), sodium_mg: r0(h.per100g?.sodium) },
+    ...(macroKcalCheck(h.per100g ?? {}).warning ? { warning: macroKcalCheck(h.per100g ?? {}).warning } : {}),
+    serving: h.serving_grams ? { grams: Number(h.serving_grams), description: h.serving_description ?? undefined } : undefined,
+    liquid: h.liquid || undefined,
+  };
+}
+
+const CATALOG_DOWN = 'A base de alimentos do HeavyFactor não respondeu agora; mostrei só os alimentos da conta.';
 
 function entriesByDate(state: AppState): Record<string, Json[]> {
   const out: Record<string, Json[]> = {};
@@ -653,7 +769,7 @@ const TOOLS: ToolDef[] = [
     name: 'search_foods',
     title: 'Buscar alimentos',
     description:
-      'Busca na base do app (Tabela TACO completa, suplementos e alimentos que o usuário cadastrou ou escaneou), com sinônimos regionais. Devolve id e valores por 100 g, e se o alimento pode ser corrigido (editable). Use o id em log_foods ou update_food.',
+      'Busca primeiro nos alimentos da conta (Tabela TACO completa, suplementos e o que o usuário cadastrou ou escaneou, com sinônimos regionais) e depois na base de alimentos do HeavyFactor (produtos vendidos no Brasil com código de barras, do Open Food Facts, e rótulos conferidos), em from_catalog. Devolve id e valores por 100 g; o id de qualquer lista serve em log_foods, save_saved_meal, save_recipe e set_favorite (alimento da base é copiado para a conta ao usar). editable indica se dá para corrigir com update_food. Para um código de barras use lookup_barcode.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', minLength: 2 }, limit: { type: 'integer', minimum: 1, maximum: 30, default: 10 } },
@@ -661,8 +777,18 @@ const TOOLS: ToolDef[] = [
       additionalProperties: false,
     },
     readOnly: true,
-    run: (state, args) => {
-      const found = D.searchFoods(Object.values(allFoods(state)), String(args.query)).slice(0, args.limit ?? 10);
+    prefetch: (args, catalog) => catalog.search(String(args.query ?? ''), Math.min(Number(args.limit ?? 10), 30)),
+    run: (state, args, ctx) => {
+      const limit = args.limit ?? 10;
+      const local = Object.values(allFoods(state));
+      const found = D.searchFoods(local, String(args.query)).slice(0, limit);
+      const knownIds = new Set(local.map((f: Json) => f.id));
+      const knownCodes = new Set(local.filter((f: Json) => f.barcode && !f.archived).map((f: Json) => String(f.barcode).replace(/^0+/, '')));
+      const hits = (ctx.prefetched ?? []) as CatalogHit[];
+      const fromCatalog = hits
+        .filter((h) => !knownIds.has(h.id) && !(h.barcode && knownCodes.has(h.barcode.replace(/^0+/, ''))))
+        .slice(0, limit)
+        .map(catalogOut);
       return {
         foods: found.map((f: Json) => ({
           id: f.id,
@@ -674,6 +800,63 @@ const TOOLS: ToolDef[] = [
           ...(macroKcalCheck(f.per100g).warning ? { warning: macroKcalCheck(f.per100g).warning } : {}),
           serving: f.servingGrams ? { grams: f.servingGrams, description: f.servingDescription } : undefined,
         })),
+        from_catalog: fromCatalog,
+        ...(ctx.prefetched === undefined ? { note: CATALOG_DOWN } : {}),
+      };
+    },
+  },
+  {
+    name: 'lookup_barcode',
+    title: 'Buscar pelo código de barras',
+    description:
+      'Procura um produto pelo código de barras (EAN-13, EAN-8 ou UPC): primeiro nos alimentos da conta, depois na base do HeavyFactor (rótulos conferidos por usuários, Open Food Facts do Brasil). Devolve o id para log_foods. Se não achar, peça a tabela nutricional e use create_food com o barcode.',
+    inputSchema: {
+      type: 'object',
+      properties: { barcode: { type: 'string', pattern: '^[0-9 ]{6,20}$' } },
+      required: ['barcode'],
+      additionalProperties: false,
+    },
+    readOnly: true,
+    prefetch: (args, catalog) => catalog.byBarcode(String(args.barcode ?? '').replace(/\D/g, '')),
+    run: (state, args, ctx) => {
+      const code = String(args.barcode).replace(/\D/g, '');
+      if (code.length < 6 || code.length > 14) throw new ToolError('Código de barras inválido (6 a 14 dígitos).');
+      const key = code.replace(/^0+/, '');
+      const mine = (Object.values(state.customFoods ?? {}) as Json[]).find((f) => f.barcode && !f.archived && String(f.barcode).replace(/^0+/, '') === key);
+      if (mine) {
+        return { found: true, where: 'conta', food: { id: mine.id, name: mine.name, brand: mine.brand, per100g: { ...macros(mine.per100g), sodium_mg: r0(mine.per100g.sodium) }, editable: true, serving: mine.servingGrams ? { grams: mine.servingGrams, description: mine.servingDescription } : undefined } };
+      }
+      if (ctx.prefetched === undefined) return { found: false, note: 'A base de alimentos do HeavyFactor não respondeu agora. Tente de novo ou cadastre com create_food.' };
+      const hits = ctx.prefetched as CatalogHit[];
+      if (!hits.length) return { found: false, barcode: code, next: 'Peça a foto da tabela nutricional e cadastre com create_food, informando o barcode.' };
+      return { found: true, where: 'base HeavyFactor', food: catalogOut(hits[0]), ...(hits.length > 1 ? { others: hits.slice(1).map(catalogOut) } : {}) };
+    },
+  },
+  {
+    name: 'get_food_tips',
+    title: 'Dicas do alimento',
+    description:
+      'Dicas de limpeza, armazenamento e preparo que o app mostra na tela do alimento (frutas, verduras e legumes, arroz e arsênio, casca da maçã, feijão sem gases e bem cozido, batata verde, mandioca), cada uma com fonte. Informe food_id (de search_foods ou lookup_barcode) ou só o nome. Use estas dicas, com as fontes, em vez de recomendar cortar alimentos sem evidência.',
+    inputSchema: {
+      type: 'object',
+      properties: { food_id: { type: 'string' }, name: { type: 'string', minLength: 2, maxLength: 120 } },
+      additionalProperties: false,
+    },
+    readOnly: true,
+    prefetch: (args, catalog) => (isCatalogId(args.food_id) ? catalog.items([args.food_id]) : Promise.resolve([])),
+    run: (state, args, ctx) => {
+      let food: Json = args.food_id ? allFoods(state)[args.food_id] : undefined;
+      if (!food && args.food_id) {
+        const hit = ((ctx.prefetched ?? []) as CatalogHit[]).find((h) => h.id === args.food_id);
+        if (hit) food = { name: hit.name, category: hit.category ?? undefined, kind: 'food' };
+      }
+      if (!food && args.name) food = { name: String(args.name), kind: 'food' };
+      if (!food) throw new ToolError('Informe food_id (de search_foods) ou name.');
+      const tips = D.tipsFor(food) as Json[];
+      return {
+        food: food.name,
+        tips: tips.map((t) => ({ kind: D.FOOD_TIP_KIND_LABEL[t.kind], title: t.title, text: t.text, sources: t.sources })),
+        ...(tips.length ? {} : { note: 'O app não tem dicas específicas para este alimento.' }),
       };
     },
   },
@@ -734,6 +917,10 @@ const TOOLS: ToolDef[] = [
                 additionalProperties: false,
               },
               grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+              weighed_whole: {
+                type: 'boolean',
+                description: 'Fruta pesada inteira, com casca (banana, laranja, abacaxi, melancia…): grams é o peso com casca e o app desconta a parte que não se come, como a opção "g com casca" do app.',
+              },
               note: { type: 'string', maxLength: 60, description: 'Como foi medido, ex.: "2 conchas"' },
             },
             required: ['grams'],
@@ -756,7 +943,7 @@ const TOOLS: ToolDef[] = [
       for (const item of args.items as Json[]) {
         if (!(item.grams > 0 && item.grams <= 5000)) throw new ToolError('Gramas devem estar entre 0 e 5000.');
         let food = item.food_id ? foods[item.food_id] : undefined;
-        if (item.food_id && !food) throw new ToolError(`Alimento ${item.food_id} não existe. Use search_foods ou informe name e per100g.`);
+        if (item.food_id && !food) throw new ToolError(`Alimento ${item.food_id} não existe. Use search_foods ou lookup_barcode, ou informe name e per100g.`);
         if (!food) {
           if (!item.name || !item.per100g) throw new ToolError('Cada item precisa de food_id, ou de name e per100g.');
           const p = item.per100g;
@@ -772,10 +959,21 @@ const TOOLS: ToolDef[] = [
           customFoods[food.id] = food;
           foods[food.id] = food;
         }
-        const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams: item.grams, ...(item.note ? { note: String(item.note) } : {}) };
+        let grams = item.grams;
+        let whole: Json = {};
+        if (item.weighed_whole) {
+          const f = D.edibleFraction(food);
+          if (!f) throw new ToolError(`${food.name} não tem a opção de peso com casca (só frutas frescas como banana, laranja, abacaxi e melancia).`);
+          grams = Math.round(item.grams * f * 10) / 10;
+          // iPhone: mesma medida da tela de porção; Expo: anotação no lançamento.
+          whole = isSwiftState(state)
+            ? { portion: D.WHOLE_FRUIT_LABEL, quantity: item.grams }
+            : { note: item.note ? String(item.note) : `${item.grams} ${D.WHOLE_FRUIT_LABEL}` };
+        }
+        const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams, ...(item.note ? { note: String(item.note) } : {}), ...whole };
         newEntries.push(entry);
         const check = item.per100g ? macroKcalCheck(food.per100g) : undefined;
-        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
+        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...(item.weighed_whole ? { weighed_with_peel: item.grams } : {}), ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
       }
       state.customFoods = customFoods;
       state.entries = [...(state.entries ?? []), ...newEntries];

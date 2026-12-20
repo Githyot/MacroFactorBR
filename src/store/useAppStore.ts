@@ -94,7 +94,8 @@ export type PersistedState = {
 
 type Actions = {
   saveProfile: (p: Profile) => void;
-  addFood: (f: Omit<Food, 'id' | 'createdAt'>) => Food;
+  /** Com id (ex.: alimento da base off-…), usa o mesmo id; sem id, cria um novo. */
+  addFood: (f: Omit<Food, 'id' | 'createdAt'> & { id?: string }) => Food;
   updateFood: (f: Food) => void;
   deleteFood: (id: string) => void;
   addEntry: (e: { date: string; meal: Meal; foodId: string; grams: number; note?: string }) => void;
@@ -168,7 +169,7 @@ export const useAppStore = create<PersistedState & Actions>()(
         saveProfile: (profile) => set({ profile }),
 
         addFood: (f) => {
-          const food: Food = { ...f, id: newId(), createdAt: new Date().toISOString() };
+          const food: Food = { ...f, id: f.id ?? newId(), createdAt: new Date().toISOString() };
           set({ customFoods: { ...get().customFoods, [food.id]: food } });
           return food;
         },

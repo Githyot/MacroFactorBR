@@ -2,6 +2,7 @@
 // TypeScript, para as duas versões usarem os mesmos alimentos, exercícios, programas e suplementos.
 // Uso (na raiz do repositório): npx tsx scripts/export-taco-swift.ts
 import { writeFileSync } from 'node:fs';
+import { FOOD_TIPS } from '../src/data/foodTips';
 import { TACO_FOODS } from '../src/data/taco';
 import { SUPPLEMENT_PRESETS } from '../src/domain/supplements';
 import { EXERCISES } from '../src/domain/workout/exercises';
@@ -15,4 +16,5 @@ write('taco.json', TACO_FOODS.map(({ createdAt: _c, ...f }) => f));
 write('exercises.json', EXERCISES.map((e) => ({ ...e, frames: exerciseFrames(e.id) })));
 write('programs.json', PROGRAMS);
 write('supplement-presets.json', SUPPLEMENT_PRESETS);
-console.log(`${TACO_FOODS.length} alimentos, ${EXERCISES.length} exercícios, ${PROGRAMS.length} programas, ${SUPPLEMENT_PRESETS.length} suplementos`);
+write('food-tips.json', FOOD_TIPS);
+console.log(`${TACO_FOODS.length} alimentos, ${FOOD_TIPS.length} dicas, ${EXERCISES.length} exercícios, ${PROGRAMS.length} programas, ${SUPPLEMENT_PRESETS.length} suplementos`);

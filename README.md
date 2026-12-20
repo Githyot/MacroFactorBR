@@ -104,6 +104,8 @@ Na web, o OCR usa Tesseract.js e a voz usa o reconhecimento de fala do navegador
    ```
 3. Em Authentication › Providers, deixe o login por e-mail ativo. No template "Magic Link", inclua `{{ .Token }}` para o e-mail trazer o código de 6 dígitos.
 
+A base de alimentos do HeavyFactor (tabela `food_catalog`) junta a TACO, os produtos vendidos no Brasil do Open Food Facts (limpos: kcal que fecham com os macros, um produto por código de barras) e rótulos conferidos à mão em `scripts/foods/heavyfactor.csv`. A ação "Base de alimentos" monta e grava a base (`scripts/foods/build_catalog.py` e `load_catalog.py`); ela roda sozinha depois da atualização mensal do Open Food Facts. Bases que proíbem guardar os dados (como a do FatSecret) não entram.
+
 O banco tem as tabelas do estado do usuário (sincronização), da base compartilhada de alimentos (um produto vira "conferido" com 2 confirmações), dos relatórios de erro e do uso da IA, todas com RLS. A função `ai` usa o Claude e nunca expõe a chave no app. Cada ação tem limite diário (grátis/Pro): foto 3/60, tabela 30/200, texto 40/300, coach 5/30.
 
 ## Conector para o Claude
@@ -145,6 +147,9 @@ Este é um projeto independente, sem vínculo com MacroFactor, Hevy ou qualquer 
 - Tabela Brasileira de Composição de Alimentos (TACO), 4ª edição, NEPA/UNICAMP. Dados em CSV via [raulfdm/taco-api](https://github.com/raulfdm/taco-api) (MIT).
 - Produtos industrializados via [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
 - Produtos vendidos no Brasil da [Open Food Facts](https://world.openfoodfacts.org) (© colaboradores da Open Food Facts, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), recortados por `scripts/off/build_br.py` e levados dentro do app iPhone para busca e código de barras sem internet (`apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/off-br.tsv.gz`). Para atualizar: rodar o fluxo "Base Open Food Facts (Brasil)" e copiar o arquivo da branch `off-data`.
+- Base de alimentos do HeavyFactor (`food_catalog` no Supabase): derivada da TACO e da Open Food Facts; a parte que vem da Open Food Facts segue sob a [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- Fração comestível das frutas pesadas com casca: FAO, Food Composition Table for Use in East Asia; maçã e abacaxi: USDA ERS.
+- Dicas de limpeza, armazenamento e preparo (`src/data/foodTips.ts`): ANVISA, Embrapa, FDA, EFSA, Health Canada, University of Minnesota Extension e estudos citados em cada dica.
 - Animações dos exercícios: motor próprio do app (scripts/motions).
 
 ## Licença

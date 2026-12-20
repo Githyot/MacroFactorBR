@@ -9,6 +9,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 
 import { createHandler } from './server.ts';
+import type { CatalogHit } from './tools.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
@@ -26,6 +27,20 @@ const handler = createHandler({
   resourceUrl,
   authorizationServer: `${url}/auth/v1`,
   timeZone: Deno.env.get('APP_TIMEZONE') ?? 'America/Sao_Paulo',
+  // Base de alimentos (migration 0003): funções do banco, lidas com o token do usuário.
+  catalog: (token) => {
+    const db = userClient(token);
+    const rpc = async (fn: string, params: Record<string, unknown>) => {
+      const { data, error } = await db.rpc(fn, params);
+      if (error) throw error;
+      return (data ?? []) as CatalogHit[];
+    };
+    return {
+      search: (query, limit) => rpc('search_food_catalog', { q: query, max_results: limit }),
+      byBarcode: (code) => rpc('food_by_barcode', { code }),
+      items: (ids) => rpc('food_catalog_items', { ids }),
+    };
+  },
   authenticate: async (token) => {
     const { data, error } = await userClient(token).auth.getUser(token);
     return error || !data.user ? null : { userId: data.user.id };

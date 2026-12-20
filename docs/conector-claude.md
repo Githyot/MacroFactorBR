@@ -14,8 +14,10 @@ O que o Claude consegue fazer:
 | `get_workouts` | Treinos com séries, cargas, volume e séries por grupo muscular |
 | `get_exercise_history` | Evolução de um exercício: melhor série, 1RM estimado, recordes |
 | `get_routines`, `get_supplements` | Rotinas de treino e protocolo de suplementação |
-| `search_foods`, `search_exercises` | Busca na TACO, nos seus alimentos e na biblioteca de exercícios |
-| `log_foods` | Registra uma refeição (e cadastra o alimento se ele não existir) |
+| `search_foods`, `search_exercises` | Busca nos seus alimentos, na TACO e na base de alimentos do HeavyFactor (produtos do Brasil com código de barras), e na biblioteca de exercícios |
+| `lookup_barcode` | Acha um produto pelo código de barras (seus alimentos, rótulos da comunidade e Open Food Facts) |
+| `get_food_tips` | Dicas de limpeza, armazenamento e preparo do alimento, com fonte |
+| `log_foods` | Registra uma refeição (e cadastra o alimento se ele não existir; alimento da base é copiado para a conta; fruta pode ser pesada com casca) |
 | `delete_diary_entries` | Apaga lançamentos do diário |
 | `log_weight` | Registra uma pesagem |
 | `update_goals` | Muda objetivo, proteína por kg, atividade e outros parâmetros das metas |

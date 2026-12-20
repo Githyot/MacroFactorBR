@@ -213,6 +213,21 @@ final class CloudSyncService {
 
     // MARK: - Rede
 
+    // MARK: - Base de alimentos do HeavyFactor
+
+    /// Consulta a base de alimentos (funções do banco). nil = conector desligado, sem internet ou erro:
+    /// quem chama segue com a base embutida e a Open Food Facts.
+    func catalog(_ store: AppStore, _ function: String, _ params: [String: Any]) async -> [CatalogHit]? {
+        let c = store.state.cloud
+        guard c.enabled, !c.projectURL.isEmpty, !c.anonKey.isEmpty else { return nil }
+        do {
+            let data = try await call(store, "rest/v1/rpc/\(function)", method: "POST", json: params, timeout: 8)
+            return try FoodCatalog.decode(data)
+        } catch {
+            return nil
+        }
+    }
+
     private func silently(_ work: () -> Void) {
         applying = true
         work()
@@ -220,10 +235,11 @@ final class CloudSyncService {
     }
 
     private func call(_ store: AppStore, _ path: String, method: String, json: Any? = nil, body: Data? = nil,
-                      auth: Bool = true, prefer: String? = nil, retry: Bool = true) async throws -> Data {
+                      auth: Bool = true, prefer: String? = nil, retry: Bool = true,
+                      timeout: TimeInterval = 30) async throws -> Data {
         let c = store.state.cloud
         guard let url = URL(string: "\(c.projectURL)/\(path)") else { throw CloudError.message("Endereço do projeto inválido.") }
-        var req = URLRequest(url: url, timeoutInterval: 30)
+        var req = URLRequest(url: url, timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue(c.anonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -235,7 +251,8 @@ final class CloudSyncService {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         if code == 401, auth, retry {
             accessToken = nil
-            return try await call(store, path, method: method, json: json, body: body, auth: auth, prefer: prefer, retry: false)
+            return try await call(store, path, method: method, json: json, body: body, auth: auth, prefer: prefer, retry: false,
+                                  timeout: timeout)
         }
         guard (200..<300).contains(code) else { throw CloudError.server(code, data) }
         return data

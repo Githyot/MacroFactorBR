@@ -3,6 +3,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import { createHandler, Deps, metadataUrl } from './server.ts';
+import type { CatalogApi, CatalogHit } from './tools.ts';
 
 const RESOURCE = 'https://ref.supabase.co/functions/v1/mcp';
 const NOW = new Date('2026-12-18T15:00:00Z'); // 12h em São Paulo
@@ -55,7 +56,7 @@ function expoState() {
   };
 }
 
-function setup(initial: Record<string, unknown> | null = expoState()) {
+function setup(initial: Record<string, unknown> | null = expoState(), catalog?: CatalogApi) {
   let row = initial ? { data: structuredClone(initial), updatedAt: '2026-12-18T10:00:00.000000+00:00' } : null;
   let saves = 0;
   let ids = 0;
@@ -72,6 +73,7 @@ function setup(initial: Record<string, unknown> | null = expoState()) {
     },
     now: () => NOW,
     newId: () => `id${++ids}`,
+    catalog: catalog ? () => catalog : undefined,
   };
   const handle = createHandler(deps);
   const rpc = async (method: string, params: unknown = {}, token = 'bom') => {
@@ -430,4 +432,147 @@ Deno.test('água: soma ao dia, meta com dia de treino e só no iPhone', async ()
   await call('log_water', { set_total_ml: 0 });
   assertEquals((row()!.data as any).waterLog, {});
   assertEquals((await setup().call('log_water', { ml: 200 })).isError, true);
+});
+
+// ---------- base de alimentos do HeavyFactor ----------
+
+const LEITE: CatalogHit = {
+  id: 'off-7898080640611', source: 'off', barcode: '7898080640611', name: 'Leite UHT integral', brand: 'Italac', category: null,
+  per100g: { kcal: 59, protein: 3.1, carbs: 4.8, fat: 3, sodium: 55, inventado: 9 }, serving_grams: 200, serving_description: '1 copo (200 ml)', liquid: true, status: 'verified',
+};
+const WHEY_ROTULO: CatalogHit = {
+  id: 'shared-6f1c', source: 'shared', barcode: '0789100000001', name: 'Whey Isolado', brand: 'Marca Y', category: null,
+  per100g: { kcal: 390, protein: 90, carbs: 6.7, fat: 0 }, serving_grams: 30, serving_description: null, liquid: false, status: 'pending',
+};
+const ARROZ_TACO: CatalogHit = {
+  id: 'taco-3', source: 'taco', barcode: null, name: 'Arroz, tipo 1, cozido', brand: null, category: 'Cereais e derivados',
+  per100g: { kcal: 128, protein: 2.5, carbs: 28.1, fat: 0.2 }, serving_grams: null, serving_description: null, liquid: false, status: 'verified',
+};
+
+function fakeCatalog(hits: CatalogHit[] = [LEITE, WHEY_ROTULO, ARROZ_TACO]) {
+  const calls: string[] = [];
+  const api: CatalogApi = {
+    search: (q) => {
+      calls.push(`search:${q}`);
+      return Promise.resolve(hits);
+    },
+    byBarcode: (code) => {
+      calls.push(`barcode:${code}`);
+      return Promise.resolve(hits.filter((h) => h.barcode && h.barcode.replace(/^0+/, '') === code.replace(/^0+/, '')));
+    },
+    items: (ids) => {
+      calls.push(`items:${ids.join(',')}`);
+      return Promise.resolve(hits.filter((h) => ids.includes(h.id)));
+    },
+  };
+  return { api, calls };
+}
+
+Deno.test('search_foods junta a conta e a base, sem repetir o que a conta já tem', async () => {
+  const st: any = expoState();
+  st.customFoods['meu-leite'] = { id: 'meu-leite', name: 'Leite', barcode: '7898080640611', source: 'label', per100g: { kcal: 60, protein: 3, carbs: 5, fat: 3 }, createdAt: '2026-12-01T00:00:00.000Z' };
+  const { api } = fakeCatalog();
+  const { call } = setup(st, api);
+  const r = (await call('search_foods', { query: 'leite' })).structuredContent;
+  assert(r.foods.length > 0);
+  const ids = r.from_catalog.map((f: any) => f.id);
+  // leite já cadastrado pelo código de barras e arroz da TACO (já no app) ficam fora
+  assertEquals(ids, ['shared-6f1c']);
+  assertEquals(r.from_catalog[0].source, 'Rótulo enviado por usuários');
+  assert(r.from_catalog[0].note);
+  assertEquals(r.note, undefined);
+});
+
+Deno.test('search_foods segue sem a base quando ela falha', async () => {
+  const api: CatalogApi = { search: () => Promise.reject(new Error('fora')), byBarcode: () => Promise.reject(new Error('fora')), items: () => Promise.resolve([]) };
+  const r = (await setup(expoState(), api).call('search_foods', { query: 'whey' })).structuredContent;
+  assertEquals(r.from_catalog, []);
+  assert(r.note.includes('não respondeu'));
+  assert(r.foods.some((f: any) => f.id === 'meu-whey'));
+});
+
+Deno.test('lookup_barcode: conta primeiro, depois a base (com ou sem zero na frente)', async () => {
+  const st: any = expoState();
+  st.customFoods['meu-whey'].barcode = '7891234567895';
+  const { api, calls } = fakeCatalog();
+  const { call } = setup(st, api);
+  const mine = (await call('lookup_barcode', { barcode: '7891234567895' })).structuredContent;
+  assertEquals([mine.where, mine.food.id], ['conta', 'meu-whey']);
+  const leite = (await call('lookup_barcode', { barcode: '07898080640611' })).structuredContent;
+  assertEquals([leite.found, leite.food.id, leite.food.serving.grams], [true, 'off-7898080640611', 200]);
+  const none = (await call('lookup_barcode', { barcode: '7890000000000' })).structuredContent;
+  assertEquals(none.found, false);
+  assert(none.next.includes('create_food'));
+  assert(calls.includes('barcode:07898080640611'));
+});
+
+Deno.test('log_foods com alimento da base copia para a conta no formato Expo', async () => {
+  const { api, calls } = fakeCatalog();
+  const { call, row } = setup(expoState(), api);
+  const r = await call('log_foods', { meal: 'breakfast', items: [{ food_id: 'off-7898080640611', grams: 200 }, { food_id: 'meu-whey', grams: 30 }] });
+  assertEquals(r.isError, false);
+  assertEquals(r.structuredContent.added[0].kcal, 118);
+  assertEquals(calls, ['items:off-7898080640611']);
+  const data = row()!.data as any;
+  const f = data.customFoods['off-7898080640611'];
+  assertEquals(f.source, 'openfoodfacts');
+  assertEquals(f.liquid, true);
+  assertEquals(f.servingGrams, 200);
+  assertEquals(f.per100g, { kcal: 59, protein: 3.1, carbs: 4.8, fat: 3, sodium: 55 }); // chave desconhecida some
+  assert(data.entries.some((e: any) => e.foodId === 'off-7898080640611' && e.grams === 200));
+  // segunda vez já está na conta: não busca de novo
+  await call('log_foods', { meal: 'lunch', items: [{ food_id: 'off-7898080640611', grams: 100 }] });
+  assertEquals(calls.length, 1);
+});
+
+Deno.test('alimento da base no formato do iPhone: sem campos do Expo, data sem milissegundos', async () => {
+  const { api } = fakeCatalog();
+  const { call, row } = setup(swiftState(), api);
+  const r = await call('save_saved_meal', { name: 'Café', items: [{ food_id: 'off-7898080640611', grams: 200 }, { food_id: 'shared-6f1c', grams: 30 }] });
+  assertEquals(r.isError, false);
+  const data = row()!.data as any;
+  const leite = data.customFoods['off-7898080640611'];
+  assertEquals([leite.source, leite.liquid, leite.createdAt], ['openfoodfacts', undefined, '2026-12-18T15:00:00Z']);
+  const whey = data.customFoods['shared-6f1c'];
+  assertEquals([whey.source, whey.sharedId], ['shared', undefined]);
+  assertEquals((await call('set_favorite', { food_id: 'shared-6f1c', favorite: true })).isError, false);
+});
+
+Deno.test('id da base que não existe continua dando erro e não grava', async () => {
+  const { api } = fakeCatalog();
+  const s = setup(expoState(), api);
+  const r = await s.call('log_foods', { meal: 'lunch', items: [{ food_id: 'off-000', grams: 100 }] });
+  assertEquals(r.isError, true);
+  assertEquals(s.saves(), 0);
+});
+
+Deno.test('log_foods com fruta pesada inteira desconta a casca nos dois formatos', async () => {
+  const { TACO_FOODS } = await import('./domain.generated.js');
+  const banana = TACO_FOODS.find((f: any) => f.name === 'Banana, prata, crua')!.id;
+  const expo = setup();
+  const r = (await expo.call('log_foods', { meal: 'snack', items: [{ food_id: banana, grams: 100, weighed_whole: true }] })).structuredContent;
+  assertEquals([r.added[0].grams, r.added[0].weighed_with_peel], [71, 100]);
+  const e = (expo.row()!.data as any).entries.at(-1);
+  assertEquals([e.grams, e.note], [71, '100 g com casca (pesei inteira)']);
+  const sw = setup(swiftState());
+  await sw.call('log_foods', { meal: 'snack', items: [{ food_id: banana, grams: 150, weighed_whole: true }] });
+  const e2 = (sw.row()!.data as any).entries.at(-1);
+  assertEquals([e2.grams, e2.portion, e2.quantity], [106.5, 'g com casca (pesei inteira)', 150]);
+  const bad = await expo.call('log_foods', { meal: 'snack', items: [{ food_id: 'meu-whey', grams: 30, weighed_whole: true }] });
+  assertEquals(bad.isError, true);
+});
+
+Deno.test('get_food_tips: dicas com fonte pelo id, pela base ou pelo nome', async () => {
+  const { TACO_FOODS } = await import('./domain.generated.js');
+  const feijao = TACO_FOODS.find((f: any) => f.name === 'Feijão, carioca, cru')!.id;
+  const { api } = fakeCatalog([{ ...LEITE, id: 'off-1', name: 'Arroz integral Tio João', category: null }]);
+  const { call } = setup(expoState(), api);
+  const r = (await call('get_food_tips', { food_id: feijao })).structuredContent;
+  assertEquals(r.tips.map((t: any) => t.title), ['Feijão sem gases: molho de 8 horas', 'Nunca cru ou mal cozido']);
+  assert(r.tips[0].sources[0].url.startsWith('https://'));
+  const off = (await call('get_food_tips', { food_id: 'off-1' })).structuredContent;
+  assertEquals(off.tips[0].kind, 'Preparo');
+  const maca = (await call('get_food_tips', { name: 'maçã gala' })).structuredContent;
+  assert(maca.tips.some((t: any) => t.title === 'Pode comer a casca'));
+  assert((await call('get_food_tips', { name: 'whey' })).structuredContent.note);
 });

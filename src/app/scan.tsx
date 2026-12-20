@@ -5,7 +5,9 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import { Button, Card, colors, Field, Muted, styles, Title, useTheme } from '../components/ui';
 import { isValidGtin, Meal } from '../domain/foods';
+import { catalogHitToFood } from '../domain/foodCatalog';
 import { fetchOffProduct } from '../domain/openFoodFacts';
+import { catalogByBarcode } from '../services/foodCatalog';
 import { findSharedByBarcode, sharedToFood } from '../services/sharedFoods';
 import { findFoodByBarcode, useAllFoods, useAppStore } from '../store/useAppStore';
 
@@ -32,20 +34,28 @@ export default function ScanScreen() {
         return;
       }
       setStatus('Procurando o produto…');
-      // 2) Base compartilhada pelos usuários do app (rótulos brasileiros lidos por foto)
-      const shared = await findSharedByBarcode(code).catch(() => undefined);
+      // 2) Base de alimentos do HeavyFactor (rótulos conferidos, Open Food Facts do Brasil e rótulos dos usuários)
+      const hits = await catalogByBarcode(code).catch(() => undefined);
+      const hit = hits?.find((h) => h.status !== 'rejected');
+      if (hit) {
+        const food = addFood(catalogHitToFood(hit));
+        router.replace({ pathname: '/food/[id]', params: { id: food.id, ...mealParam } });
+        return;
+      }
+      // 3) Sem a base (sem conta ou sem internet): base compartilhada pelos usuários do app (rótulos brasileiros lidos por foto)
+      const shared = hits ? undefined : await findSharedByBarcode(code).catch(() => undefined);
       if (shared && shared.status !== 'rejected') {
         const food = addFood(sharedToFood(shared));
         router.replace({ pathname: '/food/[id]', params: { id: food.id, ...mealParam } });
         return;
       }
-      // 3) Base aberta Open Food Facts (você revisa antes de salvar)
+      // 4) Base aberta Open Food Facts (você revisa antes de salvar)
       const draft = await fetchOffProduct(code).catch(() => undefined);
       if (draft) {
         router.replace({ pathname: '/food/new', params: { barcode: code, draft: JSON.stringify(draft), ...mealParam } });
         return;
       }
-      // 4) Produto novo: fotografe a tabela nutricional e o app preenche tudo
+      // 5) Produto novo: fotografe a tabela nutricional e o app preenche tudo
       router.replace({ pathname: '/food/new', params: { barcode: code, ocr: '1', ...mealParam } });
     } finally {
       busy.current = false;

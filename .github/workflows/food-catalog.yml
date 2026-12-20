@@ -1,0 +1,76 @@
+name: Base de alimentos
+
+# Monta a base de alimentos do HeavyFactor (TACO + Open Food Facts do Brasil + rótulos conferidos)
+# e grava na tabela public.food_catalog do Supabase. Roda:
+#   - à mão (Actions › Base de alimentos › Run workflow);
+#   - quando muda scripts/foods na main (ex.: rótulo novo em heavyfactor.csv);
+#   - depois da ação "Base Open Food Facts (Brasil)" (produtos atualizados);
+#   - depois da ação "Supabase", só se a tabela ainda estiver vazia (primeira carga).
+# Precisa dos mesmos secret/variável da ação Supabase: SUPABASE_ACCESS_TOKEN e SUPABASE_PROJECT_REF.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/foods/**', '.github/workflows/food-catalog.yml']
+  workflow_run:
+    workflows: ['Supabase', 'Base Open Food Facts (Brasil)']
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  load:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      TRIGGER: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name || github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Confere a configuração e a tabela
+        id: check
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ]; then
+            echo "::error::Defina o secret SUPABASE_ACCESS_TOKEN e a variável SUPABASE_PROJECT_REF."
+            exit 1
+          fi
+          body='{"query":"select count(*)::int as n from public.food_catalog","read_only":true}'
+          out=$(curl -sS -w '\n%{http_code}' -X POST "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H 'Content-Type: application/json' -d "$body")
+          status=$(tail -n1 <<<"$out"); json=$(sed '$d' <<<"$out")
+          if [ "${status:0:1}" != "2" ]; then
+            echo "::notice::A tabela food_catalog ainda não existe (a ação Supabase aplica a migration e chama esta de novo)."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n=$(jq -r '.[0].n' <<<"$json")
+          echo "alimentos na base agora: $n"
+          if [ "$TRIGGER" = "Supabase" ] && [ "$n" -gt 0 ]; then
+            echo "Base já carregada; nada a fazer depois do deploy."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - name: Produtos do Brasil (Open Food Facts)
+        if: steps.check.outputs.run == 'true'
+        run: |
+          if git fetch --depth=1 origin off-data && git show FETCH_HEAD:off-br.tsv.gz > /tmp/off-br.tsv.gz; then
+            echo "usando a branch off-data"
+          else
+            echo "::warning::Branch off-data indisponível; usando a cópia do app de iPhone."
+            cp apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/off-br.tsv.gz /tmp/off-br.tsv.gz
+          fi
+      - name: Montar a base
+        if: steps.check.outputs.run == 'true'
+        run: |
+          python3 scripts/foods/build_catalog.py \
+            --taco apple/HeavyFactorCore/Sources/HeavyFactorCore/Resources/taco.json \
+            --off /tmp/off-br.tsv.gz --curated scripts/foods/heavyfactor.csv --out /tmp/catalog.jsonl \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Gravar no Supabase
+        if: steps.check.outputs.run == 'true'
+        run: python3 scripts/foods/load_catalog.py /tmp/catalog.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
