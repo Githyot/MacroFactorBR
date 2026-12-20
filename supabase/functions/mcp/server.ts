@@ -82,7 +82,13 @@ export function createHandler(deps: Deps) {
     // Consultas à base de alimentos ficam fora do laço de gravação (não mudam entre tentativas).
     // Se a base falhar, a ferramenta segue só com os alimentos da conta (prefetched fica undefined).
     let prefetched: unknown;
-    if (tool.prefetch && catalog) prefetched = await tool.prefetch(args ?? {}, catalog).catch(() => undefined);
+    if (tool.prefetch && catalog) {
+      prefetched = await tool.prefetch(args ?? {}, catalog).catch((e) => {
+        // Aparece nos logs da função; a ferramenta segue com os alimentos da conta.
+        console.error(`base de alimentos falhou em ${name}:`, e?.message ?? e);
+        return undefined;
+      });
+    }
     // Escrita que cita alimento da base (off-…, hf-…, shared-…) que a conta ainda não tem:
     // busca uma vez para copiar para a conta.
     let adopt: CatalogHit[] | undefined;
@@ -101,7 +107,10 @@ export function createHandler(deps: Deps) {
       const ctx: ToolContext = { today: todayIn(timeZone, d), timeZone, nowIso: d.toISOString().replace(/\.\d{3}Z$/, 'Z'), newId, prefetched };
       const state = structuredClone(stored.data);
       const missing = cited.filter((id) => !state.customFoods?.[id]);
-      if (missing.length && catalog && adopt === undefined) adopt = await catalog.items(missing.slice(0, 50)).catch(() => []);
+      if (missing.length && catalog && adopt === undefined) adopt = await catalog.items(missing.slice(0, 50)).catch((e) => {
+        console.error('base de alimentos falhou ao copiar itens:', e?.message ?? e);
+        return [];
+      });
       if (missing.length && adopt?.length) adoptCatalogFoods(state, adopt, ctx.nowIso);
       let out: unknown;
       try {
