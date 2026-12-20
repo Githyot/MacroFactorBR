@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import { ProteinTopUpSettingsCard } from '../components/ProteinTopUpSettingsCard';
 import { Button, Card, Chips, colors, Field, LinkText, Muted, parseInput, styles, Title, useTheme } from '../components/ui';
 import { addDays, todayIso } from '../domain/foods';
 import { NUTRIENT_BY_KEY, NutrientKey, Nutrients } from '../domain/nutrients';
@@ -148,6 +149,8 @@ export default function SupplementsScreen() {
         )}
       </Card>
 
+      <ProteinTopUpSettingsCard foods={foods} />
+
       <Card>
         <View style={styles.rowBetween}>
           <Title>Seu protocolo</Title>
@@ -259,7 +262,7 @@ export default function SupplementsScreen() {
           </View>
           <Button title="Criar item personalizado" variant="secondary" onPress={() => setDraft({ ...EMPTY_DRAFT })} />
           <Muted style={{ marginTop: 10 }}>
-            Whey e outros pós de proteína são registrados no diário como alimento, para entrar nas calorias e na proteína.
+            Whey e outros pós de proteína são registrados no diário como alimento, para entrar nas calorias e na proteína. O whey de reserva (acima) sugere a dose no fim do dia.
           </Muted>
         </Card>
       )}

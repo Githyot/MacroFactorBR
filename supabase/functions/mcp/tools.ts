@@ -697,6 +697,42 @@ const SHOP_ITEM_FIELDS = {
   price_brl: { type: ['number', 'null'], minimum: 0, description: 'Preço pago pelo item inteiro nesta semana, em reais (null apaga)' },
 };
 
+
+// ---------- whey de reserva (fim do dia) ----------
+
+/** Minutos do dia agora, no fuso do usuário. */
+function localMinutes(ctx: ToolContext): number {
+  const tz = ctx.timeZone ?? 'America/Sao_Paulo';
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ctx.nowIso));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return get('hour') * 60 + get('minute');
+}
+
+function wheyOut(f: Json) {
+  return f ? { food_id: f.id, name: f.name, brand: f.brand, protein_per_100g: r1(f.per100g?.protein), kcal_per_100g: r0(f.per100g?.kcal) } : null;
+}
+
+/** Proteína que falta no dia e a dose de whey sugerida (a mesma conta do Diário). */
+function proteinGap(state: AppState, ctx: ToolContext, date: string) {
+  const foods = allFoods(state);
+  const target = dayTargetFor(state, ctx, date);
+  if (!target) throw new ToolError('O perfil ainda não foi preenchido no app (Perfil › Meu perfil).');
+  const list = entriesByDate(state)[date] ?? [];
+  const eaten = D.dayTotals(list, foods);
+  const cfg = D.topUpSettings(state.proteinTopUp);
+  const whey = D.pickWhey(state.proteinTopUp, foods, new Set(Object.keys(state.customFoods ?? {})));
+  const r = D.proteinTopUp({ eatenProtein: eaten.protein ?? 0, eatenKcal: eaten.kcal ?? 0, targetProtein: target.protein, targetKcal: target.kcal, whey, minGapG: cfg.minGapG });
+  return { r, whey, cfg, eaten, target, list };
+}
+
+const TOP_UP_STATUS: Record<string, string> = {
+  met: 'Meta de proteína batida: nada a repor.',
+  small: 'Falta pouco (até o limite configurado): o app não sugere whey.',
+  no_whey: 'Nenhum whey cadastrado: cadastre o do usuário (create_food ou lookup_barcode) e escolha em update_settings.protein_top_up.food_id.',
+  suggest: 'Dose sugerida para fechar a proteína do dia (registre com log_protein_top_up depois de confirmar).',
+  far_below: 'O dia ficou muito abaixo da meta: mesmo a dose máxima (~40 g de proteína) não fecha. Sugira uma refeição de comida, não mais whey.',
+};
+
 const TOOLS: ToolDef[] = [
   {
     name: 'get_overview',
@@ -2101,10 +2137,97 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'get_protein_gap',
+    title: 'Proteína que falta no dia',
+    description:
+      'Quanto falta de proteína no dia (padrão: hoje) para bater a meta e a dose de whey sugerida para repor, como o aviso do fim do dia no Diário: whey escolhido nas configurações, medidas práticas (meia dose = 15 g, 1 dose = 30 g, no máximo 2 doses e ~40 g de proteína), impacto em proteína e calorias e se passa da meta de calorias. O whey é reserva: não entra nas refeições salvas. Também diz se já passou do horário da checagem e se o usuário tocou "Hoje não".',
+    inputSchema: { type: 'object', properties: { date: DATE }, additionalProperties: false },
+    readOnly: true,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida (AAAA-MM-DD).');
+      const { r, whey, cfg, eaten, target, list } = proteinGap(state, ctx, date);
+      const dose = D.hasDose(r)
+        ? {
+            grams: r.grams,
+            measure: r.label,
+            protein_g: r.protein,
+            kcal: r.kcal,
+            day_kcal_after: r.kcalAfter,
+            target_kcal: target.kcal,
+            over_kcal_target: r.overKcal,
+            protein_still_missing_g: r.remainingGap,
+            meal: D.TOP_UP_MEAL,
+          }
+        : undefined;
+      return {
+        date,
+        protein_eaten_g: r1(eaten.protein ?? 0),
+        protein_target_g: target.protein,
+        protein_gap_g: r.gap,
+        kcal_eaten: r0(eaten.kcal ?? 0),
+        kcal_target: target.kcal,
+        status: r.status,
+        message: TOP_UP_STATUS[r.status],
+        suggestion: dose,
+        whey: wheyOut(whey),
+        settings: { enabled: cfg.enabled, check_time: cfg.checkTime, min_gap_g: cfg.minGapG, food_id: cfg.foodId ?? null },
+        dismissed: cfg.dismissed.includes(date),
+        check_due: date === ctx.today ? D.topUpDue(state.proteinTopUp, date, ctx.today, localMinutes(ctx), list) : undefined,
+      };
+    },
+  },
+  {
+    name: 'log_protein_top_up',
+    title: 'Registrar dose de whey',
+    description:
+      'Equivale ao botão "Registrar dose" do aviso de proteína: lança o whey escolhido nas configurações no diário, na ceia, com os gramas sugeridos por get_protein_gap (ou os grams informados). Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: { date: DATE, grams: { type: 'number', exclusiveMinimum: 0, maximum: 120, description: 'Gramas de pó (padrão: a dose sugerida)' } },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida (AAAA-MM-DD).');
+      const { r, whey } = proteinGap(state, ctx, date);
+      if (!whey) throw new ToolError(TOP_UP_STATUS.no_whey);
+      let grams = args.grams;
+      if (grams === undefined) {
+        if (!D.hasDose(r)) throw new ToolError(`${TOP_UP_STATUS[r.status]} Para registrar mesmo assim, informe grams.`);
+        grams = r.grams;
+      }
+      if (!(grams > 0 && grams <= 120)) throw new ToolError('Gramas devem estar entre 0 e 120.');
+      const note = D.hasDose(r) && r.grams === grams ? r.label : `${grams} g`;
+      const entry = { id: ctx.newId(), date, meal: D.TOP_UP_MEAL, foodId: whey.id, grams, note };
+      state.entries = [...(state.entries ?? []), entry];
+      const foods = allFoods(state);
+      return {
+        added: { entry_id: entry.id, food: whey.name, grams, meal: D.TOP_UP_MEAL, ...macros(D.scaleNutrients(whey.per100g, grams)) },
+        day_totals: macros(D.dayTotals(entriesByDate(state)[date], foods)),
+        day_target: dayTargetFor(state, ctx, date),
+      };
+    },
+  },
+  {
+    name: 'skip_protein_top_up',
+    title: 'Hoje não (whey)',
+    description: 'Equivale ao botão "Hoje não": esconde o aviso de whey do dia no app (padrão: hoje).',
+    inputSchema: { type: 'object', properties: { date: DATE }, additionalProperties: false },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida (AAAA-MM-DD).');
+      state.proteinTopUp = D.dismissTopUp(state.proteinTopUp, date);
+      return { date, dismissed: true };
+    },
+  },
+  {
     name: 'update_settings',
     title: 'Configurações',
     description:
-      'Muda configurações do app. auto_weight_from_log: o peso do perfil (e as metas) acompanha o peso de tendência. dynamic_expenditure (só iPhone): o gasto aprende com o diário e o peso; desligado usa só a fórmula. Android, web e desktop também aceitam theme_id e color_mode (light, dark, system).',
+      'Muda configurações do app. auto_weight_from_log: o peso do perfil (e as metas) acompanha o peso de tendência. dynamic_expenditure (só iPhone): o gasto aprende com o diário e o peso; desligado usa só a fórmula. Android, web e desktop também aceitam theme_id e color_mode (light, dark, system). protein_top_up (os dois apps): o whey de reserva do fim do dia — enabled (ligar/desligar a sugestão), check_time (HH:MM, padrão 20:00), food_id (qual whey; veja get_protein_gap e search_foods) e min_gap_g (só sugere se faltar mais que isso, padrão 10).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2112,12 +2235,42 @@ const TOOLS: ToolDef[] = [
         dynamic_expenditure: { type: 'boolean' },
         theme_id: { type: 'string', maxLength: 30 },
         color_mode: { type: 'string', enum: ['light', 'dark', 'system'] },
+        protein_top_up: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean' },
+            check_time: { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', description: 'Horário da checagem, HH:MM' },
+            food_id: { type: 'string', maxLength: 80, description: 'Whey usado na sugestão' },
+            min_gap_g: { type: 'number', minimum: 0, maximum: 100 },
+          },
+          additionalProperties: false,
+        },
       },
       additionalProperties: false,
     },
     readOnly: false,
     run: (state, args) => {
       const swift = isSwiftState(state);
+      if (args.protein_top_up) {
+        const t = args.protein_top_up;
+        const next: Json = { ...(state.proteinTopUp ?? {}) };
+        if (t.enabled !== undefined) next.enabled = Boolean(t.enabled);
+        if (t.check_time !== undefined) {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(t.check_time))) throw new ToolError('check_time deve ser HH:MM (ex.: 20:00).');
+          next.checkTime = String(t.check_time);
+        }
+        if (t.min_gap_g !== undefined) {
+          if (!(t.min_gap_g >= 0 && t.min_gap_g <= 100)) throw new ToolError('min_gap_g deve estar entre 0 e 100.');
+          next.minGapG = Number(t.min_gap_g);
+        }
+        if (t.food_id !== undefined) {
+          const f = allFoods(state)[t.food_id];
+          if (!f) throw new ToolError(`Alimento ${t.food_id} não existe na conta. Use search_foods (um item da base entra com log_foods ou create_food).`);
+          if (!((f.per100g?.protein ?? 0) > 0)) throw new ToolError(`${f.name} não tem proteína cadastrada.`);
+          next.foodId = f.id;
+        }
+        state.proteinTopUp = next;
+      }
       if (args.auto_weight_from_log !== undefined) {
         state.autoWeightFromLog = Boolean(args.auto_weight_from_log);
         if (state.autoWeightFromLog) applyTrendToProfile(state);
@@ -2130,8 +2283,10 @@ const TOOLS: ToolDef[] = [
         if (swift) throw new ToolError('No iPhone o visual segue o sistema; tema e modo escuro não são configuráveis por aqui.');
         state.settings = { ...(state.settings ?? {}), ...(args.theme_id ? { themeId: args.theme_id } : {}), ...(args.color_mode ? { colorMode: args.color_mode } : {}) };
       }
+      const top = D.topUpSettings(state.proteinTopUp);
       return {
         auto_weight_from_log: state.autoWeightFromLog !== false,
+        protein_top_up: { enabled: top.enabled, check_time: top.checkTime, food_id: top.foodId ?? null, min_gap_g: top.minGapG },
         ...(swift ? { dynamic_expenditure: state.expenditureDynamic !== false } : { theme_id: state.settings?.themeId, color_mode: state.settings?.colorMode }),
       };
     },

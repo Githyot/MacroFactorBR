@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { ActionTile, Collapsible, dayLabel, IconButton, ListCard, ListRow, MacroLine, Pill, Ring, Section, WeekStrip } from '../../components/diet';
 import { switchMode } from '../../components/ModeSwitch';
+import { ProteinTopUpCard } from '../../components/ProteinTopUpCard';
 import { ActionSheet } from '../../components/training';
 import { Button, Card, colors, Muted, styles, Title, useTheme } from '../../components/ui';
 import { dailyTips } from '../../domain/coach';
@@ -118,6 +119,8 @@ export default function TodayScreen() {
           </View>
         ) : null}
       </Card>
+
+      <ProteinTopUpCard date={date} totals={totals} targetProtein={targets.protein} targetKcal={kcalTarget} entries={entries} foods={foods} />
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <ActionTile icon="search" label="Buscar" primary onPress={() => addTo()} />

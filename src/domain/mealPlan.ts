@@ -62,7 +62,8 @@ const TEMPLATES: Record<Meal, Slot[]> = {
   snack: [
     { role: 'fixed', options: [F.iogurte], grams: 170 },
     { role: 'carb', options: [F.aveia], share: 0.15, min: 15, max: 80 },
-    { role: 'protein', options: [F.whey], min: 0, max: 60 },
+    // Whey não entra no plano fixo: é reserva no fim do dia (src/domain/proteinTopUp.ts).
+    { role: 'protein', options: [F.queijo, F.ovo], unitGrams: 25, min: 0, max: 100 },
     { role: 'fixed', options: [F.banana, F.maca], grams: 70 },
   ],
   dinner: [

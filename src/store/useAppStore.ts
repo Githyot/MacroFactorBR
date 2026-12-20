@@ -16,6 +16,7 @@ import { CookingFactors, PrepKey } from '../domain/preparation';
 import { Recipe, recipeToFood } from '../domain/recipes';
 import { closeWeek, ShoppingList, ShoppingListItem, ShoppingWeek } from '../domain/shopping';
 import { migrateHabits, Supplement, SupplementLog } from '../domain/supplements';
+import { dismissTopUp, ProteinTopUpSettings } from '../domain/proteinTopUp';
 import { Profile } from '../domain/targets';
 import { Exercise, EXERCISES } from '../domain/workout/exercises';
 import { Program } from '../domain/workout/programs';
@@ -93,6 +94,8 @@ export type PersistedState = {
   /** Lista de compras da semana (pratos × vezes, peso cru) e as semanas concluídas com os preços pagos. */
   shoppingList?: ShoppingList;
   shoppingHistory: ShoppingWeek[];
+  /** Whey de reserva no fim do dia (mesmo campo no iPhone). */
+  proteinTopUp?: ProteinTopUpSettings;
   /** Treino em andamento: salvo para não se perder se o app fechar. */
   activeWorkout?: Workout;
   settings: Settings;
@@ -129,6 +132,9 @@ type Actions = {
   setCookingFactor: (foodId: string, prep: PrepKey, factor: number | undefined) => void;
   countAiUse: (date: string) => void;
   updateSettings: (s: Partial<Settings>) => void;
+  updateProteinTopUp: (s: Partial<ProteinTopUpSettings>) => void;
+  /** "Hoje não": esconde a sugestão de whey do dia. */
+  dismissProteinTopUp: (date: string) => void;
   startWorkout: (w: Workout) => void;
   updateActiveWorkout: (fn: (w: Workout) => Workout) => void;
   finishWorkout: () => Workout | undefined;
@@ -311,6 +317,8 @@ export const useAppStore = create<PersistedState & Actions>()(
         },
         countAiUse: (date) => set({ aiUsage: { ...get().aiUsage, [date]: (get().aiUsage[date] ?? 0) + 1 } }),
         updateSettings: (s) => set({ settings: { ...get().settings, ...s } }),
+        updateProteinTopUp: (s) => set({ proteinTopUp: { ...get().proteinTopUp, ...s } }),
+        dismissProteinTopUp: (date) => set({ proteinTopUp: dismissTopUp(get().proteinTopUp, date) }),
 
         startWorkout: (w) => set({ activeWorkout: w }),
         updateActiveWorkout: (fn) => {
@@ -420,6 +428,7 @@ export function pickPersisted(s: PersistedState): PersistedState {
     customExercises: s.customExercises,
     shoppingList: s.shoppingList,
     shoppingHistory: s.shoppingHistory,
+    ...(s.proteinTopUp ? { proteinTopUp: s.proteinTopUp } : {}),
     activeWorkout: s.activeWorkout,
     settings: s.settings,
     updatedAt: s.updatedAt,

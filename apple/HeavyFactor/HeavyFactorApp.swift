@@ -22,7 +22,9 @@ struct HeavyFactorApp: App {
                         guard let store, let backup else { return }
                         backup.scheduleBackup(store)
                         cloud?.schedule(store)
+                        ProteinTopUpReminder.reschedule(store)
                     }
+                    ProteinTopUpReminder.reschedule(store)
                     health.startObserving(store)
                     await health.sync(into: store)
                 }

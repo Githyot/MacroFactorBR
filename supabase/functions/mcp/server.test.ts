@@ -763,3 +763,41 @@ Deno.test('micronutrientes do rótulo cadastrados pelo conector entram no resumo
     assertEquals((await call('get_overview')).structuredContent.eaten_today_micronutrients.potassium, '300 mg');
   }
 });
+
+Deno.test('whey de reserva nos dois formatos: falta de proteína, dose, configurações, registrar e "Hoje não"', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const g = (await call('get_protein_gap')).structuredContent;
+    assertEquals(g.protein_eaten_g, 24);
+    assertEquals(g.protein_gap_g, g.protein_target_g - 24);
+    // Falta muito mais que 40 g: avisa que o dia ficou muito abaixo e a dose é a máxima.
+    assertEquals(g.status, 'far_below');
+    assertEquals(g.whey.food_id, 'meu-whey'); // whey da conta antes dos genéricos
+    assertEquals(g.suggestion.grams, 45); // 80% de proteína: 45 g = 36 g (60 g passaria de ~40 g)
+    assertEquals(g.suggestion.meal, 'supper');
+    assertEquals(g.settings, { enabled: true, check_time: '20:00', min_gap_g: 10, food_id: null });
+    assertEquals(g.check_due, false); // 12h, só café registrado
+
+    const s = await call('update_settings', { protein_top_up: { food_id: 'generico-whey-isolado', check_time: '11:30', min_gap_g: 12 } });
+    assertEquals(s.isError, false);
+    assertEquals(s.structuredContent.protein_top_up, { enabled: true, check_time: '11:30', food_id: 'generico-whey-isolado', min_gap_g: 12 });
+    assertEquals((row()!.data as any).proteinTopUp, { foodId: 'generico-whey-isolado', checkTime: '11:30', minGapG: 12 });
+    assertEquals((await call('update_settings', { protein_top_up: { food_id: 'nao-existe' } })).isError, true);
+    assertEquals((await call('get_protein_gap')).structuredContent.check_due, true);
+
+    const l = await call('log_protein_top_up');
+    assertEquals(l.isError, false);
+    const entry = (row()!.data as any).entries.at(-1);
+    assertEquals([entry.meal, entry.foodId, entry.grams, entry.note], ['supper', 'generico-whey-isolado', 45, '1 dose e meia (45 g)']);
+    assertEquals(l.structuredContent.day_totals.protein, r1(24 + 0.88 * 45));
+
+    await call('skip_protein_top_up');
+    const after = (await call('get_protein_gap')).structuredContent;
+    assertEquals([after.dismissed, after.check_due], [true, false]);
+    assertEquals((row()!.data as any).proteinTopUp.dismissed, ['2026-12-18']);
+  }
+});
+
+function r1(n: number) {
+  return Math.round(n * 10) / 10;
+}

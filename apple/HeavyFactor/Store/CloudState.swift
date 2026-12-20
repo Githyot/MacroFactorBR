@@ -94,6 +94,9 @@ extension PersistedState {
         if ok("cookingFactors") {
             out.cookingFactors = CloudMerge.keyed(base: base?.cookingFactors, local: local.cookingFactors, remote: remote.cookingFactors)
         }
+        if ok("proteinTopUp") {
+            out.proteinTopUp = CloudMerge.value(base: base?.proteinTopUp, hasBase: has, local: local.proteinTopUp, remote: remote.proteinTopUp)
+        }
         if ok("shoppingHistory") {
             out.shoppingHistory = CloudMerge.list(base: base?.shoppingHistory, local: local.shoppingHistory, remote: remote.shoppingHistory) { $0.id }
                 .sorted { $0.startDate < $1.startDate }

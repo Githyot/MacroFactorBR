@@ -62,6 +62,9 @@ struct PersistedState: Codable {
     /// Rendimento medido pela pessoa (pronto ÷ cru), por alimento e preparo ("roasted": 0.7).
     var cookingFactors: [String: Preparation.Measured] = [:]
 
+    /// Whey de reserva no fim do dia (mesmo campo no app Expo e no conector).
+    var proteinTopUp = ProteinTopUpSettings()
+
     // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
     var cloud = CloudSettings()
 
@@ -119,6 +122,7 @@ struct PersistedState: Codable {
         shoppingList = get(ShoppingList.self, .shoppingList)
         shoppingHistory = get([ShoppingWeek].self, .shoppingHistory) ?? []
         cookingFactors = get([String: Preparation.Measured].self, .cookingFactors) ?? [:]
+        proteinTopUp = get(ProteinTopUpSettings.self, .proteinTopUp) ?? ProteinTopUpSettings()
         cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
 }
@@ -807,6 +811,41 @@ final class AppStore {
             s.supplementLog[day] = dayLog.isEmpty ? nil : dayLog
         }
     }
+
+    // MARK: - Whey de reserva
+
+    /// Quanto falta de proteína no dia e a dose de whey sugerida (nil se ainda não é hora ou foi dispensado).
+    func proteinTopUp(on day: String, now: Date = .now) -> (result: ProteinTopUp.Result, whey: Food?)? {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let minutes = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let meals = entries(on: day).map(\.meal)
+        guard ProteinTopUp.isDue(state.proteinTopUp, day: day, today: DayKey.from(now), nowMinutes: minutes, meals: meals) else { return nil }
+        return proteinTopUpNow(on: day)
+    }
+
+    /// A conta sem olhar o horário (configurações e lembrete).
+    func proteinTopUpNow(on day: String) -> (result: ProteinTopUp.Result, whey: Food?)? {
+        guard let t = targets, let kcal = dayTargets(on: day)?.kcal else { return nil }
+        let n = totals(on: day)
+        let whey = ProteinTopUp.pickWhey(state.proteinTopUp, foods: foodsById, customIds: Set(state.customFoods.keys))
+        let r = ProteinTopUp.suggest(eatenProtein: n[.protein] ?? 0, eatenKcal: n[.kcal] ?? 0, targetProtein: Double(t.protein),
+                                     targetKcal: Double(kcal), whey: whey, minGap: state.proteinTopUp.minGapG)
+        return (r, whey)
+    }
+
+    var wheyOptions: [Food] {
+        ProteinTopUp.options(allFoods, customIds: Set(state.customFoods.keys))
+    }
+
+    func updateProteinTopUp(_ change: (inout ProteinTopUpSettings) -> Void) { mutate { change(&$0.proteinTopUp) } }
+
+    /// "Registrar dose": lança o whey na ceia com os gramas sugeridos.
+    func logProteinTopUp(food: Food, grams: Double, label: String, on day: String) {
+        addEntry(date: day, meal: ProteinTopUp.meal, foodId: food.id, grams: grams, note: label)
+    }
+
+    /// "Hoje não": esconde o aviso do dia.
+    func dismissProteinTopUp(on day: String) { mutate { $0.proteinTopUp.dismiss(day) } }
 
     // MARK: - Importação do Hevy
 

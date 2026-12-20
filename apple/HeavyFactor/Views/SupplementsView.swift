@@ -1,5 +1,6 @@
 import HeavyFactorCore
 import SwiftUI
+import UserNotifications
 
 /// Suplementação: checklist das doses de hoje, protocolo, adesão e proteína comida × pó.
 /// Medicamentos só são registrados; o app nunca sugere dose.
@@ -25,6 +26,8 @@ struct SupplementsView: View {
                 }
                 ForEach(todays) { s in doseRow(s) }
             }
+
+            ProteinTopUpSettingsSection()
 
             Section("Protocolo") {
                 ForEach(list) { s in
@@ -195,6 +198,163 @@ struct SupplementForm: View {
                 }
                 .disabled(supplement.name.trimmingCharacters(in: .whitespaces).isEmpty || supplement.dose <= 0)
             }
+        }
+    }
+}
+
+// MARK: - Whey de reserva (fim do dia)
+
+/// Aviso no Diário: a comida não bateu a meta de proteína → dose de whey sugerida, registrada em um toque.
+struct ProteinTopUpCard: View {
+    @Environment(AppStore.self) private var store
+    let date: String
+    let r: ProteinTopUp.Result
+    let whey: Food?
+
+    var body: some View { content(r, whey) }
+
+    @ViewBuilder
+    private func content(_ r: ProteinTopUp.Result, _ whey: Food?) -> some View {
+        let kcalGoal = store.dayTargets(on: date)?.kcal ?? 0
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Faltam \(formatNumber(r.gap, digits: 1)) g de proteína", systemImage: "flask.fill")
+                .font(.headline)
+                .foregroundStyle(MacroColor.protein)
+            if let whey, r.hasDose {
+                if r.status == .farBelow {
+                    Text("O dia ficou muito abaixo da meta. O whey cobre no máximo \(formatNumber(r.protein, digits: 1)) g; ainda faltariam \(formatNumber(r.remainingGap, digits: 1)) g. Vale uma refeição com comida de verdade.")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+                Text("\(r.status == .farBelow ? "Dose máxima" : "Sugestão"): **\(r.label)** de \(whey.name)\(whey.brand.map { " (\($0))" } ?? "")")
+                    .font(.subheadline)
+                Text("+\(formatNumber(r.protein, digits: 1)) g de proteína, +\(r.kcal) kcal · calorias do dia ficam em \(r.kcalAfter) de \(kcalGoal)")
+                    .font(.caption).foregroundStyle(.secondary)
+                if r.overKcal {
+                    Label("Com a dose você passa \(r.kcalAfter - kcalGoal) kcal da meta. A decisão é sua.", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                HStack {
+                    Button("Registrar dose", systemImage: "plus.circle.fill") {
+                        store.logProteinTopUp(food: whey, grams: r.grams, label: r.label, on: date)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                    .buttonStyle(.glassProminent)
+                    Button("Hoje não") { store.dismissProteinTopUp(on: date) }
+                        .buttonStyle(.glass)
+                }
+                .padding(.top, 2)
+            } else {
+                Text("Cadastre o seu whey (pelo rótulo ou código de barras) para o app sugerir a dose que fecha o dia.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button("Hoje não") { store.dismissProteinTopUp(on: date) }
+                    .buttonStyle(.glass)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+        .padding(.vertical, 4)
+    }
+}
+
+/// Configurações do whey de reserva: ligar/desligar, horário, qual whey e o limite mínimo.
+struct ProteinTopUpSettingsSection: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        let s = store.state.proteinTopUp
+        Section {
+            Toggle("Sugerir whey no fim do dia", isOn: Binding(
+                get: { s.enabled },
+                set: { on in
+                    store.updateProteinTopUp { $0.enabled = on }
+                    if on { ProteinTopUpReminder.requestPermission() }
+                }))
+            if s.enabled {
+                DatePicker("Horário da checagem", selection: Binding(
+                    get: { Self.date(from: s.checkTime) },
+                    set: { d in store.updateProteinTopUp { $0.checkTime = Self.time(from: d) } }),
+                    displayedComponents: .hourAndMinute)
+                Stepper(value: Binding(get: { s.minGapG }, set: { v in store.updateProteinTopUp { $0.minGapG = v } }), in: 0...50, step: 5) {
+                    HStack {
+                        Text("Sugerir se faltar mais de")
+                        Spacer()
+                        Text("\(formatNumber(s.minGapG)) g").foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                let options = store.wheyOptions
+                if options.isEmpty {
+                    Text("Cadastre o seu whey pelo rótulo ou código de barras para ele aparecer aqui.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    let chosen = ProteinTopUp.pickWhey(s, foods: store.foodsById, customIds: Set(store.state.customFoods.keys))
+                    Picker("Whey", selection: Binding(
+                        get: { chosen?.id ?? "" },
+                        set: { id in store.updateProteinTopUp { $0.foodId = id } })) {
+                        ForEach(options.prefix(12)) { f in
+                            Text("\(f.name)\(f.brand.map { " (\($0))" } ?? "") · \(formatNumber(f.per100g[.protein] ?? 0)) g/100 g").tag(f.id)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Whey de reserva")
+        } footer: {
+            Text("O whey fica fora dos pratos salvos. No horário, ou quando você registra o jantar ou a ceia, o Diário compara a proteína com a meta e sugere a dose que falta (meia dose = 15 g, até 2 doses).")
+        }
+    }
+
+    static func date(from time: String) -> Date {
+        let m = ProteinTopUp.minutes(of: time) ?? 20 * 60
+        return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: .now) ?? .now
+    }
+
+    static func time(from date: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 20, c.minute ?? 0)
+    }
+}
+
+/// Notificação no horário da checagem quando a proteína do dia ainda não bateu a meta.
+/// É refeita a cada alteração dos dados, então o texto acompanha o que foi registrado.
+@MainActor
+enum ProteinTopUpReminder {
+    static let id = "protein-top-up"
+
+    static func requestPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    static func reschedule(_ store: AppStore) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let s = store.state.proteinTopUp
+        let today = DayKey.today
+        let cal = Calendar.current
+        guard s.enabled, !s.dismissed.contains(today), let m = ProteinTopUp.minutes(of: s.checkTime),
+              let fire = cal.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: .now), fire > .now,
+              let top = store.proteinTopUpNow(on: today), top.result.status != .met, top.result.status != .small else { return }
+        let r = top.result, whey = top.whey
+        let title = "Faltam \(formatNumber(r.gap, digits: 1)) g de proteína"
+        let body: String
+        if let whey, r.hasDose {
+            body = r.status == .farBelow
+                ? "O dia ficou muito abaixo da meta: o whey cobre só \(formatNumber(r.protein, digits: 1)) g. Vale uma refeição."
+                : "Sugestão: \(r.label) de \(whey.name) (+\(formatNumber(r.protein, digits: 1)) g de proteína, +\(r.kcal) kcal)."
+        } else {
+            body = "Abra o Diário para ver o que falta."
+        }
+        let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        let requestId = id
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: requestId, content: content, trigger: trigger))
         }
     }
 }

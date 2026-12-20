@@ -9,6 +9,8 @@ struct DiaryView: View {
     @State private var editing: DiaryEntry?
     @State private var newCombo: SavedMeal?
     @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
+    /// Relógio da tela: o aviso de proteína aparece no horário mesmo com o Diário aberto.
+    @State private var now = Date.now
 
     var body: some View {
         NavigationStack {
@@ -22,6 +24,16 @@ struct DiaryView: View {
                         .listRowBackground(Color.clear)
                 }
                 .listRowSeparator(.hidden)
+
+                // Whey de reserva: aparece no horário da checagem ou com o jantar/ceia registrado.
+                if let top = store.proteinTopUp(on: date, now: now), top.result.status != .met, top.result.status != .small {
+                    Section {
+                        ProteinTopUpCard(date: date, r: top.result, whey: top.whey)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                    .listRowSeparator(.hidden)
+                }
 
                 if let imported = store.importedTotals(on: date) {
                     ImportedDaySection(totals: imported)
@@ -37,6 +49,12 @@ struct DiaryView: View {
             .screenBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    now = .now
+                }
+            }
             .toolbar {
                 // Troca Dieta/Treino fixa no canto esquerdo de todas as abas.
                 ToolbarItem(placement: .topBarLeading) { ModeMenu() }
