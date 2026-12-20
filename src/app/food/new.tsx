@@ -1,10 +1,10 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native';
 
 import { Badge, Button, Card, colors, Field, Muted, parseInput, styles, Title, ToggleRow, useTheme } from '../../components/ui';
-import { FoodSource, Meal } from '../../domain/foods';
+import { Food, FoodSource, Meal } from '../../domain/foods';
 import { computeHighIn, guessNameFromFront, HIGH_IN_LABEL, HighIn, parseHighInStamp } from '../../domain/labelFront';
 import { parseNutritionLabel } from '../../domain/labelParser';
 import { NUTRIENTS, NutrientKey, Nutrients } from '../../domain/nutrients';
@@ -13,7 +13,7 @@ import { ai } from '../../services/ai';
 import { hasBackend } from '../../services/config';
 import { recognizeText } from '../../services/ocr';
 import { publishFood } from '../../services/sharedFoods';
-import { useAppStore } from '../../store/useAppStore';
+import { useAllFoods, useAppStore } from '../../store/useAppStore';
 
 function toText(n: Nutrients): Partial<Record<NutrientKey, string>> {
   return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, String(v).replace('.', ',')]));
@@ -30,9 +30,26 @@ function readDraft(raw?: string): FoodDraft | undefined {
 
 export default function NewFoodScreen() {
   useTheme();
-  const params = useLocalSearchParams<{ barcode?: string; draft?: string; ocr?: string; meal?: Meal; date?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; draft?: string; ocr?: string; meal?: Meal; date?: string; edit?: string }>();
   const addFood = useAppStore((s) => s.addFood);
-  const [draft] = useState(() => readDraft(params.draft));
+  const updateFood = useAppStore((s) => s.updateFood);
+  const customFoods = useAppStore((s) => s.customFoods);
+  const allFoods = useAllFoods();
+  // Editar: alimento cadastrado muda no lugar; alimento da base (TACO, Open Food Facts, base do app) vira uma
+  // cópia sua com o mesmo id, como no iPhone. O diário passa a usar os valores novos.
+  const [editing] = useState<Food | undefined>(() => (params.edit ? (customFoods[params.edit] ?? allFoods[params.edit]) : undefined));
+  const [draft] = useState<FoodDraft | undefined>(() => {
+    if (!editing) return readDraft(params.draft);
+    const { leucine: _computed, ...per100g } = editing.per100g;
+    return {
+      name: editing.name,
+      brand: editing.brand,
+      barcode: editing.barcode,
+      per100g: customFoods[editing.id] ? editing.per100g : per100g,
+      servingGrams: editing.servingGrams,
+      servingDescription: editing.servingDescription,
+    };
+  });
 
   const [name, setName] = useState(draft?.name ?? '');
   const [brand, setBrand] = useState(draft?.brand ?? '');
@@ -40,12 +57,12 @@ export default function NewFoodScreen() {
   const [servingGrams, setServingGrams] = useState(draft?.servingGrams ? String(draft.servingGrams) : '');
   const [servingDescription, setServingDescription] = useState(draft?.servingDescription ?? '');
   const [values, setValues] = useState<Partial<Record<NutrientKey, string>>>(draft ? toText(draft.per100g) : {});
-  const [source, setSource] = useState<FoodSource>(draft ? 'openfoodfacts' : 'manual');
+  const [source, setSource] = useState<FoodSource>(editing?.source ?? (draft ? 'openfoodfacts' : 'manual'));
   const [showMicros, setShowMicros] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrMessages, setOcrMessages] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [liquid, setLiquid] = useState(false);
+  const [liquid, setLiquid] = useState(editing?.liquid ?? false);
   const [stampHighIn, setStampHighIn] = useState<HighIn[]>([]);
   const [share, setShare] = useState(true);
 
@@ -148,6 +165,24 @@ export default function NewFoodScreen() {
   const highIn = stampHighIn.length ? stampHighIn : computeHighIn(per100g, liquid);
 
   const save = () => {
+    if (editing) {
+      const { archived: _a, ...base } = customFoods[editing.id] ?? editing;
+      const food: Food = {
+        ...base,
+        name: name.trim(),
+        brand: brand.trim() || undefined,
+        barcode: barcode.replace(/\D/g, '') || undefined,
+        per100g,
+        servingGrams: parseInput(servingGrams),
+        servingDescription: servingDescription.trim() || undefined,
+        liquid: liquid || undefined,
+        highIn: highIn.length ? highIn : undefined,
+        createdAt: base.createdAt ?? new Date().toISOString(),
+      };
+      updateFood(food);
+      router.back();
+      return;
+    }
     const food = addFood({
       liquid,
       highIn: highIn.length ? highIn : undefined,
@@ -171,6 +206,7 @@ export default function NewFoodScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {editing ? <Stack.Screen options={{ title: 'Editar alimento' }} /> : null}
       <Card style={params.ocr ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>
         <Title>Foto da tabela nutricional</Title>
         <Muted style={{ marginBottom: 12 }}>
@@ -212,7 +248,15 @@ export default function NewFoodScreen() {
         ) : null}
       </Card>
 
-      {draft ? (
+      {editing ? (
+        <View style={styles.warning}>
+          <Text style={styles.warningText}>
+            {customFoods[editing.id]
+              ? 'Corrija o que precisar e salve. O diário passa a usar os valores novos em todos os dias.'
+              : 'Este alimento é da base. Ao salvar, ele vira uma cópia sua com os valores que você conferiu (a base de todos não muda).'}
+          </Text>
+        </View>
+      ) : draft ? (
         <View style={styles.warning}>
           <Text style={styles.warningText}>Encontrei este produto na Open Food Facts. Revise os valores (ou fotografe a tabela) e salve.</Text>
         </View>
@@ -255,7 +299,7 @@ export default function NewFoodScreen() {
         ) : null}
       </Card>
 
-      {hasBackend && barcode ? (
+      {hasBackend && barcode && !editing ? (
         <Card>
           <ToggleRow
             label="Compartilhar com a comunidade"
@@ -266,7 +310,7 @@ export default function NewFoodScreen() {
         </Card>
       ) : null}
 
-      <Button title="Salvar alimento" onPress={save} disabled={!canSave} />
+      <Button title={editing ? 'Salvar alterações' : 'Salvar alimento'} onPress={save} disabled={!canSave} />
       {!canSave ? <Muted>Preencha pelo menos nome, calorias e proteína.</Muted> : null}
     </ScrollView>
   );

@@ -37,6 +37,11 @@ struct FoodEditorView: View {
 
     private let editable: [NutrientKey] = [.kcal, .protein, .carbs, .sugars, .addedSugars, .fat, .saturatedFat,
                                            .transFat, .fiber, .sodium, .calcium, .iron, .potassium]
+    /// O resto (vitaminas, minerais e ômegas) fica recolhido para não alongar o formulário.
+    private var moreNutrients: [NutrientKey] {
+        NutrientKey.allCases.filter { !editable.contains($0) && $0 != .leucine }
+    }
+    @State private var showMore = false
 
     var body: some View {
         NavigationStack {
@@ -90,6 +95,15 @@ struct FoodEditorView: View {
                     }
                 }
                 .id(formID) // recria os campos quando a foto preenche os valores
+
+                Section {
+                    DisclosureGroup("Vitaminas, minerais e ômegas", isExpanded: $showMore) {
+                        ForEach(moreNutrients, id: \.self) { key in
+                            DecimalField(title: key.label, value: binding(key), unit: key.unit)
+                        }
+                    }
+                }
+                .id("\(formID)-mais")
             }
             .scrollContentBackground(.hidden)
             .screenBackground()

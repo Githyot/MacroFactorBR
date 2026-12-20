@@ -281,7 +281,7 @@ Deno.test('edit_workout corrige e apaga séries; recorde deixa de contar o erro'
   assertEquals(empty.isError, true);
 });
 
-Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e recusa TACO', async () => {
+Deno.test('update_food corrige alimento cadastrado e avisa macros incoerentes', async () => {
   const { call, row } = setup();
   const r = await call('update_food', { food_id: 'meu-whey', name: 'Whey X', per100g: { kcal: 600 } });
   assertEquals(r.isError, false);
@@ -292,9 +292,24 @@ Deno.test('update_food corrige alimento cadastrado, avisa macros incoerentes e r
   assertEquals((row()!.data as any).customFoods['meu-whey'].name, 'Whey X');
   const ok = (await call('update_food', { food_id: 'meu-whey', per100g: { kcal: 406 } })).structuredContent;
   assertEquals(ok.check.warning, undefined);
-  const found = (await call('search_foods', { query: 'arroz cozido' })).structuredContent;
-  const taco = await call('update_food', { food_id: found.foods[0].id, per100g: { kcal: 1 } });
-  assertEquals(taco.isError, true);
+  const missing = await call('update_food', { food_id: 'nao-existe', per100g: { kcal: 1 } });
+  assertEquals(missing.isError, true);
+});
+
+Deno.test('update_food em alimento da TACO salva uma cópia do usuário com o mesmo id, nos dois formatos', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const id = (await call('search_foods', { query: 'arroz cozido' })).structuredContent.foods[0].id;
+    const r = await call('update_food', { food_id: id, name: 'Arroz da casa', per100g: { kcal: 130, phosphorus: 30 } });
+    assertEquals(r.isError, false);
+    const saved = (row()!.data as any).customFoods[id];
+    assertEquals(saved.id, id);
+    assertEquals(saved.name, 'Arroz da casa');
+    assertEquals(saved.source, 'taco');
+    assertEquals(saved.per100g.kcal, 130);
+    assert(saved.per100g.protein > 0);
+    assert(!/\.\d{3}Z$/.test(saved.createdAt));
+  }
 });
 
 function swiftState() {

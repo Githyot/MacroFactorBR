@@ -1288,7 +1288,7 @@ const TOOLS: ToolDef[] = [
     name: 'update_food',
     title: 'Corrigir alimento cadastrado',
     description:
-      'Corrige um alimento que o usuário cadastrou ou escaneou (nome, marca, valores por 100 g, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimentos da Tabela TACO não podem ser editados. Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
+      'Corrige um alimento (nome, marca, valores por 100 g, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimento da TACO ou da base do HeavyFactor vira uma cópia do usuário com o mesmo id, como no app (a base de todos não muda). Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1305,14 +1305,15 @@ const TOOLS: ToolDef[] = [
     readOnly: false,
     run: (state, args, ctx) => {
       const custom = state.customFoods ?? {};
-      const old = custom[args.food_id];
+      let old = custom[args.food_id];
       if (!old) {
-        const isBase = (D.TACO_FOODS as Json[]).some((f) => f.id === args.food_id);
-        throw new ToolError(
-          isBase
-            ? 'Esse alimento é da Tabela TACO e não pode ser editado. Para outros valores, cadastre um alimento novo (log_foods com name e per100g).'
-            : 'Alimento não encontrado entre os cadastrados pelo usuário. Use search_foods para achar o id.',
-        );
+        // Base (TACO) editada vira cópia do usuário com o mesmo id, como o app faz.
+        const base = (D.TACO_FOODS as Json[]).find((f) => f.id === args.food_id);
+        if (!base) throw new ToolError('Alimento não encontrado. Use search_foods para achar o id (receitas mudam com save_recipe).');
+        const { liquid, highIn, sharedId, sharedStatus, ...rest } = structuredClone(base);
+        old = { ...rest, ...(isSwiftState(state) ? {} : { ...(liquid ? { liquid } : {}), ...(highIn ? { highIn } : {}) }), createdAt: ctx.nowIso };
+        void sharedId;
+        void sharedStatus;
       }
       const food = structuredClone(old);
       if (args.name !== undefined) food.name = String(args.name).trim();

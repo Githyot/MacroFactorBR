@@ -112,9 +112,21 @@ export default function FoodDetailScreen() {
           options={{
             title: 'Alimento',
             headerRight: () => (
-              <Pressable onPress={() => toggleFavorite(food.id)} hitSlop={10} accessibilityLabel={isFav ? 'Remover dos favoritos' : 'Favoritar'} style={{ paddingHorizontal: 12 }}>
-                <Ionicons name={isFav ? 'heart' : 'heart-outline'} size={24} color={isFav ? colors.protein : colors.text} />
-              </Pressable>
+              <View style={{ flexDirection: 'row' }}>
+                {food.source !== 'recipe' ? (
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/food/new', params: { edit: food.id } })}
+                    hitSlop={10}
+                    accessibilityLabel="Editar alimento"
+                    style={{ paddingHorizontal: 8 }}
+                  >
+                    <Ionicons name="create-outline" size={24} color={colors.text} />
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={() => toggleFavorite(food.id)} hitSlop={10} accessibilityLabel={isFav ? 'Remover dos favoritos' : 'Favoritar'} style={{ paddingHorizontal: 12 }}>
+                  <Ionicons name={isFav ? 'heart' : 'heart-outline'} size={24} color={isFav ? colors.protein : colors.text} />
+                </Pressable>
+              </View>
             ),
           }}
         />
