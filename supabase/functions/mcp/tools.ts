@@ -833,6 +833,34 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'get_food_tips',
+    title: 'Dicas do alimento',
+    description:
+      'Dicas de limpeza, armazenamento e preparo que o app mostra na tela do alimento (frutas, verduras e legumes, arroz e arsênio, casca da maçã, feijão sem gases e bem cozido, batata verde, mandioca), cada uma com fonte. Informe food_id (de search_foods ou lookup_barcode) ou só o nome. Use estas dicas, com as fontes, em vez de recomendar cortar alimentos sem evidência.',
+    inputSchema: {
+      type: 'object',
+      properties: { food_id: { type: 'string' }, name: { type: 'string', minLength: 2, maxLength: 120 } },
+      additionalProperties: false,
+    },
+    readOnly: true,
+    prefetch: (args, catalog) => (isCatalogId(args.food_id) ? catalog.items([args.food_id]) : Promise.resolve([])),
+    run: (state, args, ctx) => {
+      let food: Json = args.food_id ? allFoods(state)[args.food_id] : undefined;
+      if (!food && args.food_id) {
+        const hit = ((ctx.prefetched ?? []) as CatalogHit[]).find((h) => h.id === args.food_id);
+        if (hit) food = { name: hit.name, category: hit.category ?? undefined, kind: 'food' };
+      }
+      if (!food && args.name) food = { name: String(args.name), kind: 'food' };
+      if (!food) throw new ToolError('Informe food_id (de search_foods) ou name.');
+      const tips = D.tipsFor(food) as Json[];
+      return {
+        food: food.name,
+        tips: tips.map((t) => ({ kind: D.FOOD_TIP_KIND_LABEL[t.kind], title: t.title, text: t.text, sources: t.sources })),
+        ...(tips.length ? {} : { note: 'O app não tem dicas específicas para este alimento.' }),
+      };
+    },
+  },
+  {
     name: 'search_exercises',
     title: 'Buscar exercícios',
     description:

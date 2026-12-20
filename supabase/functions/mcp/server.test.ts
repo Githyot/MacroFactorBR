@@ -561,3 +561,18 @@ Deno.test('log_foods com fruta pesada inteira desconta a casca nos dois formatos
   const bad = await expo.call('log_foods', { meal: 'snack', items: [{ food_id: 'meu-whey', grams: 30, weighed_whole: true }] });
   assertEquals(bad.isError, true);
 });
+
+Deno.test('get_food_tips: dicas com fonte pelo id, pela base ou pelo nome', async () => {
+  const { TACO_FOODS } = await import('./domain.generated.js');
+  const feijao = TACO_FOODS.find((f: any) => f.name === 'Feijão, carioca, cru')!.id;
+  const { api } = fakeCatalog([{ ...LEITE, id: 'off-1', name: 'Arroz integral Tio João', category: null }]);
+  const { call } = setup(expoState(), api);
+  const r = (await call('get_food_tips', { food_id: feijao })).structuredContent;
+  assertEquals(r.tips.map((t: any) => t.title), ['Feijão sem gases: molho de 8 horas', 'Nunca cru ou mal cozido']);
+  assert(r.tips[0].sources[0].url.startsWith('https://'));
+  const off = (await call('get_food_tips', { food_id: 'off-1' })).structuredContent;
+  assertEquals(off.tips[0].kind, 'Preparo');
+  const maca = (await call('get_food_tips', { name: 'maçã gala' })).structuredContent;
+  assert(maca.tips.some((t: any) => t.title === 'Pode comer a casca'));
+  assert((await call('get_food_tips', { name: 'whey' })).structuredContent.note);
+});

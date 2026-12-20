@@ -313,6 +313,198 @@ function estimateAdaptiveTdee(weights, intakeByDate, today) {
   };
 }
 
+// src/data/foodTips.ts
+var ANVISA_HIGIENE = {
+  name: "ANVISA: para desinfetar hortali\xE7as, use \xE1gua e produto pr\xF3prio para alimentos",
+  url: "https://www.gov.br/anvisa/en/updates/to-disinfect-produce-use-water-and-a-proper-solution-specifically-designed-for-food"
+};
+var FDA_PRODUCE = { name: "FDA: 7 dicas para limpar frutas e verduras", url: "https://www.fda.gov/consumers/consumer-updates/7-tips-cleaning-fruits-vegetables" };
+var UMN_PRODUCE = {
+  name: "University of Minnesota Extension: lavando frutas e verduras",
+  url: "https://extension.umn.edu/food-safety-basics/washing-fresh-fruits-and-vegetables"
+};
+var EMBRAPA_FEIJAO = {
+  name: "Embrapa Arroz e Feij\xE3o: Fundamentos para uma agricultura sustent\xE1vel, cap. 22 (qualidade nutricional do feij\xE3o)",
+  url: "https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/658152/1/cap22-2009-fundamentos.pdf"
+};
+var PROCESSADOS = [
+  "suco",
+  "polpa",
+  "doce em",
+  "cascao",
+  "calda",
+  "geleia",
+  "desidrat",
+  "passa",
+  "chips",
+  "nectar",
+  "refresco",
+  "enlatad",
+  "conserva",
+  "extrato",
+  "molho",
+  "pure",
+  "farinha",
+  "fecula",
+  "polvilho",
+  "farofa",
+  "pao",
+  "biscoito",
+  "nhoque",
+  "seleta",
+  "cozid",
+  "refogad",
+  "frit",
+  "saute",
+  "assad"
+];
+var HORTIFRUTI = ["Frutas e derivados", "Verduras, hortali\xE7as e derivados"];
+var HORTIFRUTI_NOMES = [
+  "banana",
+  "maca",
+  "laranja",
+  "tangerina",
+  "mexerica",
+  "mamao",
+  "manga",
+  "abacaxi",
+  "melancia",
+  "melao",
+  "uva",
+  "morango",
+  "pera",
+  "goiaba",
+  "abacate",
+  "kiwi",
+  "limao",
+  "pessego",
+  "ameixa",
+  "alface",
+  "rucula",
+  "agriao",
+  "couve",
+  "espinafre",
+  "repolho",
+  "brocolis",
+  "tomate",
+  "cenoura",
+  "beterraba",
+  "pepino",
+  "abobrinha",
+  "abobora",
+  "chuchu",
+  "pimentao",
+  "cebola",
+  "berinjela",
+  "quiabo",
+  "vagem"
+];
+var FOOD_TIPS = [
+  {
+    id: "hortifruti-limpeza",
+    kind: "limpeza",
+    title: "Como higienizar",
+    text: "Lave em \xE1gua corrente na hora de comer, esfregando com as m\xE3os (cascas firmes, como mel\xE3o e pepino, com uma escovinha). Nas folhas, tire as de fora e lave uma a uma. Lave antes de descascar ou cortar, para a faca n\xE3o levar a sujeira para dentro. Para comer cru, deixe de molho numa solu\xE7\xE3o pr\xF3pria para alimentos (\xE1gua sanit\xE1ria sem perfume com indica\xE7\xE3o de uso em alimentos, ou produto espec\xEDfico para hortifr\xFAti), na dose e no tempo do r\xF3tulo, e enx\xE1gue em \xE1gua pot\xE1vel. Vinagre n\xE3o serve para desinfetar: segundo a ANVISA, n\xE3o tem efic\xE1cia comprovada e ainda muda o gosto.",
+    sources: [ANVISA_HIGIENE, FDA_PRODUCE, UMN_PRODUCE],
+    match: { first: HORTIFRUTI_NOMES, categories: HORTIFRUTI, none: PROCESSADOS }
+  },
+  {
+    id: "hortifruti-armazenamento",
+    kind: "armazenamento",
+    title: "Como guardar",
+    text: "Guarde sem lavar e lave s\xF3 na hora de comer: lavar antes de guardar deixa \xFAmido e faz estragar mais r\xE1pido (a n\xE3o ser que esteja muito sujo). Depois de cortado ou descascado, vai para a geladeira, abaixo de 5 \xB0C, em pote fechado, e deve ser consumido em at\xE9 7 dias. Partes machucadas ou amassadas: corte fora antes de comer.",
+    sources: [UMN_PRODUCE, FDA_PRODUCE],
+    match: { first: HORTIFRUTI_NOMES, categories: HORTIFRUTI, none: PROCESSADOS }
+  },
+  {
+    id: "arroz-arsenio",
+    kind: "preparo",
+    title: "Arroz e ars\xEAnio: como reduzir no preparo",
+    text: "Todo arroz absorve um pouco de ars\xEAnio do solo, e o integral tem mais porque ele fica no farelo. N\xE3o \xE9 motivo para cortar o arroz: o jeito de cozinhar tira boa parte. No m\xE9todo testado pela Universidade de Sheffield, voc\xEA ferve o arroz por 5 minutos em \xE1gua j\xE1 fervendo, escorre, p\xF5e \xE1gua nova e termina em fogo baixo at\xE9 secar. Isso tirou mais de 50% do ars\xEAnio do integral e 74% do branco, sem perder os minerais. Variar os carboidratos ao longo da semana (feij\xE3o, batata, mandioca, aveia) tamb\xE9m ajuda.",
+    sources: [
+      {
+        name: "Universidade de Sheffield: novo jeito de cozinhar arroz tira ars\xEAnio e mant\xE9m os minerais",
+        url: "https://www.sheffield.ac.uk/sustainable-food/news/new-way-cooking-rice-removes-arsenic-and-retains-mineral-nutrients-study-shows"
+      },
+      { name: "Menon et al., 2021, Science of the Total Environment (PubMed 33153748)", url: "https://pubmed.ncbi.nlm.nih.gov/33153748/" }
+    ],
+    match: { first: ["arroz"], none: ["carreteiro", "bolinho", "farinha", "creme", "doce", "leite", "biscoito", "bebida"] }
+  },
+  {
+    id: "maca-casca",
+    kind: "preparo",
+    title: "Pode comer a casca",
+    text: 'A casca da ma\xE7\xE3 \xE9 segura e \xE9 onde ficam boa parte das fibras e dos antioxidantes (quercetina e outros polifen\xF3is). A ideia de que ela "irrita o est\xF4mago" n\xE3o vale para a maioria das pessoas. Se voc\xEA tem gastrite, refluxo ou intestino sens\xEDvel e sente desconforto, pode descascar: perde um pouco de fibra, mas nada al\xE9m disso. Lave em \xE1gua corrente esfregando com as m\xE3os antes de comer ou descascar, para tirar sujeira e res\xEDduos da superf\xEDcie.',
+    sources: [
+      { name: "Boyer e Liu, 2004, Nutrition Journal: os fitoqu\xEDmicos da ma\xE7\xE3 e seus benef\xEDcios", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC442131" },
+      FDA_PRODUCE
+    ],
+    match: { first: ["maca"], none: PROCESSADOS.concat(["peruana", "vinagre"]) }
+  },
+  {
+    id: "feijao-gases",
+    kind: "preparo",
+    title: "Feij\xE3o sem gases: molho de 8 horas",
+    text: "Deixe o feij\xE3o de molho por pelo menos 8 horas antes de cozinhar: os a\xE7\xFAcares que causam gases (rafinose e estaquiose) passam para a \xE1gua e caem at\xE9 pela metade. A Embrapa recomenda cozinhar na mesma \xE1gua para n\xE3o perder nutrientes, e jogar fora a \xE1gua do molho e cozinhar em \xE1gua limpa s\xF3 se os gases ou o desconforto continuarem (trocar a \xE1gua v\xE1rias vezes durante o molho ajuda mais). Comer feij\xE3o com frequ\xEAncia, aos poucos, e mastigar bem tamb\xE9m reduz os gases.",
+    sources: [EMBRAPA_FEIJAO],
+    match: { first: ["feijao"], none: ["broto", "vagem", "enlatad", "farinha"] }
+  },
+  {
+    id: "feijao-cozimento",
+    kind: "atencao",
+    title: "Nunca cru ou mal cozido",
+    text: "Feij\xE3o cru ou mal cozido tem lectinas (fito-hemaglutinina) que causam n\xE1usea, v\xF4mito e diarreia. O cozimento inativa as lectinas: cozinhe at\xE9 ficar bem macio, na panela de press\xE3o ou fervendo forte por pelo menos 10 minutos depois do molho. Panela el\xE9trica de cozimento lento (slow cooker) n\xE3o esquenta o bastante para isso. Feij\xE3o enlatado j\xE1 vem cozido.",
+    sources: [
+      { name: "Health Canada: lectinas em leguminosas secas", url: "https://www.canada.ca/en/health-canada/services/food-nutrition/food-safety/chemical-contaminants/natural-toxins/lectins-legumes.html" },
+      EMBRAPA_FEIJAO
+    ],
+    match: { first: ["feijao"], none: ["broto", "vagem", "enlatad", "farinha"] }
+  },
+  {
+    id: "batata-verde",
+    kind: "atencao",
+    title: "Batata verde ou brotada",
+    text: "A batata produz glicoalcaloides (solanina), que deixam gosto amargo e, em quantidade, causam enjoo e dor de barriga. Eles aumentam com luz (a casca fica verde), brotos e batidas. Guarde em lugar escuro e fresco. Antes de cozinhar, tire bem as partes verdes e os brotos; descascar tira de 25 a 75% e cozinhar ou fritar tira mais. Se estiver muito verde ou amarga, prefira descartar.",
+    sources: [
+      { name: "EFSA: glicoalcaloides em batatas, riscos avaliados (2020)", url: "https://www.efsa.europa.eu/en/news/glycoalkaloids-potatoes-public-health-risks-assessed" },
+      { name: "EFSA, 2020: parecer cient\xEDfico sobre glicoalcaloides em alimentos", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7417869" }
+    ],
+    match: { first: ["batata"], none: ["doce", "baroa", "chips", "palha", "nhoque", "pure"] }
+  },
+  {
+    id: "mandioca-cozida",
+    kind: "atencao",
+    title: "Mandioca s\xF3 cozida",
+    text: "Mandioca (aipim, macaxeira) se come cozida, nunca crua: ao ser cortada ou ralada, a raiz pode liberar \xE1cido cian\xEDdrico, que \xE9 t\xF3xico. Descascar, tirar a entrecasca e cozinhar eliminam o problema. A mandioca-brava, com mais desses compostos, vai para farinha e polvilho, n\xE3o para a panela de casa. Raiz que n\xE3o amolece nem na press\xE3o n\xE3o deve ser usada. Para guardar: descascada e embalada na geladeira (o ideal \xE9 perto de 3 \xB0C) por at\xE9 4 semanas, ou congelada por 4 a 6 meses.",
+    sources: [
+      {
+        name: "Embrapa Mandioca e Fruticultura: cartilha do aipim",
+        url: "https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/1117995/1/CARTILHAAIPIMLucianaAINFO.pdf"
+      }
+    ],
+    match: { first: ["mandioca", "aipim", "macaxeira"], none: ["farinha", "fecula", "polvilho", "farofa", "tapioca", "chips"] }
+  }
+];
+
+// src/domain/foodTips.ts
+var FOOD_TIP_KIND_LABEL = {
+  limpeza: "Limpeza",
+  armazenamento: "Armazenamento",
+  preparo: "Preparo",
+  atencao: "Aten\xE7\xE3o"
+};
+function tipsFor(food, tips = FOOD_TIPS) {
+  if (food.kind === "supplement" || food.kind === "recipe") return [];
+  const name = normalizeSearch(food.name);
+  const first = name.split(" ")[0];
+  return tips.filter(({ match }) => {
+    const byName = match.first?.includes(first) ?? false;
+    const byCategory = food.category ? match.categories?.includes(food.category) ?? false : false;
+    if (!byName && !byCategory) return false;
+    return !(match.none ?? []).some((w) => name.includes(w));
+  });
+}
+
 // src/domain/measures.ts
 var WHOLE_FRUIT = [
   { match: /^banana\b/, fraction: 0.71 },
@@ -931,6 +1123,7 @@ export {
   DAILY_REFERENCE,
   EQUIPMENT_LABEL,
   EXERCISES,
+  FOOD_TIP_KIND_LABEL,
   GOALS,
   MEALS,
   MUSCLE_LABEL,
@@ -956,6 +1149,7 @@ export {
   searchFoods,
   setsPerMuscle,
   sumNutrients,
+  tipsFor,
   trendWeights,
   workoutDurationMin,
   workoutVolume

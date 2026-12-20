@@ -54,3 +54,21 @@ import Testing
         }
     }
 }
+
+@Suite struct FoodTipsTests {
+    func ids(_ name: String, _ category: String? = nil) -> [String] {
+        FoodTips.tips(for: Food(name: name, source: .taco, category: category, per100g: [:])).map(\.id)
+    }
+
+    @Test func mesmasRegrasDoExpo() {
+        #expect(FoodTips.all.count >= 8)
+        #expect(ids("Alface, crespa, crua", "Verduras, hortaliças e derivados") == ["hortifruti-limpeza", "hortifruti-armazenamento"])
+        #expect(ids("Banana prata") == ["hortifruti-limpeza", "hortifruti-armazenamento"])
+        #expect(ids("Laranja, pêra, suco", "Frutas e derivados") == [])
+        #expect(ids("Arroz, integral, cozido", "Cereais e derivados") == ["arroz-arsenio"])
+        #expect(ids("Feijão, carioca, cru", "Leguminosas e derivados") == ["feijao-gases", "feijao-cozimento"])
+        #expect(ids("Batata, doce, crua", "Verduras, hortaliças e derivados").contains("batata-verde") == false)
+        #expect(ids("Mandioca, cozida", "Verduras, hortaliças e derivados") == ["mandioca-cozida"])
+        #expect(ids("Maçã, Fuji, com casca, crua", "Frutas e derivados").contains("maca-casca"))
+    }
+}

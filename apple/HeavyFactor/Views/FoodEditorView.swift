@@ -230,6 +230,7 @@ struct PortionSheet: View {
                     }
                     impact(n)
                     breakdown(n)
+                    tips
                 }
                 .padding(Layout.margin)
                 .padding(.bottom, 20)
@@ -334,6 +335,31 @@ struct PortionSheet: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Dicas (limpeza, armazenamento, preparo)
+
+    @ViewBuilder
+    private var tips: some View {
+        let list = FoodTips.tips(for: food)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Dicas").font(.title3.bold())
+                ForEach(list) { t in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(t.kindLabel.uppercased(), systemImage: t.symbol)
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(t.title).font(.headline)
+                        Text(t.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        ForEach(t.sources, id: \.url) { src in
+                            if let url = URL(string: src.url) {
+                                Link(src.name, destination: url).font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: Detalhamento

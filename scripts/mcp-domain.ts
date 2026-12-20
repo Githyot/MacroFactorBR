@@ -7,6 +7,7 @@
 export { TACO_FOODS } from '../src/data/taco';
 export { estimateAdaptiveTdee, trendWeights } from '../src/domain/adaptiveTdee';
 export { dayTotals, searchFoods, MEALS } from '../src/domain/foods';
+export { FOOD_TIP_KIND_LABEL, tipsFor } from '../src/domain/foodTips';
 export { edibleFraction, WHOLE_FRUIT_LABEL } from '../src/domain/measures';
 export { DAILY_REFERENCE, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
 export { recipeToFood } from '../src/domain/recipes';
