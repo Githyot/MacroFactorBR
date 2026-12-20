@@ -99,7 +99,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp HeavyFactor-unsigned.ipa "HeavyFactor-${HF_VERSION}.ipa"
-          gh release create "ios-v${HF_VERSION}" "HeavyFactor-${HF_VERSION}.ipa" \
+          # Ícone (o maior PNG que o Xcode gerou do AppIcon.icon) e a "source" no formato AltStore/Feather/FlareStore.
+          ICON=$(ls -S Payload/HeavyFactor.app/AppIcon*.png 2>/dev/null | head -1 || true)
+          if [ -n "$ICON" ]; then cp "$ICON" icon.png; fi
+          REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
+          HF_TAG="ios-v${HF_VERSION}" HF_SIZE=$(stat -f %z "HeavyFactor-${HF_VERSION}.ipa") REPO_URL="$REPO_URL" python3 - <<'PY'
+          import json, os, datetime
+          v, tag, repo = os.environ["HF_VERSION"], os.environ["HF_TAG"], os.environ["REPO_URL"]
+          icon = f"{repo}/releases/latest/download/icon.png"
+          ipa = f"{repo}/releases/download/{tag}/HeavyFactor-{v}.ipa"
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          ver = {"version": v, "buildVersion": os.environ["GITHUB_RUN_NUMBER"], "date": now,
+                 "downloadURL": ipa, "size": int(os.environ["HF_SIZE"]), "minOSVersion": "26.0",
+                 "localizedDescription": "Build automático da main."}
+          src = {
+            "name": "HeavyFactor", "identifier": "br.heavyfactor.source",
+            "subtitle": "Dieta e treino no iPhone", "iconURL": icon, "website": repo, "tintColor": "#4085F5",
+            "apps": [{
+              "name": "HeavyFactor", "bundleIdentifier": "br.heavyfactor.app", "developerName": "HeavyFactor",
+              "subtitle": "Dieta estilo MacroFactor e treino estilo Hevy",
+              "localizedDescription": "Diário de dieta com metas adaptativas, base TACO e produtos do Brasil, e modo Treino.",
+              "iconURL": icon, "tintColor": "#4085F5", "category": "health",
+              "version": v, "versionDate": now, "downloadURL": ipa, "size": ver["size"],
+              "versions": [ver],
+              "appPermissions": {"entitlements": ["com.apple.developer.healthkit", "com.apple.developer.healthkit.access",
+                                                  "com.apple.developer.healthkit.background-delivery"],
+                                 "privacy": {"NSHealthShareUsageDescription": "Lê peso, % de gordura e passos do Apple Saúde.",
+                                             "NSHealthUpdateUsageDescription": "Grava pesagens e treinos no Apple Saúde."}},
+            }],
+            "news": [],
+          }
+          json.dump(src, open("apps.json", "w"), ensure_ascii=False, indent=2)
+          PY
+          ASSETS="HeavyFactor-${HF_VERSION}.ipa apps.json"
+          [ -f icon.png ] && ASSETS="$ASSETS icon.png"
+          gh release create "ios-v${HF_VERSION}" $ASSETS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "HeavyFactor iPhone ${HF_VERSION}" \
             --notes "Build automático da main (${GITHUB_SHA::7}). .ipa sem assinatura: o FlareStore/Feather assina com o certificado do iPhone."

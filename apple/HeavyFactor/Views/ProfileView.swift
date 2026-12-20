@@ -15,6 +15,7 @@ struct ProfileView: View {
     @State private var importType: UTType = .json
     @State private var restoreCandidate: URL?
     @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
+    @AppStorage("stepGoal") private var stepGoal = 0
 
     var body: some View {
         NavigationStack {
@@ -41,6 +42,23 @@ struct ProfileView: View {
                     }
                 } footer: {
                     Text("Açúcar é um teto, não uma meta: quanto menos, melhor. A OMS recomenda no máximo 10% das calorias do dia em açúcar adicionado e diz que abaixo de 5% é ainda melhor.")
+                }
+
+                if let p = store.profile {
+                    let age = TargetsMath.age(birthDate: p.birthDate)
+                    let auto = StepGoal.suggested(goal: p.goal, age: age)
+                    Section {
+                        Picker(selection: $stepGoal) {
+                            Text("Automática (\(formatNumber(Double(auto))))").tag(0)
+                            ForEach(Array(stride(from: 5_000, through: 15_000, by: 1_000)), id: \.self) { n in
+                                Text(formatNumber(Double(n))).tag(n)
+                            }
+                        } label: {
+                            Label("Meta de passos", systemImage: "figure.walk")
+                        }
+                    } footer: {
+                        Text("Sugerida pelo seu objetivo (\(p.goal.label.lowercased())) e idade. \(StepGoal.reason(goal: p.goal, age: age)) Fonte: Paluch et al., Lancet Public Health, 2022.")
+                    }
                 }
 
                 Section {
