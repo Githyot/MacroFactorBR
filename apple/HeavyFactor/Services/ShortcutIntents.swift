@@ -78,6 +78,27 @@ struct LogStepsIntent: AppIntent {
     }
 }
 
+struct LogWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Registrar água"
+    static let description = IntentDescription("Soma água bebida ao dia, em ml.")
+    static let openAppWhenRun = false
+
+    @Parameter(title: "Mililitros", default: 250, inclusiveRange: (1, 5_000))
+    var ml: Double
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Registrar \(\.$ml) ml de água")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let day = DayKey.today
+        AppStore.shared.addWater(Int(ml.rounded()), on: day)
+        let total = AppStore.shared.state.waterLog[day] ?? 0
+        return .result(dialog: "Água hoje: \(formatNumber(Double(total))) ml")
+    }
+}
+
 struct HeavyFactorShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LogWeightIntent(), phrases: ["Registrar peso no \(.applicationName)"],
@@ -86,5 +107,7 @@ struct HeavyFactorShortcuts: AppShortcutsProvider {
                     shortTitle: "Registrar gordura", systemImageName: "percent")
         AppShortcut(intent: LogStepsIntent(), phrases: ["Registrar passos no \(.applicationName)"],
                     shortTitle: "Registrar passos", systemImageName: "figure.walk")
+        AppShortcut(intent: LogWaterIntent(), phrases: ["Registrar água no \(.applicationName)"],
+                    shortTitle: "Registrar água", systemImageName: "drop.fill")
     }
 }
