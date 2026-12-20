@@ -140,7 +140,10 @@ struct DashboardView: View {
     /// Média dos últimos 7 dias: um dia ruim assusta menos quando a semana está boa.
     /// Água do dia: um botão por recipiente (configuráveis, ex.: garrafa Stanley de 473 ml) e desfazer.
     private func waterCard(_ p: Profile) -> some View {
-        let ml = store.state.waterLog[today] ?? 0
+        let logged = store.state.waterLog[today] ?? 0
+        let drinks = store.drinks(on: today)
+        let fromDrinks = Int(drinks.reduce(0) { $0 + $1.ml }.rounded())
+        let ml = logged + fromDrinks
         let goal = store.waterGoal(on: today) ?? WaterGoal.ml(weightKg: p.weightKg, sex: p.sex, trainingDay: false)
         let trained = goal > WaterGoal.ml(weightKg: p.weightKg, sex: p.sex, trainingDay: false)
         let containers = WaterContainer.load(waterContainersJSON)
@@ -168,17 +171,27 @@ struct DashboardView: View {
                         }
                     }
                     Button {
-                        store.addWater(-min(lastWater ?? main?.ml ?? 250, ml), on: today)
+                        store.addWater(-min(lastWater ?? main?.ml ?? 250, logged), on: today)
                         lastWater = nil
                     } label: { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(ml == 0)
+                    .disabled(logged == 0)
                     .accessibilityLabel("Desfazer")
                 }
             }
             .buttonStyle(.bordered)
             .tint(MacroColor.water)
             .font(.subheadline)
-            let count = (main != nil && ml > 0) ? "≈ \(formatNumber(Double(ml) / Double(main!.ml), digits: 1)) × \(main!.name). " : ""
+            if fromDrinks > 0 {
+                // Bebidas do diário somam pelo teor de água (refrigerante ≈ 89%, café ≈ 99%…).
+                let names = Dictionary(grouping: drinks, by: \.label)
+                    .map { ($0.key, $0.value.reduce(0) { $0 + $1.ml }) }
+                    .sorted { $0.1 > $1.1 }
+                    .map { "\($0.0) \(formatNumber($0.1)) ml" }
+                    .joined(separator: ", ")
+                Label("+\(formatNumber(Double(fromDrinks))) ml das bebidas do diário: \(names)", systemImage: "cup.and.saucer")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            let count = (main != nil && logged > 0) ? "≈ \(formatNumber(Double(logged) / Double(main!.ml), digits: 1)) × \(main!.name). " : ""
             let left = ml >= goal ? "Meta do dia batida." : "Faltam \(formatLiters(goal - ml)) L."
             Text(count + left + (trained ? " Dia de treino: +500 ml na meta." : ""))
                 .font(.caption).foregroundStyle(.secondary)
@@ -187,7 +200,7 @@ struct DashboardView: View {
         .alert("Meta de água", isPresented: $showWaterInfo) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(WaterGoal.reason(weightKg: p.weightKg, sex: p.sex, trainingDay: trained))
+            Text(WaterGoal.reason(weightKg: p.weightKg, sex: p.sex, trainingDay: trained) + "\n\n" + BeverageWater.reason)
         }
         .sheet(isPresented: $showWaterSettings) { WaterContainersView(json: $waterContainersJSON) }
     }
