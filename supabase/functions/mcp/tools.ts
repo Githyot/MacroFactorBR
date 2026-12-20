@@ -570,6 +570,65 @@ function uid(ctx: ToolContext) {
 
 // ---------- ferramentas ----------
 
+// ---------- lista de compras ----------
+
+const SHOP_CATS: string[] = D.SHOPPING_CATEGORIES.map((c: Json) => c.key);
+const SHOP_CAT_LABEL: Record<string, string> = Object.fromEntries(D.SHOPPING_CATEGORIES.map((c: Json) => [c.key, `${c.emoji} ${c.label}`]));
+const SHOP_UNITS: string[] = D.SHOPPING_UNITS;
+
+/** Pratos como o domínio espera (lista com id e itens), nos dois formatos de app. */
+function shoppingMeals(state: AppState): Json[] {
+  return savedMealList(state).map((m) => ({ id: m.id, name: m.name, items: m.items ?? [] }));
+}
+
+function shoppingItemOut(it: Json, history: Json[]) {
+  const up = D.unitPrice(it);
+  const change = D.priceChange(history, it);
+  return {
+    item_id: it.id,
+    name: it.name,
+    amount: it.amount,
+    unit: it.unit,
+    section: it.category,
+    checked: Boolean(it.checked),
+    ...(it.cookedGrams ? { cooked_grams_in_plan: it.cookedGrams } : {}),
+    ...(it.manual ? { manual: true } : {}),
+    ...(it.priceBrl !== undefined ? { price_brl: it.priceBrl } : {}),
+    ...(up ? { unit_price_brl: up.value, unit_price_per: up.per } : {}),
+    ...(change ? { previous_unit_price_brl: change.previous, price_change_pct: change.changePct } : {}),
+  };
+}
+
+function shoppingListOut(state: AppState) {
+  const list = state.shoppingList;
+  const history: Json[] = state.shoppingHistory ?? [];
+  if (!list) return { list: null, note: 'Ainda não há lista. Use generate_shopping_list com os pratos da semana ou update_shopping_list para adicionar itens.' };
+  const meals = new Map(shoppingMeals(state).map((m) => [m.id, m.name]));
+  const items = Object.values(list.items ?? {}) as Json[];
+  return {
+    week_start: list.startDate,
+    plan: (list.plan ?? []).map((p: Json) => ({ meal_id: p.mealId, meal: meals.get(p.mealId) ?? 'prato removido', times: p.times })),
+    progress: { checked: items.filter((i) => i.checked).length, total: items.length },
+    total_paid_brl: D.listTotal(items),
+    sections: D.groupedItems(list).map((g: Json) => ({ section: g.category.key, label: SHOP_CAT_LABEL[g.category.key], items: g.items.map((i: Json) => shoppingItemOut(i, history)) })),
+  };
+}
+
+function parsePrice(v: unknown): number | undefined {
+  if (v === null || v === undefined) return undefined;
+  const n = Number(v);
+  if (!(n >= 0 && n <= 100000)) throw new ToolError('Preço deve estar entre 0 e 100000 reais.');
+  return n > 0 ? Math.round(n * 100) / 100 : undefined;
+}
+
+const SHOP_ITEM_FIELDS = {
+  name: { type: 'string', minLength: 1, maxLength: 80 },
+  amount: { type: 'number', exclusiveMinimum: 0, maximum: 100000 },
+  unit: { type: 'string', enum: ['g', 'kg', 'un', 'ml', 'L'] },
+  section: { type: 'string', enum: ['protein', 'dairy', 'grains', 'veg', 'fruit', 'pantry', 'other'], description: 'Seção do mercado' },
+  price_brl: { type: ['number', 'null'], minimum: 0, description: 'Preço pago pelo item inteiro nesta semana, em reais (null apaga)' },
+};
+
 const TOOLS: ToolDef[] = [
   {
     name: 'get_overview',
@@ -2194,6 +2253,215 @@ const TOOLS: ToolDef[] = [
       delete all[r.id];
       state.routines = all;
       return { deleted: r.name };
+    },
+  },
+  // ----- lista de compras -----
+  {
+    name: 'get_shopping_list',
+    title: 'Lista de compras',
+    description:
+      'Lista de compras da semana: pratos escolhidos e quantas vezes cada um, itens em peso cru (o que se compra) separados por seção do mercado (proteínas, laticínios, carboidratos e grãos, verduras e legumes, frutas, despensa, outros), quais já foram comprados (checked), preço pago, preço por kg/L/un e a variação contra a última semana com preço.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    readOnly: true,
+    run: (state) => shoppingListOut(state),
+  },
+  {
+    name: 'generate_shopping_list',
+    title: 'Gerar lista de compras pelos pratos da semana',
+    description:
+      'Gera (ou atualiza) a lista de compras a partir dos pratos salvos e de quantas vezes cada um será comido na semana (use list_saved_meals para os ids). Soma tudo em peso cru: arroz cozido vira arroz cru, frango grelhado vira frango cru (fatores de rendimento do app). Itens adicionados à mão, marcados e preços já anotados continuam. Confirme os pratos e as vezes com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        meals: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: {
+            type: 'object',
+            properties: { meal_id: { type: 'string' }, times: { type: 'integer', minimum: 0, maximum: 21, description: 'Vezes na semana' } },
+            required: ['meal_id', 'times'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['meals'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const meals = shoppingMeals(state);
+      const ids = new Set(meals.map((m) => m.id));
+      const plan = (args.meals as Json[]).map((p) => {
+        if (!ids.has(p.meal_id)) throw new ToolError(`Prato ${p.meal_id} não encontrado. Use list_saved_meals.`);
+        const times = Math.round(Number(p.times));
+        if (!(times >= 0 && times <= 21)) throw new ToolError('times deve estar entre 0 e 21.');
+        return { mealId: p.meal_id, times };
+      });
+      if (!plan.some((p) => p.times > 0)) throw new ToolError('Escolha pelo menos um prato com times maior que zero.');
+      state.shoppingList = D.regenerateList(state.shoppingList, plan, meals, allFoods(state), ctx.today);
+      return shoppingListOut(state);
+    },
+  },
+  {
+    name: 'update_shopping_list',
+    title: 'Editar lista de compras',
+    description:
+      'Muda a lista de compras da semana: add cria itens avulsos (ex.: sal, papel-toalha; a seção é escolhida pelo nome se não vier), update marca/desmarca (checked), anota o preço pago (price_brl, valor total do item) ou corrige quantidade, unidade, nome e seção, remove tira itens e uncheck_all desmarca tudo. Use os item_id de get_shopping_list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        add: {
+          type: 'array',
+          maxItems: 50,
+          items: { type: 'object', properties: { ...SHOP_ITEM_FIELDS, checked: { type: 'boolean' } }, required: ['name'], additionalProperties: false },
+        },
+        update: {
+          type: 'array',
+          maxItems: 100,
+          items: { type: 'object', properties: { item_id: { type: 'string' }, checked: { type: 'boolean' }, ...SHOP_ITEM_FIELDS }, required: ['item_id'], additionalProperties: false },
+        },
+        remove: { type: 'array', maxItems: 100, items: { type: 'string' } },
+        uncheck_all: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const list: Json = state.shoppingList ? { ...state.shoppingList, items: { ...(state.shoppingList.items ?? {}) } } : { startDate: ctx.today, plan: [], items: {} };
+      const checkUnit = (u: unknown) => {
+        if (u !== undefined && !SHOP_UNITS.includes(u as string)) throw new ToolError('Unidade inválida (g, kg, un, ml ou L).');
+      };
+      const checkSection = (c: unknown) => {
+        if (c !== undefined && !SHOP_CATS.includes(c as string)) throw new ToolError('Seção inválida.');
+      };
+      for (const id of (args.remove ?? []) as string[]) {
+        if (!list.items[id]) throw new ToolError(`Item ${id} não está na lista. Use get_shopping_list.`);
+        delete list.items[id];
+      }
+      for (const u of (args.update ?? []) as Json[]) {
+        const it = list.items[u.item_id];
+        if (!it) throw new ToolError(`Item ${u.item_id} não está na lista. Use get_shopping_list.`);
+        checkUnit(u.unit);
+        checkSection(u.section);
+        const next: Json = { ...it };
+        if (u.checked !== undefined) next.checked = Boolean(u.checked);
+        if (u.name !== undefined) next.name = String(u.name).trim() || it.name;
+        if (u.amount !== undefined) {
+          if (!(u.amount > 0)) throw new ToolError('Quantidade deve ser maior que zero.');
+          next.amount = Math.round(u.amount * 100) / 100;
+        }
+        if (u.unit !== undefined) next.unit = u.unit;
+        if (u.section !== undefined) next.category = u.section;
+        if ('price_brl' in u) {
+          const p = parsePrice(u.price_brl);
+          if (p === undefined) delete next.priceBrl;
+          else next.priceBrl = p;
+        }
+        list.items[it.id] = next;
+      }
+      for (const a of (args.add ?? []) as Json[]) {
+        checkUnit(a.unit);
+        checkSection(a.section);
+        const name = String(a.name ?? '').trim();
+        if (!name) throw new ToolError('Item sem nome.');
+        if (a.amount !== undefined && !(a.amount > 0)) throw new ToolError('Quantidade deve ser maior que zero.');
+        const id = ctx.newId();
+        const price = parsePrice(a.price_brl);
+        list.items[id] = {
+          id,
+          name,
+          amount: a.amount !== undefined ? Math.round(a.amount * 100) / 100 : 1,
+          unit: a.unit ?? 'un',
+          category: a.section ?? D.shoppingCategory(name),
+          checked: Boolean(a.checked),
+          manual: true,
+          ...(price !== undefined ? { priceBrl: price } : {}),
+        };
+      }
+      if (args.uncheck_all) for (const k of Object.keys(list.items)) list.items[k] = { ...list.items[k], checked: false };
+      state.shoppingList = list;
+      return shoppingListOut(state);
+    },
+  },
+  {
+    name: 'close_shopping_week',
+    title: 'Concluir compra da semana',
+    description:
+      'Conclui a compra da semana: guarda a lista com os preços pagos no histórico (para comparar preços e o gasto semanal) e deixa a lista vazia com o mesmo plano de pratos, pronta para gerar a próxima. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    readOnly: false,
+    run: (state, _args, ctx) => {
+      const list = state.shoppingList;
+      if (!list || Object.keys(list.items ?? {}).length === 0) throw new ToolError('A lista está vazia; não há o que concluir.');
+      const { week, next } = D.closeWeek(list, ctx.today, ctx.newId());
+      state.shoppingHistory = [...(state.shoppingHistory ?? []), week];
+      state.shoppingList = next;
+      return { closed: { week_id: week.id, week_start: week.startDate, items: week.items.length, total_paid_brl: week.totalBrl } };
+    },
+  },
+  {
+    name: 'get_shopping_history',
+    title: 'Histórico de preços do mercado',
+    description:
+      'Semanas de compra concluídas, com o total gasto e a variação contra a semana anterior, e o histórico de preço por kg/L/un de cada item (subiu ou caiu). Com item, devolve só o histórico daquele item (nome como na lista).',
+    inputSchema: { type: 'object', properties: { item: { type: 'string', maxLength: 80 } }, additionalProperties: false },
+    readOnly: true,
+    run: (state, args) => {
+      const history: Json[] = [...(state.shoppingHistory ?? [])].sort((a, b) => a.startDate.localeCompare(b.startDate));
+      const weeks = history.map((w, i) => {
+        const prev = history[i - 1];
+        return {
+          week_id: w.id,
+          week_start: w.startDate,
+          closed_at: w.closedAt,
+          items: w.items.length,
+          total_paid_brl: w.totalBrl,
+          ...(prev && prev.totalBrl > 0 && w.totalBrl > 0 ? { change_pct: Math.round(((w.totalBrl - prev.totalBrl) / prev.totalBrl) * 1000) / 10 } : {}),
+        };
+      });
+      const names = new Map<string, string>();
+      for (const w of history) for (const i of w.items) if (i.priceBrl) names.set(D.shoppingKey(i.name), i.name);
+      if (args.item) {
+        const key = D.shoppingKey(String(args.item));
+        const name = names.get(key) ?? String(args.item);
+        return { item: name, prices: D.priceHistory(history, name).map((p: Json) => ({ week_start: p.date, price_brl: p.priceBrl, unit_price_brl: p.unitPrice.value, per: p.unitPrice.per })) };
+      }
+      const paid = weeks.filter((w) => w.total_paid_brl > 0);
+      return {
+        weeks,
+        average_week_brl: paid.length ? Math.round((paid.reduce((s, w) => s + w.total_paid_brl, 0) / paid.length) * 100) / 100 : null,
+        items: [...names.values()]
+          .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+          .map((name) => {
+            const pts = D.priceHistory(history, name);
+            const last = pts[pts.length - 1];
+            const prev = pts[pts.length - 2];
+            return {
+              item: name,
+              last_unit_price_brl: last.unitPrice.value,
+              per: last.unitPrice.per,
+              weeks_with_price: pts.length,
+              ...(prev && prev.unitPrice.per === last.unitPrice.per && prev.unitPrice.value > 0
+                ? { change_pct: Math.round(((last.unitPrice.value - prev.unitPrice.value) / prev.unitPrice.value) * 1000) / 10 }
+                : {}),
+            };
+          }),
+      };
+    },
+  },
+  {
+    name: 'delete_shopping_week',
+    title: 'Apagar semana do histórico de compras',
+    description: 'Apaga uma semana concluída do histórico de compras (os preços dela deixam de contar). Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { week_id: { type: 'string' } }, required: ['week_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const w = (state.shoppingHistory ?? []).find((x: Json) => x.id === args.week_id);
+      if (!w) throw new ToolError('Semana não encontrada. Use get_shopping_history.');
+      state.shoppingHistory = state.shoppingHistory.filter((x: Json) => x.id !== w.id);
+      return { deleted: { week_start: w.startDate, total_paid_brl: w.totalBrl } };
     },
   },
 ];

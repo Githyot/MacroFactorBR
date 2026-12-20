@@ -620,6 +620,155 @@ function recipeToFood(recipe, foods) {
   };
 }
 
+// src/domain/shopping.ts
+var SHOPPING_CATEGORIES = [
+  { key: "protein", label: "Prote\xEDnas", emoji: "\u{1F969}" },
+  { key: "dairy", label: "Latic\xEDnios", emoji: "\u{1F95B}" },
+  { key: "grains", label: "Carboidratos e gr\xE3os", emoji: "\u{1F35A}" },
+  { key: "veg", label: "Verduras e legumes", emoji: "\u{1F966}" },
+  { key: "fruit", label: "Frutas", emoji: "\u{1F34E}" },
+  { key: "pantry", label: "Despensa", emoji: "\u{1F9C2}" },
+  { key: "other", label: "Outros", emoji: "\u{1F6D2}" }
+];
+var SHOPPING_UNITS = ["g", "kg", "un", "ml", "L"];
+var COOKED = /cozid|grelhad|assad|frit|refogad|ensopad|\bpronto\b/;
+var NAME_NOISE = /^(cozid|grelhad|assad|frit|refogad|ensopad|cru\b|crua\b|crus\b|cruas\b|\d+ ?min)/;
+var SHOPPING_YIELDS = [
+  { match: /\barroz\b/, factor: 2.8 },
+  { match: /macarrao|espaguete|massa|talharim|penne|parafuso/, factor: 2.4 },
+  { match: /feijao|lentilha|grao de bico|ervilha seca/, factor: 2.5 },
+  { match: /quinoa/, factor: 2.7 },
+  { match: /frango|galinha|\bperu\b|sobrecoxa|coxa/, factor: 0.75 },
+  { match: /carne|patinho|alcatra|contra file|file mignon|maminha|picanha|acem|coxao|musculo|bovin|fraldinha/, factor: 0.65 },
+  { match: /porco|suin|lombo|pernil|bisteca/, factor: 0.7 },
+  { match: /peixe|tilapia|salmao|merluza|pescada|atum|sardinha|bacalhau|cacao|corvina|truta/, factor: 0.8 },
+  { match: /batata|mandioca|aipim|macaxeira|inhame|\bcara\b/, factor: 0.95 }
+];
+var CATEGORY_RULES = [
+  ["pantry", /^(azeite|oleo|sal|acucar|adocante|mel|vinagre|molho|tempero|cafe|cha|creatina|fermento|alho|cebola|limao|colorau|pimenta do reino|oregano|ketchup|mostarda|maionese|caldo)\b/],
+  ["dairy", /^(leite|iogurte|queijo|requeijao|ricota|manteiga|creme de leite|coalhada|kefir|cottage|nata)\b/],
+  ["protein", /^(frango|carne|patinho|alcatra|acem|file|coxao|musculo|picanha|maminha|fraldinha|peito de peru|peru|presunto|peixe|sardinha|atum|tilapia|salmao|merluza|pescada|bacalhau|camarao|ovo|ovos|whey|proteina|porco|lombo|pernil|bisteca|linguica|figado|hamburguer|tofu)\b|whey|proteina/],
+  ["fruit", /^(maca|banana|uva|laranja|mamao|manga|abacaxi|morango|melancia|melao|pera|abacate|kiwi|goiaba|tangerina|mexerica|acai|ameixa|pessego|caqui|maracuja|coco|cereja|framboesa|mirtilo|amora|jabuticaba|caju|pitanga|acerola|figo|lichia|carambola|graviola|pinha|fruta)\b/],
+  ["veg", /^(alface|tomate|brocolis|cenoura|espinafre|couve|repolho|abobrinha|abobora|pepino|beterraba|chuchu|vagem|pimentao|berinjela|quiabo|rucula|agriao|cheiro verde|salsa|cebolinha|coentro|acelga|almeirao|jilo|maxixe|palmito|cogumelo|champignon|rabanete|nabo|aspargo|ervilha|milho verde|salada|legume|verdura)\b/],
+  ["grains", /^(arroz|feijao|batata|mandioca|aipim|macaxeira|inhame|cara|aveia|pao|macarrao|cuscuz|tapioca|milho|quinoa|lentilha|grao de bico|granola|farinha|farofa|biscoito|bolacha|torrada|linhaca|chia|gergelim|castanha|amendoim|nozes|amendoa|pasta de amendoim|cereal|polvilho|goma|wrap|rap10)\b/]
+];
+function shoppingCategory(name) {
+  const n = normalizeSearch(name);
+  for (const [cat, re] of CATEGORY_RULES) if (re.test(n)) return cat;
+  return "other";
+}
+function cookedYield(name) {
+  const n = normalizeSearch(name);
+  if (!COOKED.test(n) || /^ovos?\b/.test(n)) return void 0;
+  return SHOPPING_YIELDS.find((y) => y.match.test(n))?.factor;
+}
+function purchaseName(name) {
+  const parts = name.split(",").map((p) => p.trim()).filter((p) => p && !NAME_NOISE.test(normalizeSearch(p)));
+  const out = parts.length ? parts.join(", ") : name.trim();
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+function shoppingKey(name) {
+  return normalizeSearch(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+function isLiquid(n) {
+  return /^(leite|suco|bebida|agua|refrigerante|kefir|iogurte liquido|cha gelado|achocolatado liquido)\b/.test(n) && !/em po|condensad|creme de leite|doce de/.test(n);
+}
+var ceilTo = (v, step) => Math.round(Math.ceil(v / step - 1e-9) * step * 1e3) / 1e3;
+function purchaseAmount(name, rawGrams) {
+  const n = normalizeSearch(name);
+  if (/^ovos?\b/.test(n)) return { amount: Math.max(1, Math.ceil(rawGrams / (/codorna/.test(n) ? 10 : 50) - 1e-9)), unit: "un" };
+  if (isLiquid(n)) return rawGrams >= 1e3 ? { amount: ceilTo(rawGrams / 1e3, 0.5), unit: "L" } : { amount: ceilTo(rawGrams, 50), unit: "ml" };
+  return rawGrams >= 1e3 ? { amount: ceilTo(rawGrams / 1e3, 0.1), unit: "kg" } : { amount: ceilTo(rawGrams, 10), unit: "g" };
+}
+function buildShoppingItems(plan, meals, foods) {
+  const byId = new Map(meals.map((m) => [m.id, m]));
+  const groups = /* @__PURE__ */ new Map();
+  for (const p of plan) {
+    const meal = byId.get(p.mealId);
+    const times = Math.max(0, Math.round(p.times));
+    if (!meal || times === 0) continue;
+    for (const it of meal.items) {
+      const food = foods[it.foodId];
+      if (!food || !(it.grams > 0)) continue;
+      const grams = it.grams * times;
+      const factor = cookedYield(food.name);
+      const name = purchaseName(food.name);
+      const key = shoppingKey(name);
+      const g = groups.get(key) ?? { name, raw: 0, cooked: 0, converted: false, foodIds: [] };
+      g.raw += factor ? grams / factor : grams;
+      if (factor) {
+        g.cooked += grams;
+        g.converted = true;
+      }
+      if (!g.foodIds.includes(it.foodId)) g.foodIds.push(it.foodId);
+      groups.set(key, g);
+    }
+  }
+  return [...groups.entries()].map(([key, g]) => ({
+    id: `gen-${key}`,
+    name: g.name,
+    ...purchaseAmount(g.name, g.raw),
+    category: shoppingCategory(g.name),
+    checked: false,
+    foodIds: g.foodIds,
+    ...g.converted ? { cookedGrams: Math.round(g.cooked) } : {}
+  })).sort(compareItems);
+}
+function regenerateList(prev, plan, meals, foods, startDate) {
+  const cleanPlan = plan.filter((p) => p.times > 0).map((p) => ({ mealId: p.mealId, times: Math.round(p.times) }));
+  const items = {};
+  for (const it of Object.values(prev?.items ?? {})) if (it.manual) items[it.id] = it;
+  for (const it of buildShoppingItems(cleanPlan, meals, foods)) {
+    const old = prev?.items[it.id];
+    items[it.id] = old && !old.manual ? { ...it, checked: old.checked, ...old.priceBrl !== void 0 ? { priceBrl: old.priceBrl } : {} } : it;
+  }
+  return { startDate: prev?.startDate ?? startDate, plan: cleanPlan, items };
+}
+function compareItems(a, b) {
+  const ca = SHOPPING_CATEGORIES.findIndex((c) => c.key === a.category);
+  const cb = SHOPPING_CATEGORIES.findIndex((c) => c.key === b.category);
+  return ca !== cb ? ca - cb : a.name.localeCompare(b.name, "pt-BR");
+}
+function groupedItems(list) {
+  const all = Object.values(list?.items ?? {}).sort(compareItems);
+  return SHOPPING_CATEGORIES.map((category) => ({ category, items: all.filter((i) => i.category === category.key) })).filter((g) => g.items.length > 0);
+}
+function unitPrice(item) {
+  if (item.priceBrl === void 0 || !(item.priceBrl > 0) || !(item.amount > 0)) return void 0;
+  const base = item.unit === "g" ? item.amount / 1e3 : item.unit === "ml" ? item.amount / 1e3 : item.amount;
+  const per = item.unit === "g" || item.unit === "kg" ? "kg" : item.unit === "ml" || item.unit === "L" ? "L" : "un";
+  return { value: Math.round(item.priceBrl / base * 100) / 100, per };
+}
+function listTotal(items) {
+  const arr = Array.isArray(items) ? items : Object.values(items);
+  return Math.round(arr.reduce((s, i) => s + (i.priceBrl && i.priceBrl > 0 ? i.priceBrl : 0), 0) * 100) / 100;
+}
+function priceHistory(history, name) {
+  const key = shoppingKey(name);
+  const out = [];
+  for (const w of [...history].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
+    const it = w.items.find((i) => shoppingKey(i.name) === key);
+    const up = it ? unitPrice(it) : void 0;
+    if (it && up) out.push({ date: w.startDate, priceBrl: it.priceBrl, unitPrice: up });
+  }
+  return out;
+}
+function priceChange(history, item) {
+  const now = unitPrice(item);
+  if (!now) return void 0;
+  const past = priceHistory(history, item.name).filter((p) => p.unitPrice.per === now.per);
+  const last = past[past.length - 1];
+  if (!last || !(last.unitPrice.value > 0)) return void 0;
+  return { previous: last.unitPrice.value, changePct: Math.round((now.value - last.unitPrice.value) / last.unitPrice.value * 1e3) / 10, per: now.per };
+}
+function closeWeek(list, closedAt, id) {
+  const items = Object.values(list.items).sort(compareItems);
+  return {
+    week: { id, startDate: list.startDate, closedAt, items, totalBrl: listTotal(items) },
+    next: { startDate: closedAt, plan: list.plan, items: {} }
+  };
+}
+
 // src/domain/targets.ts
 var DIET_STYLES = {
   balanced: { label: "Equilibrada", fatPct: 0.25, description: "Gordura em ~25% das calorias, o resto em carboidrato. A melhor para quem treina pesado." },
@@ -1186,10 +1335,13 @@ export {
   MEALS,
   MUSCLE_LABEL,
   NUTRIENTS,
+  SHOPPING_CATEGORIES,
+  SHOPPING_UNITS,
   TACO_FOODS,
   TRAINING_LEVELS,
   WEEKLY_SETS_RANGE,
   WHOLE_FRUIT_LABEL,
+  closeWeek,
   completedSets,
   computeTargets,
   dayTargets,
@@ -1198,17 +1350,25 @@ export {
   estimate1RM,
   estimateAdaptiveTdee,
   explainTargets,
+  groupedItems,
   isWorkingSet,
+  listTotal,
   personalRecords,
+  priceChange,
+  priceHistory,
   proteinPerMealRange,
   recipeToFood,
+  regenerateList,
   scaleNutrients,
   searchExercises,
   searchFoods,
   setsPerMuscle,
+  shoppingCategory,
+  shoppingKey,
   sumNutrients,
   tipsFor,
   trendWeights,
+  unitPrice,
   workoutDurationMin,
   workoutVolume
 };

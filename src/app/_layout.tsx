@@ -75,6 +75,7 @@ export default function RootLayout() {
         <Stack.Screen name="recipe/[id]" options={{ title: 'Receita' }} />
         <Stack.Screen name="quick-add" options={{ title: 'Registro rápido' }} />
         <Stack.Screen name="plan" options={{ title: 'Cardápio da semana' }} />
+        <Stack.Screen name="shopping" options={{ title: 'Lista de compras' }} />
         <Stack.Screen name="checkin" options={{ title: 'Check-in semanal' }} />
         <Stack.Screen name="onboarding" options={{ title: 'Configurar perfil' }} />
         <Stack.Screen name="micros" options={{ title: 'Micronutrientes' }} />

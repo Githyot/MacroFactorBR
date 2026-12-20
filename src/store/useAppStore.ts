@@ -13,6 +13,7 @@ import { CheckIn } from '../domain/checkin';
 import { DiaryEntry, Food, Meal, todayIso } from '../domain/foods';
 import { leucinePer100g } from '../domain/protein';
 import { Recipe, recipeToFood } from '../domain/recipes';
+import { closeWeek, ShoppingList, ShoppingListItem, ShoppingWeek } from '../domain/shopping';
 import { migrateHabits, Supplement, SupplementLog } from '../domain/supplements';
 import { Profile } from '../domain/targets';
 import { Exercise, EXERCISES } from '../domain/workout/exercises';
@@ -86,6 +87,9 @@ export type PersistedState = {
   workouts: Workout[];
   routines: Record<string, Routine>;
   customExercises: Record<string, Exercise>;
+  /** Lista de compras da semana (pratos × vezes, peso cru) e as semanas concluídas com os preços pagos. */
+  shoppingList?: ShoppingList;
+  shoppingHistory: ShoppingWeek[];
   /** Treino em andamento: salvo para não se perder se o app fechar. */
   activeWorkout?: Workout;
   settings: Settings;
@@ -129,6 +133,12 @@ type Actions = {
   deleteRoutine: (id: string) => void;
   addProgram: (p: Program) => void;
   addCustomExercise: (e: Omit<Exercise, 'id' | 'custom'>) => Exercise;
+  setShoppingList: (list: ShoppingList) => void;
+  updateShoppingItem: (item: ShoppingListItem) => void;
+  removeShoppingItem: (id: string) => void;
+  /** Guarda a semana no histórico (com os preços) e deixa a lista vazia, com o mesmo plano. */
+  closeShoppingWeek: () => void;
+  deleteShoppingWeek: (id: string) => void;
   replaceAll: (s: PersistedState) => void;
   resetAll: () => void;
 };
@@ -153,6 +163,8 @@ const EMPTY: PersistedState = {
   workouts: [],
   routines: {},
   customExercises: {},
+  shoppingList: undefined,
+  shoppingHistory: [],
   activeWorkout: undefined,
   settings: {},
   updatedAt: new Date(0).toISOString(),
@@ -334,6 +346,25 @@ export const useAppStore = create<PersistedState & Actions>()(
           return ex;
         },
 
+        setShoppingList: (shoppingList) => set({ shoppingList }),
+        updateShoppingItem: (item) => {
+          const list = get().shoppingList;
+          if (list) set({ shoppingList: { ...list, items: { ...list.items, [item.id]: item } } });
+        },
+        removeShoppingItem: (id) => {
+          const list = get().shoppingList;
+          if (!list) return;
+          const { [id]: _gone, ...items } = list.items;
+          set({ shoppingList: { ...list, items } });
+        },
+        closeShoppingWeek: () => {
+          const list = get().shoppingList;
+          if (!list || Object.keys(list.items).length === 0) return;
+          const { week, next } = closeWeek(list, todayIso(), newId());
+          set({ shoppingList: next, shoppingHistory: [...get().shoppingHistory, week] });
+        },
+        deleteShoppingWeek: (id) => set({ shoppingHistory: get().shoppingHistory.filter((w) => w.id !== id) }),
+
         replaceAll: (s) => rawSet(migrateHabits({ ...EMPTY, ...s })),
         resetAll: () => rawSet({ ...EMPTY, updatedAt: new Date().toISOString() }),
       };
@@ -371,6 +402,8 @@ export function pickPersisted(s: PersistedState): PersistedState {
     workouts: s.workouts,
     routines: s.routines,
     customExercises: s.customExercises,
+    shoppingList: s.shoppingList,
+    shoppingHistory: s.shoppingHistory,
     activeWorkout: s.activeWorkout,
     settings: s.settings,
     updatedAt: s.updatedAt,

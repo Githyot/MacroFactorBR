@@ -11,6 +11,19 @@ export { FOOD_TIP_KIND_LABEL, tipsFor } from '../src/domain/foodTips';
 export { edibleFraction, WHOLE_FRUIT_LABEL } from '../src/domain/measures';
 export { DAILY_REFERENCE, LEGACY_SWIFT_NUTRIENT_KEYS, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
 export { recipeToFood } from '../src/domain/recipes';
+export {
+  closeWeek,
+  groupedItems,
+  listTotal,
+  priceChange,
+  priceHistory,
+  regenerateList,
+  SHOPPING_CATEGORIES,
+  SHOPPING_UNITS,
+  shoppingCategory,
+  shoppingKey,
+  unitPrice,
+} from '../src/domain/shopping';
 export { ACTIVITY_FACTORS, computeTargets, dayTargets, explainTargets, GOALS, proteinPerMealRange, TRAINING_LEVELS } from '../src/domain/targets';
 export { EQUIPMENT_LABEL, EXERCISES, MUSCLE_LABEL, searchExercises } from '../src/domain/workout/exercises';
 export { completedSets, estimate1RM, isWorkingSet, personalRecords, setsPerMuscle, workoutDurationMin, workoutVolume, WEEKLY_SETS_RANGE } from '../src/domain/workout/training';

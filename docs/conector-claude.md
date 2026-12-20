@@ -26,6 +26,7 @@ O que o Claude consegue fazer:
 | `update_food` | Corrige um alimento (nome, marca, valores por 100 g, porção); alimento da TACO vira cópia do usuário com o mesmo id, como no app. Avisa quando as kcal não batem com os macros |
 | `create_food`, `delete_food`, `get_favorites`, `set_favorite` | Cadastra e apaga (ou arquiva) alimentos, e marca favoritos. Aceita vitaminas, minerais e ômegas (fósforo, selênio, B1–B12, folato, colina, EPA + DHA…) |
 | `list_saved_meals`, `save_saved_meal`, `log_saved_meal`, `delete_saved_meal` | Pratos salvos (combos): cria, edita, registra no diário e apaga |
+| `get_shopping_list`, `generate_shopping_list`, `update_shopping_list`, `close_shopping_week`, `get_shopping_history`, `delete_shopping_week` | Lista de compras da semana: gera pelos pratos × vezes em peso cru, por seção do mercado; marca itens, anota preços, conclui a semana e mostra o histórico de preços |
 | `list_recipes`, `save_recipe`, `delete_recipe` | Receitas com porções e peso pronto (Android, web e desktop; no iPhone os pratos fazem esse papel) |
 | `update_diary_entry`, `copy_meal` | Corrige gramas, refeição, data ou alimento de um lançamento, e copia uma refeição para outro dia |
 | `delete_weight`, `log_steps`, `set_training_day` | Apaga pesagem, registra passos (iPhone) e marca dia de treino |
