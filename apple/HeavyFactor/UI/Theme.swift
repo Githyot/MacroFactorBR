@@ -20,6 +20,7 @@ enum MacroColor {
     static let carbs = Color(red: 0.30, green: 0.78, blue: 0.47)
     static let weight = Color(red: 0.62, green: 0.45, blue: 0.95)
     static let sugar = Color(red: 0.93, green: 0.35, blue: 0.68)
+    static let water = Color(red: 0.20, green: 0.68, blue: 0.90)
 
     static func of(_ key: NutrientKey) -> Color {
         switch key {

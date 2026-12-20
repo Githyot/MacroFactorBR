@@ -13,6 +13,10 @@ struct DashboardView: View {
     @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
     /// 0 = automático pela meta e idade (StepGoal).
     @AppStorage("stepGoal") private var stepGoal = 0
+    @State private var showWaterInfo = false
+    @State private var showWaterSettings = false
+    @State private var lastWater: Int?
+    @AppStorage("waterContainers") private var waterContainersJSON = ""
 
     private var today: String { DayKey.today }
 
@@ -24,6 +28,7 @@ struct DashboardView: View {
                         if store.checkInDue { checkInBanner }
                         caloriesCard(t)
                         macrosGrid(t)
+                        waterCard(p)
                         weekCard(t)
                         statsGrid(t, p)
                         weightCard
@@ -129,6 +134,62 @@ struct DashboardView: View {
     }
 
     /// Média dos últimos 7 dias: um dia ruim assusta menos quando a semana está boa.
+    /// Água do dia: um botão por recipiente (configuráveis, ex.: garrafa Stanley de 473 ml) e desfazer.
+    private func waterCard(_ p: Profile) -> some View {
+        let ml = store.state.waterLog[today] ?? 0
+        let goal = store.waterGoal(on: today) ?? WaterGoal.ml(weightKg: p.weightKg, sex: p.sex, trainingDay: false)
+        let trained = goal > WaterGoal.ml(weightKg: p.weightKg, sex: p.sex, trainingDay: false)
+        let containers = WaterContainer.load(waterContainersJSON)
+        let main = containers.first
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Label("Água", systemImage: "drop.fill").font(.headline).foregroundStyle(MacroColor.water)
+                Spacer()
+                Text("\(formatLiters(ml)) / \(formatLiters(goal)) L").font(.subheadline.bold()).monospacedDigit()
+                Menu {
+                    Button("Meus recipientes", systemImage: "slider.horizontal.3") { showWaterSettings = true }
+                    Button("Como a meta é calculada", systemImage: "info.circle") { showWaterInfo = true }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .foregroundStyle(.secondary)
+            }
+            ProgressBar(value: Double(ml), goal: Double(goal), color: MacroColor.water, height: 10)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(containers) { c in
+                        Button {
+                            store.addWater(c.ml, on: today)
+                            lastWater = c.ml
+                        } label: {
+                            Label("\(c.name) \(c.ml)", systemImage: "plus")
+                        }
+                    }
+                    Button {
+                        store.addWater(-min(lastWater ?? main?.ml ?? 250, ml), on: today)
+                        lastWater = nil
+                    } label: { Image(systemName: "arrow.uturn.backward") }
+                    .disabled(ml == 0)
+                    .accessibilityLabel("Desfazer")
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(MacroColor.water)
+            .font(.subheadline)
+            let count = (main != nil && ml > 0) ? "≈ \(formatNumber(Double(ml) / Double(main!.ml), digits: 1)) × \(main!.name). " : ""
+            let left = ml >= goal ? "Meta do dia batida." : "Faltam \(formatLiters(goal - ml)) L."
+            Text(count + left + (trained ? " Dia de treino: +500 ml na meta." : ""))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .glassCard()
+        .alert("Meta de água", isPresented: $showWaterInfo) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(WaterGoal.reason(weightKg: p.weightKg, sex: p.sex, trainingDay: trained))
+        }
+        .sheet(isPresented: $showWaterSettings) { WaterContainersView(json: $waterContainersJSON) }
+    }
+
+    private func formatLiters(_ ml: Int) -> String { formatNumber(Double(ml) / 1000, digits: 2) }
+
     private func weekCard(_ t: Targets) -> some View {
         let days = (0..<7).map { DayKey.adding(-$0, to: today) }
         let w = WeekSummary.compute(days: days, totals: { store.totals(on: $0) },
@@ -284,5 +345,81 @@ struct DashboardView: View {
             }
         }
         .glassCard()
+    }
+}
+
+
+// MARK: - Recipientes de água
+
+/// Recipiente com um toque para registrar (copo, garrafa, Stanley…). Guardado no aparelho.
+struct WaterContainer: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var ml: Int
+
+    static let defaults = [WaterContainer(name: "Copo", ml: 250), WaterContainer(name: "Garrafa", ml: 500)]
+
+    static func load(_ json: String) -> [WaterContainer] {
+        guard let data = json.data(using: .utf8), let list = try? JSONDecoder().decode([WaterContainer].self, from: data),
+              !list.isEmpty else { return defaults }
+        return list
+    }
+
+    static func save(_ list: [WaterContainer]) -> String {
+        (try? JSONEncoder().encode(list)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+struct WaterContainersView: View {
+    @Binding var json: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: [WaterContainer] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach($list) { $c in
+                        HStack {
+                            TextField("Nome", text: $c.name)
+                            TextField("ml", value: $c.ml, format: .number)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 70)
+                            Text("ml").foregroundStyle(.secondary)
+                        }
+                    }
+                    .onDelete { list.remove(atOffsets: $0) }
+                    .onMove { list.move(fromOffsets: $0, toOffset: $1) }
+                    if list.count < 5 {
+                        Button("Adicionar recipiente", systemImage: "plus") {
+                            list.append(WaterContainer(name: "Stanley", ml: 473))
+                        }
+                    }
+                } footer: {
+                    Text("Cada recipiente vira um botão no cartão de Água: um toque registra a quantidade dele. O primeiro da lista é usado para contar quantos você já tomou (ex.: ≈ 2 × Stanley).")
+                }
+            }
+            .navigationTitle("Meus recipientes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar", systemImage: "checkmark") {
+                        let clean = list.filter { $0.ml > 0 }.map { c in
+                            var c = c
+                            c.name = c.name.trimmingCharacters(in: .whitespaces)
+                            if c.name.isEmpty { c.name = "\(c.ml) ml" }
+                            c.ml = min(c.ml, 5_000)
+                            return c
+                        }
+                        json = clean.isEmpty ? "" : WaterContainer.save(clean)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { list = WaterContainer.load(json) }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

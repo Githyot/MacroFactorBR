@@ -13,6 +13,8 @@ struct PersistedState: Codable {
     var savedMeals: [String: SavedMeal] = [:]
     /// Passos por dia vindos do Atalhos (quando o app não fala direto com o Saúde).
     var stepsLog: [String: Int] = [:]
+    /// Água bebida por dia, em ml.
+    var waterLog: [String: Int] = [:]
     var trainingDays: Set<String> = []
     /// Ler e gravar o peso no Apple Saúde.
     var healthSync = false
@@ -76,6 +78,7 @@ struct PersistedState: Codable {
         favorites = get([String].self, .favorites) ?? []
         savedMeals = get([String: SavedMeal].self, .savedMeals) ?? [:]
         stepsLog = get([String: Int].self, .stepsLog) ?? [:]
+        waterLog = get([String: Int].self, .waterLog) ?? [:]
         // O app Expo guarda os dias de treino como objeto {"2026-12-17": true}.
         if let list = try? c.decodeIfPresent(Set<String>.self, forKey: .trainingDays) {
             trainingDays = list
@@ -569,6 +572,21 @@ final class AppStore {
 
     /// Passos do dia (substitui: o Atalhos manda o total do dia).
     func logSteps(_ steps: Int, on day: String) { mutate { $0.stepsLog[day] = max(0, steps) } }
+
+    /// Soma (ou tira, com valor negativo) água no dia; nunca fica abaixo de zero.
+    func addWater(_ ml: Int, on day: String) {
+        mutate { s in
+            let total = max(0, (s.waterLog[day] ?? 0) + ml)
+            s.waterLog[day] = total > 0 ? total : nil
+        }
+    }
+
+    /// Meta de água do dia: dia de treino conta quando há treino concluído ou o dia está marcado como treino.
+    func waterGoal(on day: String) -> Int? {
+        guard let p = profile else { return nil }
+        let trained = state.trainingDays.contains(day) || state.workouts.contains { $0.endedAt != nil && $0.day == day }
+        return WaterGoal.ml(weightKg: p.weightKg, sex: p.sex, trainingDay: trained)
+    }
 
     func saveMeal(_ m: SavedMeal) { mutate { $0.savedMeals[m.id] = m } }
 
