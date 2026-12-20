@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		0EA2C3D59219A33B816D002A /* FoodEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 344C980D7F830C4395E25BD9 /* FoodEditorView.swift */; };
 		137ED311965DCB19E2C3A122 /* ReorderSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BEBA34FFA483338CFD88A58 /* ReorderSheet.swift */; };
-		14E70FFBAD5A3473EAC4DC7B /* ExerciseAnimations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CAD8C7E4ED5690C9B685195 /* ExerciseAnimations.swift */; };
 		17761700182FA000D33B5B75 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E58D02D09334D3825BD5B725 /* OnboardingView.swift */; };
 		21747C2E1EA0E74CF3142034 /* ShortcutsHelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C0AF75A3E9CF0A60403156 /* ShortcutsHelpView.swift */; };
 		2AF44A03917CEC2643D47C2C /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50746B20E44E421305EA887A /* Scanner.swift */; };
@@ -104,7 +103,6 @@
 		8395120F5BB9B9A3F63B7CF9 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		93EFE0CA37017561977CB438 /* HeavyFactor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HeavyFactor.entitlements; sourceTree = "<group>"; };
 		992B64ED447BC6FFB2D89F48 /* DiaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiaryView.swift; sourceTree = "<group>"; };
-		9CAD8C7E4ED5690C9B685195 /* ExerciseAnimations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExerciseAnimations.swift; sourceTree = "<group>"; };
 		A868E61CA39D1554FF5951F6 /* SupplementsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplementsView.swift; sourceTree = "<group>"; };
 		AD3274B567F2365F44921655 /* AddFoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFoodView.swift; sourceTree = "<group>"; };
 		AF4EC9A5F969AB5643F27975 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -230,7 +228,6 @@
 			children = (
 				F758AD362D933366441AEE65 /* BackupService.swift */,
 				03F5D84F86DCEB167BF1FFB9 /* CloudSyncService.swift */,
-				9CAD8C7E4ED5690C9B685195 /* ExerciseAnimations.swift */,
 				B1FFA449B70C9ABC0FAB6FA8 /* HealthService.swift */,
 				50746B20E44E421305EA887A /* Scanner.swift */,
 				2DF5AA085FCABBB73814DFBB /* ShortcutIntents.swift */,
@@ -395,7 +392,6 @@
 				88EDEF0E338514297EC5E83E /* Components.swift in Sources */,
 				5A779110D85E250839E809DB /* DashboardView.swift in Sources */,
 				CC3662C674954EBE8D5602B3 /* DiaryView.swift in Sources */,
-				14E70FFBAD5A3473EAC4DC7B /* ExerciseAnimations.swift in Sources */,
 				8BBF1EE6D8DDFFEBC4AEC0A3 /* ExerciseDetailView.swift in Sources */,
 				89F9E2A39419A19C848484DF /* ExercisePickerView.swift in Sources */,
 				A1C0DE5EED0000000000B001 /* MotionFigure.swift in Sources */,

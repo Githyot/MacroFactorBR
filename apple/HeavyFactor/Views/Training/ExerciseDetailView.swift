@@ -266,8 +266,6 @@ private struct ExerciseHowTo: View {
     @State private var config = TranslationSession.Configuration(source: Locale.Language(identifier: "en"),
                                                                  target: Locale.Language(identifier: "pt-BR"))
     @AppStorage("guideLanguage") private var langRaw = GuideLanguage.device.rawValue
-    @State private var pickingAnimation = false
-    @State private var animationReload = 0
     @State private var showRules = false
 
     private var lang: GuideLanguage { GuideLanguage(rawValue: langRaw) ?? .pt }
@@ -276,12 +274,10 @@ private struct ExerciseHowTo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.gap) {
-            VStack(spacing: 8) {
-                ExerciseAnimationView(exercise: exercise, reload: animationReload)
+            if let motion = MotionLibrary.motion(exercise.id) {
+                MotionPlayer(motion: motion, exercise: exercise)
                     .frame(maxWidth: 420)
                     .frame(maxWidth: .infinity)
-                Button("Trocar animação", systemImage: "arrow.triangle.2.circlepath") { pickingAnimation = true }
-                    .font(.caption)
             }
             if MotionLibrary.body != nil {
                 VStack(alignment: .leading, spacing: 8) {
@@ -315,11 +311,6 @@ private struct ExerciseHowTo: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
-        }
-        .sheet(isPresented: $pickingAnimation) {
-            NavigationStack {
-                ExerciseAnimationPicker(exercise: exercise) { animationReload += 1 }
-            }
         }
         .sheet(isPresented: $showRules) {
             NavigationStack { TrainingRulesView() }
