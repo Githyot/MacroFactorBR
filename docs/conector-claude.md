@@ -7,7 +7,7 @@ O que o Claude consegue fazer:
 
 | Ferramenta | O que faz |
 | --- | --- |
-| `get_overview` | Perfil, objetivo, metas do dia (kcal e macros), gasto adaptativo, o que já comeu hoje, último peso e último treino |
+| `get_overview` | Perfil, objetivo, metas do dia (kcal e macros), gasto adaptativo, o que já comeu hoje, média dos últimos 7 dias (e quantos dias bateu as metas), peso de tendência e variação na semana, último peso e último treino |
 | `get_diary` | Refeições de um dia ou período, alimento por alimento |
 | `get_nutrition_summary` | Médias de calorias, macros e micronutrientes, dias em que bateu a proteína |
 | `get_weight_history` | Pesagens com o peso de tendência e a variação semanal |
@@ -20,6 +20,19 @@ O que o Claude consegue fazer:
 | `log_weight` | Registra uma pesagem |
 | `update_goals` | Muda objetivo, proteína por kg, atividade e outros parâmetros das metas |
 | `save_routine`, `create_custom_exercise` | Cria ou edita rotinas e exercícios |
+| `edit_workout` | Corrige treinos registrados: carga, repetições, tipo e RPE das séries, ou apaga séries e exercícios (ex.: erros de digitação que inflam recordes) |
+| `update_food` | Corrige um alimento cadastrado ou escaneado (nome, marca, valores por 100 g, porção) e avisa quando as kcal não batem com os macros |
+| `create_food`, `delete_food`, `get_favorites`, `set_favorite` | Cadastra e apaga (ou arquiva) alimentos, e marca favoritos |
+| `list_saved_meals`, `save_saved_meal`, `log_saved_meal`, `delete_saved_meal` | Pratos salvos (combos): cria, edita, registra no diário e apaga |
+| `list_recipes`, `save_recipe`, `delete_recipe` | Receitas com porções e peso pronto (Android, web e desktop; no iPhone os pratos fazem esse papel) |
+| `update_diary_entry`, `copy_meal` | Corrige gramas, refeição, data ou alimento de um lançamento, e copia uma refeição para outro dia |
+| `delete_weight`, `log_steps`, `set_training_day` | Apaga pesagem, registra passos (iPhone) e marca dia de treino |
+| `update_profile`, `update_settings` | Nome, nascimento, altura, % de gordura, peso alvo, ritmo, programa de macros, dia do check-in; peso automático, gasto dinâmico e tema |
+| `get_body_metrics`, `log_body_fat`, `log_measurements` | % de gordura, medidas, check-ins, histórico de objetivos e passos |
+| `save_supplement`, `delete_supplement`, `log_supplement` | Monta o protocolo de suplementos e marca as doses tomadas |
+| `log_workout`, `delete_workout`, `delete_routine` | Registra um treino feito, apaga treinos e rotinas |
+
+Regra do projeto: toda função nova do app ganha a ferramenta correspondente aqui (veja o `CLAUDE.md`).
 
 ## Como funciona
 

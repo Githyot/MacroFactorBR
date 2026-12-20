@@ -151,15 +151,200 @@ function describeWorkout(w: Json, ex: Record<string, Json>, detailed: boolean) {
   if (!detailed) return { ...base, exercises: w.exercises.map((e: Json) => ex[e.exerciseId]?.name ?? e.exerciseId) };
   return {
     ...base,
-    exercises: w.exercises.map((e: Json) => ({
+    exercises: w.exercises.map((e: Json, exerciseIndex: number) => ({
+      exercise_index: exerciseIndex,
       exercise_id: e.exerciseId,
       name: ex[e.exerciseId]?.name ?? e.exerciseId,
       notes: e.notes,
       sets: e.sets
-        .filter((s: Json) => s.done)
-        .map((s: Json) => ({ type: s.type, kg: s.weightKg, reps: s.reps, seconds: s.durationSec, km: s.distanceKm, rpe: s.rpe })),
+        .map((s: Json, setIndex: number) => ({ set_index: setIndex, ...setOut(s) }))
+        .filter((_: Json, i: number) => e.sets[i].done),
     })),
   };
+}
+
+function setOut(s: Json) {
+  return { type: s.type, kg: s.weightKg, reps: s.reps, seconds: s.durationSec, km: s.distanceKm, rpe: s.rpe };
+}
+
+/** kcal declaradas × 4P + 4C + 9G (fibra fora). Avisa quando a diferença passa de 15%. */
+export function macroKcalCheck(per100g: Json) {
+  const fromMacros = 4 * (per100g.protein ?? 0) + 4 * (per100g.carbs ?? 0) + 9 * (per100g.fat ?? 0);
+  const kcal = per100g.kcal ?? 0;
+  const diff = Math.abs(kcal - fromMacros) / Math.max(kcal, fromMacros, 1);
+  return {
+    kcal,
+    kcal_from_macros: r0(fromMacros),
+    ...(diff > 0.15 && Math.abs(kcal - fromMacros) > 10
+      ? { warning: `As kcal (${r0(kcal)}) não batem com os macros (${r0(fromMacros)} kcal por 4P+4C+9G). Confira o rótulo.` }
+      : {}),
+  };
+}
+
+/** Média dos 7 dias antes de hoje (hoje ainda está em andamento) e a tendência do peso na semana. */
+function lastWeek(state: AppState, ctx: ToolContext, foods: Record<string, Json>, t: Json) {
+  const byDate = entriesByDate(state);
+  const start = addDays(ctx.today, -7);
+  const end = addDays(ctx.today, -1);
+  const totals: Json[] = [];
+  let kcalHit = 0;
+  let proteinHit = 0;
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    const list = byDate[d];
+    if (!list?.length) continue;
+    const n = D.dayTotals(list, foods);
+    totals.push(n);
+    const target = dayTargetFor(state, ctx, d, t);
+    if (target && Math.abs((n.kcal ?? 0) - target.kcal) <= target.kcal * 0.1) kcalHit++;
+    if (target && (n.protein ?? 0) >= target.protein * 0.95) proteinHit++;
+  }
+  const avg = (k: string) => (totals.length ? totals.reduce((s, n) => s + (n[k] ?? 0), 0) / totals.length : undefined);
+  const nutrition = {
+    start_date: start,
+    end_date: end,
+    logged_days: totals.length,
+    average: totals.length ? { kcal: r0(avg('kcal')), protein: r1(avg('protein')), carbs: r1(avg('carbs')), fat: r1(avg('fat')), fiber: r1(avg('fiber')) } : null,
+    ...(t ? { kcal_target_hit_days: kcalHit, protein_target_hit_days: proteinHit, note: 'Meta de kcal batida = dentro de 10% da meta do dia; proteína = 95% ou mais.' } : {}),
+  };
+
+  const trend = (trendWeights(state.weights ?? []) as Json[]).filter((w) => w.date <= ctx.today);
+  const now = trend.at(-1);
+  const before = [...trend].reverse().find((w) => now && w.date <= addDays(now.date, -7));
+  const weight = now
+    ? {
+        trend_kg: r1(now.kg),
+        as_of: now.date,
+        ...(before
+          ? { trend_kg_week_before: r1(before.kg), change_kg_per_week: Math.round(((now.kg - before.kg) / daysBetween(before.date, now.date)) * 7 * 100) / 100 }
+          : { note: 'Ainda não há pesagem de uma semana antes para comparar.' }),
+      }
+    : null;
+  return { nutrition, weight };
+}
+
+/**
+ * Peso de tendência igual ao do app de iPhone (WeightMath.trend): média móvel exponencial no tempo
+ * (alpha vale por dia, não por pesagem), que recomeça depois de 21 dias sem pesar e usa média simples
+ * nas primeiras pesagens de cada trecho. Assim a curva passa pelo meio da nuvem de pontos.
+ */
+export function trendWeights(entries: Json[], alpha = 0.1, resetAfterDays = 21): { date: string; kg: number }[] {
+  const out: { date: string; kg: number }[] = [];
+  let t: number | undefined;
+  let lastDay: number | undefined;
+  let n = 0;
+  for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+    const day = Date.parse(`${e.date}T00:00:00Z`) / 86400000;
+    const gap = lastDay === undefined ? Infinity : day - lastDay;
+    if (t === undefined || gap > resetAfterDays) {
+      t = e.kg;
+      n = 1;
+    } else {
+      n++;
+      const perDay = 1 - Math.pow(1 - alpha, Math.max(1, gap));
+      t = t + Math.max(perDay, 1 / n) * (e.kg - t);
+    }
+    lastDay = day;
+    out.push({ date: e.date, kg: t! });
+  }
+  return out;
+}
+
+/** O app de iPhone (Swift) não tem settings nem recipes e guarda os pratos como objeto por id. */
+export function isSwiftState(state: AppState): boolean {
+  if (Array.isArray(state.trainingDays)) return true;
+  if (state.savedMeals && !Array.isArray(state.savedMeals)) return true;
+  if ('settings' in state || 'recipes' in state) return false;
+  return 'bodyFatLog' in state || 'stepsLog' in state || 'goalHistory' in state || 'expenditureDynamic' in state;
+}
+
+function savedMealList(state: AppState): Json[] {
+  const m = state.savedMeals;
+  return Array.isArray(m) ? m : Object.values(m ?? {});
+}
+
+function savedMealOut(m: Json, foods: Record<string, Json>) {
+  const items = (m.items as Json[]).map((i) => {
+    const f = foods[i.foodId];
+    return { food_id: i.foodId, food: f ? f.name : 'alimento removido', grams: i.grams, ...macros(f ? D.scaleNutrients(f.per100g, i.grams) : {}) };
+  });
+  const totals = D.sumNutrients((m.items as Json[]).map((i) => (foods[i.foodId] ? D.scaleNutrients(foods[i.foodId].per100g, i.grams) : {})));
+  return { id: m.id, name: m.name, meal: m.meal, items, totals: macros(totals), last_used_at: m.lastUsedAt };
+}
+
+function recipeOut(r: Json, foods: Record<string, Json>) {
+  const food = D.recipeToFood(r, foods);
+  return {
+    id: r.id,
+    food_id: food.id,
+    name: r.name,
+    portions: r.portions,
+    cooked_weight_grams: r.cookedWeightGrams,
+    ingredients: (r.ingredients as Json[]).map((i) => ({ food_id: i.foodId, food: foods[i.foodId]?.name ?? 'alimento removido', grams: i.grams })),
+    per100g: macros(food.per100g),
+    per_portion: { grams: food.servingGrams, ...macros(D.scaleNutrients(food.per100g, food.servingGrams ?? 100)) },
+  };
+}
+
+function foodInUse(state: AppState, foodId: string): boolean {
+  return (
+    ((state.entries ?? []) as Json[]).some((e) => e.foodId === foodId) ||
+    savedMealList(state).some((m) => (m.items as Json[]).some((i) => i.foodId === foodId)) ||
+    (Object.values(state.recipes ?? {}) as Json[]).some((r) => (r.ingredients as Json[]).some((i) => i.foodId === foodId))
+  );
+}
+
+const PER100G = {
+  type: 'object',
+  properties: {
+    kcal: { type: 'number', minimum: 0, maximum: 950 },
+    protein: { type: 'number', minimum: 0, maximum: 100 },
+    carbs: { type: 'number', minimum: 0, maximum: 100 },
+    fat: { type: 'number', minimum: 0, maximum: 100 },
+    fiber: { type: 'number', minimum: 0, maximum: 100 },
+    sugar: { type: 'number', minimum: 0, maximum: 100 },
+    saturatedFat: { type: 'number', minimum: 0, maximum: 100 },
+    sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
+  },
+  additionalProperties: false,
+};
+
+const MEASUREMENT_SITES = ['neck', 'shoulders', 'chest', 'waist', 'hips', 'leftBicep', 'rightBicep', 'leftForearm', 'rightForearm', 'leftThigh', 'rightThigh', 'leftCalf', 'rightCalf'];
+/** Nomes das medidas no app Expo (sem lado = esquerdo). */
+const EXPO_SITE: Record<string, string> = {
+  neck: 'neckCm', shoulders: 'shouldersCm', chest: 'chestCm', waist: 'waistCm', hips: 'hipCm',
+  leftBicep: 'armCm', rightBicep: 'armRightCm', leftForearm: 'forearmCm', leftThigh: 'thighCm', rightThigh: 'thighRightCm', leftCalf: 'calfCm',
+};
+
+function trendKg(state: AppState): number | undefined {
+  const t = (trendWeights(state.weights ?? []) as Json[]).at(-1)?.kg;
+  return t === undefined ? undefined : Math.round(t * 10) / 10;
+}
+
+/** Como o app: o peso do perfil segue o peso de tendência, que ignora oscilações de água e sal. */
+function applyTrendToProfile(state: AppState) {
+  const t = trendKg(state);
+  if (state.profile && t !== undefined && state.autoWeightFromLog !== false && Math.abs(state.profile.weightKg - t) >= 0.05) {
+    state.profile = { ...state.profile, weightKg: t };
+  }
+}
+
+/** iPhone: mudar objetivo, peso alvo ou ritmo abre um novo período no histórico de metas (como saveProfile no app). */
+function recordGoalPeriod(state: AppState, old: Json, ctx: ToolContext) {
+  const p = state.profile;
+  if (!isSwiftState(state) || !old || !p) return;
+  if (old.goal === p.goal && old.goalWeightKg === p.goalWeightKg && old.weeklyRatePct === p.weeklyRatePct) return;
+  const history = ((state.goalHistory ?? []) as Json[]).filter((g) => g.start !== ctx.today);
+  const last = history.at(-1);
+  const fallback = { bulk: 0.25, cut: 0.5, recomp: 0 }[p.goal as string] ?? 0;
+  const magnitude = p.goal === 'recomp' ? 0 : (p.weeklyRatePct ?? (last && last.goal === p.goal ? Math.abs(last.weeklyRatePct) : fallback));
+  history.push({
+    start: ctx.today,
+    goal: p.goal,
+    startWeightKg: trendKg(state) ?? p.weightKg,
+    ...(p.goalWeightKg ? { goalWeightKg: p.goalWeightKg } : {}),
+    weeklyRatePct: p.goal === 'cut' ? -magnitude : magnitude,
+  });
+  state.goalHistory = history;
 }
 
 function routineOut(r: Json, ex: Record<string, Json>) {
@@ -190,7 +375,7 @@ const TOOLS: ToolDef[] = [
     name: 'get_overview',
     title: 'Resumo de hoje',
     description:
-      'Visão geral do usuário no HeavyFactor: perfil, objetivo, metas diárias (kcal, proteína, carboidrato, gordura), gasto energético (adaptativo quando há dados), o que já comeu hoje, último peso e último treino. Use primeiro para entender o contexto.',
+      'Visão geral do usuário no HeavyFactor: perfil, objetivo, metas diárias (kcal, proteína, carboidrato, gordura), gasto energético (adaptativo quando há dados), o que já comeu hoje, média dos últimos 7 dias (sem contar hoje) com quantos dias bateu as metas, peso de tendência e a variação na semana, último peso e último treino. Use primeiro para entender o contexto.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     readOnly: true,
     run: (state, _args, ctx) => {
@@ -200,6 +385,7 @@ const TOOLS: ToolDef[] = [
       const weights = [...(state.weights ?? [])].sort((a: Json, b: Json) => a.date.localeCompare(b.date));
       const workouts = [...(state.workouts ?? [])].sort((a: Json, b: Json) => String(b.startedAt).localeCompare(String(a.startedAt)));
       const ex = exerciseMap(state);
+      const week = lastWeek(state, ctx, foods, t);
       return {
         today: ctx.today,
         profile: t?.profile ?? null,
@@ -211,6 +397,9 @@ const TOOLS: ToolDef[] = [
             : { source: 'fórmula', note: 'Ainda faltam dias registrados ou pesagens para o gasto adaptativo.' },
         eaten_today: macros(D.dayTotals(today, foods)),
         entries_today: today.length,
+        steps_today: state.stepsLog?.[ctx.today],
+        last_7_days: week.nutrition,
+        weight_trend: week.weight,
         last_weight: weights.at(-1) ?? null,
         last_workout: workouts[0] ? describeWorkout(workouts[0], ex, false) : null,
         counts: {
@@ -218,6 +407,8 @@ const TOOLS: ToolDef[] = [
           weigh_ins: weights.length,
           workouts: workouts.length,
           routines: Object.keys(state.routines ?? {}).length,
+          saved_meals: savedMealList(state).length,
+          recipes: Object.values(state.recipes ?? {}).filter((r: Json) => !r.archived).length,
         },
       };
     },
@@ -312,7 +503,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_weight_history',
     title: 'Pesagens',
-    description: 'Pesagens no período (padrão: últimos 90 dias), com o peso de tendência (média móvel exponencial do app) e a variação semanal.',
+    description: 'Pesagens no período (padrão: últimos 90 dias), com o peso de tendência (média móvel exponencial no tempo, como no app: recomeça depois de 21 dias sem pesar) e a variação semanal.',
     inputSchema: { type: 'object', properties: { start_date: DATE, end_date: DATE }, additionalProperties: false },
     readOnly: true,
     run: (state, args, ctx) => {
@@ -320,7 +511,7 @@ const TOOLS: ToolDef[] = [
       const start = args.start_date ?? addDays(end, -89);
       if (!isDate(start) || !isDate(end) || start > end) throw new ToolError('Datas inválidas (AAAA-MM-DD).');
       const all = [...(state.weights ?? [])].sort((a: Json, b: Json) => a.date.localeCompare(b.date));
-      const trend = new Map((D.trendWeights(all) as Json[]).map((w) => [w.date, w.kg]));
+      const trend = new Map((trendWeights(all) as Json[]).map((w) => [w.date, w.kg]));
       const list = all.filter((w: Json) => w.date >= start && w.date <= end).map((w: Json) => ({ date: w.date, kg: w.kg, trend_kg: r1(trend.get(w.date)) }));
       let weekly: number | undefined;
       if (list.length >= 2) {
@@ -365,7 +556,7 @@ const TOOLS: ToolDef[] = [
     name: 'get_exercise_history',
     title: 'Histórico de um exercício',
     description:
-      'Evolução de um exercício: melhor série de cada treino, 1RM estimado (Epley), volume e recordes pessoais. Informe exercise_id (de search_exercises) ou o nome.',
+      'Evolução de um exercício: melhor série de cada treino, 1RM estimado (Epley), volume e recordes pessoais. Informe exercise_id (de search_exercises) ou o nome. Cada série vem com workout_id, exercise_index e set_index, que edit_workout usa para corrigir erros de digitação.',
     inputSchema: {
       type: 'object',
       properties: { exercise_id: { type: 'string' }, name: { type: 'string', description: 'Nome em português, ex.: "supino reto barra"' }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
@@ -380,13 +571,17 @@ const TOOLS: ToolDef[] = [
       const history = ((state.workouts ?? []) as Json[]).filter((w) => w.endedAt).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
       const sessions = [];
       for (const w of history) {
-        const sets = w.exercises.filter((e: Json) => e.exerciseId === id).flatMap((e: Json) => e.sets).filter(D.isWorkingSet);
+        const located = w.exercises.flatMap((e: Json, ei: number) =>
+          e.exerciseId === id ? e.sets.map((s: Json, si: number) => ({ s, ei, si })).filter((x: Json) => D.isWorkingSet(x.s)) : [],
+        );
+        const sets = located.map((x: Json) => x.s);
         if (!sets.length) continue;
         const best = sets.reduce((a: Json, b: Json) => (D.estimate1RM(b.weightKg ?? 0, b.reps ?? 0) > D.estimate1RM(a.weightKg ?? 0, a.reps ?? 0) ? b : a));
         sessions.push({
           date: String(w.startedAt).slice(0, 10),
           workout: w.name,
-          sets: sets.map((s: Json) => ({ kg: s.weightKg, reps: s.reps, seconds: s.durationSec, rpe: s.rpe })),
+          workout_id: w.id,
+          sets: located.map((x: Json) => ({ exercise_index: x.ei, set_index: x.si, kg: x.s.weightKg, reps: x.s.reps, seconds: x.s.durationSec, rpe: x.s.rpe })),
           best_set: { kg: best.weightKg, reps: best.reps },
           est_1rm_kg: r1(D.estimate1RM(best.weightKg ?? 0, best.reps ?? 0)),
           volume_kg: r0(sets.reduce((s: number, x: Json) => s + (x.weightKg ?? 0) * (x.reps ?? 0), 0)),
@@ -430,7 +625,7 @@ const TOOLS: ToolDef[] = [
     name: 'search_foods',
     title: 'Buscar alimentos',
     description:
-      'Busca na base do app (Tabela TACO completa, suplementos e alimentos que o usuário cadastrou ou escaneou), com sinônimos regionais. Devolve id e valores por 100 g. Use o id em log_foods.',
+      'Busca na base do app (Tabela TACO completa, suplementos e alimentos que o usuário cadastrou ou escaneou), com sinônimos regionais. Devolve id e valores por 100 g, e se o alimento pode ser corrigido (editable). Use o id em log_foods ou update_food.',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', minLength: 2 }, limit: { type: 'integer', minimum: 1, maximum: 30, default: 10 } },
@@ -447,6 +642,8 @@ const TOOLS: ToolDef[] = [
           brand: f.brand,
           source: f.source,
           per100g: { ...macros(f.per100g), sodium_mg: r0(f.per100g.sodium) },
+          editable: Boolean(state.customFoods?.[f.id]),
+          ...(macroKcalCheck(f.per100g).warning ? { warning: macroKcalCheck(f.per100g).warning } : {}),
           serving: f.servingGrams ? { grams: f.servingGrams, description: f.servingDescription } : undefined,
         })),
       };
@@ -549,7 +746,8 @@ const TOOLS: ToolDef[] = [
         }
         const entry = { id: ctx.newId(), date, meal: args.meal, foodId: food.id, grams: item.grams, ...(item.note ? { note: String(item.note) } : {}) };
         newEntries.push(entry);
-        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)) });
+        const check = item.per100g ? macroKcalCheck(food.per100g) : undefined;
+        added.push({ entry_id: entry.id, food: food.name, grams: entry.grams, ...macros(D.scaleNutrients(food.per100g, entry.grams)), ...(check?.warning ? { warning: check.warning } : {}) });
       }
       state.customFoods = customFoods;
       state.entries = [...(state.entries ?? []), ...newEntries];
@@ -584,7 +782,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'log_weight',
     title: 'Registrar peso',
-    description: 'Registra (ou substitui) a pesagem de um dia em kg. A pesagem mais recente também atualiza o peso do perfil e, com ele, a meta de proteína.',
+    description: 'Registra (ou substitui) a pesagem de um dia em kg. O peso do perfil (e com ele a meta de proteína) segue o peso de tendência, a média móvel das pesagens, e não a pesagem do dia, a menos que o usuário tenha desligado "Metas acompanham o peso" no app.',
     inputSchema: {
       type: 'object',
       properties: { date: DATE, kg: { type: 'number', minimum: 25, maximum: 350 } },
@@ -603,10 +801,9 @@ const TOOLS: ToolDef[] = [
       weights.push(old && 'source' in old ? { date, kg, source: 'manual' } : { date, kg });
       weights.sort((a, b) => a.date.localeCompare(b.date));
       state.weights = weights;
-      const latest = weights[weights.length - 1];
-      if (state.profile && latest.date === date && state.autoWeightFromLog !== false) state.profile = { ...state.profile, weightKg: kg };
+      applyTrendToProfile(state);
       const t = targetsFor(state, ctx);
-      return { saved: { date, kg }, targets: t?.targets };
+      return { saved: { date, kg }, trend_kg: trendKg(state), profile_weight_kg: state.profile?.weightKg, targets: t?.targets };
     },
   },
   {
@@ -641,7 +838,9 @@ const TOOLS: ToolDef[] = [
       if (args.training_days !== undefined) p.trainingDays = args.training_days;
       if (args.carb_cycling !== undefined) p.carbCycling = args.carb_cycling;
       if (args.kcal_adjustment !== undefined) p.kcalAdjustment = Math.round(args.kcal_adjustment);
+      const old = state.profile;
       state.profile = p;
+      recordGoalPeriod(state, old, ctx);
       const after = targetsFor(state, ctx);
       return { before, after: after?.targets, explanation: after ? D.explainTargets(after.profile, after.targets) : undefined };
     },
@@ -715,6 +914,146 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'edit_workout',
+    title: 'Corrigir treino registrado',
+    description:
+      'Corrige um treino já registrado: nome, anotações, e séries (kg, repetições, tipo, RPE, segundos, km) ou apaga séries e exercícios. Use workout_id, exercise_index e set_index de get_workouts ou get_exercise_history. Útil para erros de digitação que inflam recordes (ex.: 35 × 511). Mostre ao usuário o antes e o depois e confirme antes de gravar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workout_id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        notes: { type: 'string', maxLength: 500 },
+        set_changes: {
+          type: 'array',
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              exercise_index: { type: 'integer', minimum: 0 },
+              set_index: { type: 'integer', minimum: 0 },
+              kg: { type: ['number', 'null'], minimum: 0, maximum: 1000, description: 'null apaga a carga' },
+              reps: { type: ['integer', 'null'], minimum: 0, maximum: 1000 },
+              type: { type: 'string', enum: ['warmup', 'normal', 'failure', 'drop'] },
+              rpe: { type: ['number', 'null'], minimum: 6, maximum: 10 },
+              seconds: { type: ['integer', 'null'], minimum: 0, maximum: 86400 },
+              km: { type: ['number', 'null'], minimum: 0, maximum: 500 },
+              delete: { type: 'boolean', description: 'Apaga a série' },
+            },
+            required: ['exercise_index', 'set_index'],
+            additionalProperties: false,
+          },
+        },
+        remove_exercise_indexes: { type: 'array', items: { type: 'integer', minimum: 0 }, maxItems: 30 },
+      },
+      required: ['workout_id'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args) => {
+      const workouts = [...((state.workouts ?? []) as Json[])];
+      const index = workouts.findIndex((w) => w.id === args.workout_id);
+      if (index < 0) throw new ToolError('Treino não encontrado. Use get_workouts para ver os ids.');
+      const ex = exerciseMap(state);
+      const original = workouts[index];
+      const w = structuredClone(original);
+      const changed: Json[] = [];
+      const toDelete = new Map<number, Set<number>>();
+      for (const c of (args.set_changes ?? []) as Json[]) {
+        const e = w.exercises[c.exercise_index];
+        const set = e?.sets?.[c.set_index];
+        if (!set) throw new ToolError(`Série ${c.exercise_index}/${c.set_index} não existe nesse treino.`);
+        const before = setOut(set);
+        if (c.delete) {
+          if (!toDelete.has(c.exercise_index)) toDelete.set(c.exercise_index, new Set());
+          toDelete.get(c.exercise_index)!.add(c.set_index);
+          changed.push({ exercise: ex[e.exerciseId]?.name ?? e.exerciseId, exercise_index: c.exercise_index, set_index: c.set_index, before, deleted: true });
+          continue;
+        }
+        const put = (key: string, value: unknown, round: (n: number) => number) => {
+          if (value === undefined) return;
+          if (value === null) delete set[key];
+          else set[key] = round(value as number);
+        };
+        put('weightKg', c.kg, (n) => Math.round(n * 100) / 100);
+        put('reps', c.reps, Math.round);
+        put('rpe', c.rpe, (n) => Math.round(n * 2) / 2);
+        put('durationSec', c.seconds, Math.round);
+        put('distanceKm', c.km, (n) => Math.round(n * 1000) / 1000);
+        if (c.type) set.type = c.type;
+        changed.push({ exercise: ex[e.exerciseId]?.name ?? e.exerciseId, exercise_index: c.exercise_index, set_index: c.set_index, before, after: setOut(set) });
+      }
+      for (const [ei, sets] of toDelete) w.exercises[ei].sets = w.exercises[ei].sets.filter((_: Json, si: number) => !sets.has(si));
+      const removeExercises = new Set<number>(args.remove_exercise_indexes ?? []);
+      for (const ei of removeExercises) if (!w.exercises[ei]) throw new ToolError(`Exercício ${ei} não existe nesse treino.`);
+      // Exercício que ficou sem séries sai do treino.
+      const removed = w.exercises.filter((e: Json, ei: number) => removeExercises.has(ei) || !e.sets.length).map((e: Json) => ex[e.exerciseId]?.name ?? e.exerciseId);
+      w.exercises = w.exercises.filter((e: Json, ei: number) => !removeExercises.has(ei) && e.sets.length);
+      if (args.name !== undefined) w.name = String(args.name).trim();
+      if (args.notes !== undefined) {
+        if (String(args.notes).trim()) w.notes = String(args.notes).trim();
+        else delete w.notes;
+      }
+      if (!changed.length && !removed.length && args.name === undefined && args.notes === undefined) throw new ToolError('Nada para mudar.');
+      if (!w.exercises.length) throw new ToolError('O treino ficaria sem exercícios. Para isso, apague o treino no app.');
+      workouts[index] = w;
+      state.workouts = workouts;
+      return { changed_sets: changed, removed_exercises: removed, workout: describeWorkout(w, ex, true) };
+    },
+  },
+  {
+    name: 'update_food',
+    title: 'Corrigir alimento cadastrado',
+    description:
+      'Corrige um alimento que o usuário cadastrou ou escaneou (nome, marca, valores por 100 g, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimentos da Tabela TACO não podem ser editados. Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        food_id: { type: 'string' },
+        name: { type: 'string', minLength: 2, maxLength: 120 },
+        brand: { type: 'string', maxLength: 80, description: 'Texto vazio remove a marca' },
+        per100g: PER100G,
+        serving_grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+        serving_description: { type: 'string', maxLength: 60 },
+      },
+      required: ['food_id'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const custom = state.customFoods ?? {};
+      const old = custom[args.food_id];
+      if (!old) {
+        const isBase = (D.TACO_FOODS as Json[]).some((f) => f.id === args.food_id);
+        throw new ToolError(
+          isBase
+            ? 'Esse alimento é da Tabela TACO e não pode ser editado. Para outros valores, cadastre um alimento novo (log_foods com name e per100g).'
+            : 'Alimento não encontrado entre os cadastrados pelo usuário. Use search_foods para achar o id.',
+        );
+      }
+      const food = structuredClone(old);
+      if (args.name !== undefined) food.name = String(args.name).trim();
+      if (args.brand !== undefined) {
+        if (String(args.brand).trim()) food.brand = String(args.brand).trim();
+        else delete food.brand;
+      }
+      if (args.per100g) {
+        for (const [k, v] of Object.entries(args.per100g)) if (typeof v === 'number') food.per100g[k] = Math.round(v * 100) / 100;
+      }
+      if (args.serving_grams !== undefined) food.servingGrams = args.serving_grams;
+      if (args.serving_description !== undefined) food.servingDescription = String(args.serving_description).trim();
+      state.customFoods = { ...custom, [food.id]: food };
+      const uses = ((state.entries ?? []) as Json[]).filter((e) => e.foodId === food.id).length;
+      return {
+        before: { name: old.name, brand: old.brand, per100g: old.per100g, serving_grams: old.servingGrams },
+        after: { name: food.name, brand: food.brand, per100g: food.per100g, serving_grams: food.servingGrams },
+        check: macroKcalCheck(food.per100g),
+        diary_entries_affected: uses,
+        today_totals: macros(D.dayTotals(entriesByDate(state)[ctx.today] ?? [], allFoods(state))),
+      };
+    },
+  },
+  {
     name: 'create_custom_exercise',
     title: 'Criar exercício',
     description: 'Cria um exercício personalizado quando ele não existe na biblioteca (confira antes com search_exercises).',
@@ -744,6 +1083,778 @@ const TOOLS: ToolDef[] = [
       };
       state.customExercises = { ...(state.customExercises ?? {}), [exercise.id]: exercise };
       return { created: exercise };
+    },
+  },
+  // ----- pratos, receitas e alimentos -----
+  {
+    name: 'list_saved_meals',
+    title: 'Pratos salvos',
+    description:
+      'Pratos salvos (combos de alimentos registrados de uma vez, como "arroz, feijão e frango"), com itens, gramas, kcal e macros. Use o id em log_saved_meal, save_saved_meal ou delete_saved_meal.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    readOnly: true,
+    run: (state) => {
+      const foods = allFoods(state);
+      return { saved_meals: savedMealList(state).map((m) => savedMealOut(m, foods)) };
+    },
+  },
+  {
+    name: 'save_saved_meal',
+    title: 'Criar ou editar prato salvo',
+    description:
+      'Cria um prato salvo, ou substitui um existente se meal_id for informado. Cada item precisa de food_id (de search_foods, create_food ou de uma receita) e gramas. meal indica a refeição em que ele costuma entrar (aparece primeiro nela). Confirme com o usuário antes de salvar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        meal_id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 80 },
+        meal: { type: 'string', enum: MEAL_KEYS },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 30,
+          items: {
+            type: 'object',
+            properties: { food_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 } },
+            required: ['food_id', 'grams'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['name', 'items'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const foods = allFoods(state);
+      for (const i of args.items as Json[]) {
+        if (!foods[i.food_id]) throw new ToolError(`Alimento ${i.food_id} não existe. Use search_foods ou create_food.`);
+        if (!(i.grams > 0 && i.grams <= 5000)) throw new ToolError('Gramas devem estar entre 0 e 5000.');
+      }
+      if (args.meal && !MEAL_KEYS.includes(args.meal)) throw new ToolError('Refeição inválida.');
+      const existing = args.meal_id ? savedMealList(state).find((m) => m.id === args.meal_id) : undefined;
+      if (args.meal_id && !existing) throw new ToolError('Prato não encontrado. Use list_saved_meals.');
+      const id = existing?.id ?? ctx.newId();
+      const name = String(args.name).trim();
+      let saved: Json;
+      if (isSwiftState(state)) {
+        saved = {
+          id,
+          name,
+          items: (args.items as Json[]).map((i) => ({ id: ctx.newId(), foodId: i.food_id, grams: r1(i.grams) })),
+          ...(args.meal ? { meal: args.meal } : existing?.meal ? { meal: existing.meal } : {}),
+          createdAt: existing?.createdAt ?? ctx.nowIso,
+          ...(existing?.lastUsedAt ? { lastUsedAt: existing.lastUsedAt } : {}),
+        };
+        state.savedMeals = { ...(state.savedMeals ?? {}), [id]: saved };
+      } else {
+        saved = { id, name, items: (args.items as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })) };
+        const list = Array.isArray(state.savedMeals) ? state.savedMeals : [];
+        state.savedMeals = existing ? list.map((m: Json) => (m.id === id ? saved : m)) : [...list, saved];
+      }
+      return { saved: savedMealOut(saved, foods), created: !existing };
+    },
+  },
+  {
+    name: 'delete_saved_meal',
+    title: 'Apagar prato salvo',
+    description: 'Apaga um prato salvo. O que já foi registrado no diário continua lá. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { meal_id: { type: 'string' } }, required: ['meal_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const m = savedMealList(state).find((x) => x.id === args.meal_id);
+      if (!m) throw new ToolError('Prato não encontrado. Use list_saved_meals.');
+      if (Array.isArray(state.savedMeals)) state.savedMeals = state.savedMeals.filter((x: Json) => x.id !== m.id);
+      else {
+        const rest = { ...state.savedMeals };
+        delete rest[m.id];
+        state.savedMeals = rest;
+      }
+      return { deleted: m.name };
+    },
+  },
+  {
+    name: 'log_saved_meal',
+    title: 'Registrar prato salvo',
+    description:
+      'Registra todos os itens de um prato salvo no diário, numa refeição. scale multiplica as quantidades (ex.: 1,5 = uma vez e meia). Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: { meal_id: { type: 'string' }, date: DATE, meal: { type: 'string', enum: MEAL_KEYS }, scale: { type: 'number', exclusiveMinimum: 0, maximum: 10, default: 1 } },
+      required: ['meal_id', 'meal'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida (AAAA-MM-DD).');
+      if (!MEAL_KEYS.includes(args.meal)) throw new ToolError('Refeição inválida.');
+      const m = savedMealList(state).find((x) => x.id === args.meal_id);
+      if (!m) throw new ToolError('Prato não encontrado. Use list_saved_meals.');
+      const scale = args.scale ?? 1;
+      const foods = allFoods(state);
+      const entries = (m.items as Json[]).map((i) => ({
+        id: ctx.newId(),
+        date,
+        meal: args.meal,
+        foodId: i.foodId,
+        grams: Math.round(i.grams * scale * 10) / 10,
+        ...(i.portion ? { portion: i.portion } : {}),
+        ...(typeof i.quantity === 'number' ? { quantity: Math.round(i.quantity * scale * 100) / 100 } : {}),
+        ...(i.note ? { note: i.note } : {}),
+      }));
+      state.entries = [...(state.entries ?? []), ...entries];
+      if (isSwiftState(state) && state.savedMeals?.[m.id]) state.savedMeals = { ...state.savedMeals, [m.id]: { ...state.savedMeals[m.id], lastUsedAt: ctx.nowIso } };
+      return {
+        added: entries.map((e) => ({ entry_id: e.id, food: foods[e.foodId]?.name ?? 'alimento removido', grams: e.grams, ...macros(foods[e.foodId] ? D.scaleNutrients(foods[e.foodId].per100g, e.grams) : {}) })),
+        day_totals: macros(D.dayTotals(entriesByDate(state)[date], foods)),
+        day_target: dayTargetFor(state, ctx, date),
+      };
+    },
+  },
+  {
+    name: 'list_recipes',
+    title: 'Receitas',
+    description:
+      'Receitas do app Android, web e desktop: ingredientes, porções (marmitas), peso pronto e valores por 100 g e por porção. O id para o diário é food_id. No app de iPhone não há receitas; lá os pratos ficam em list_saved_meals.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    readOnly: true,
+    run: (state) => {
+      if (isSwiftState(state)) return { recipes: [], note: 'O app de iPhone não tem receitas. Use list_saved_meals e save_saved_meal para pratos.' };
+      const foods = allFoods(state);
+      return { recipes: (Object.values(state.recipes ?? {}) as Json[]).filter((r) => !r.archived).map((r) => recipeOut(r, foods)) };
+    },
+  },
+  {
+    name: 'save_recipe',
+    title: 'Criar ou editar receita',
+    description:
+      'Cria uma receita (ou substitui, com recipe_id) no app Android, web e desktop: ingredientes crus com gramas (food_id de search_foods), em quantas porções/marmitas foi dividida e, se souber, o peso da panela pronta (sem a panela). O app calcula os valores por 100 g, e a receita vira um alimento para o diário. No iPhone use save_saved_meal. Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recipe_id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 80 },
+        ingredients: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 40,
+          items: { type: 'object', properties: { food_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 20000 } }, required: ['food_id', 'grams'], additionalProperties: false },
+        },
+        portions: { type: 'integer', minimum: 1, maximum: 50, default: 1 },
+        cooked_weight_grams: { type: 'number', exclusiveMinimum: 0, maximum: 50000 },
+      },
+      required: ['name', 'ingredients'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      if (isSwiftState(state)) throw new ToolError('O app de iPhone não tem receitas. Salve como prato com save_saved_meal (ingredientes e gramas).');
+      const foods = allFoods(state);
+      for (const i of args.ingredients as Json[]) if (!foods[i.food_id] || String(i.food_id).startsWith('recipe-')) throw new ToolError(`Ingrediente ${i.food_id} não existe (receitas não entram como ingrediente).`);
+      const existing = args.recipe_id ? state.recipes?.[args.recipe_id] : undefined;
+      if (args.recipe_id && !existing) throw new ToolError('Receita não encontrada. Use list_recipes.');
+      const recipe = {
+        id: existing?.id ?? ctx.newId(),
+        name: String(args.name).trim(),
+        ingredients: (args.ingredients as Json[]).map((i) => ({ foodId: i.food_id, grams: r1(i.grams) })),
+        portions: args.portions ?? 1,
+        ...(args.cooked_weight_grams ? { cookedWeightGrams: r0(args.cooked_weight_grams) } : {}),
+        createdAt: existing?.createdAt ?? ctx.nowIso,
+      };
+      state.recipes = { ...(state.recipes ?? {}), [recipe.id]: recipe };
+      return { saved: recipeOut(recipe, allFoods(state)), created: !existing };
+    },
+  },
+  {
+    name: 'delete_recipe',
+    title: 'Apagar receita',
+    description: 'Apaga uma receita. Se ela já foi usada no diário ou num prato, fica arquivada para o histórico continuar certo. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { recipe_id: { type: 'string' } }, required: ['recipe_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const r = state.recipes?.[args.recipe_id];
+      if (!r) throw new ToolError('Receita não encontrada. Use list_recipes.');
+      const foodId = `recipe-${r.id}`;
+      const inUse = foodInUse(state, foodId);
+      const recipes = { ...state.recipes };
+      if (inUse) recipes[r.id] = { ...r, archived: true };
+      else delete recipes[r.id];
+      state.recipes = recipes;
+      state.favorites = (state.favorites ?? []).filter((f: string) => f !== foodId);
+      return { deleted: r.name, archived: inUse };
+    },
+  },
+  {
+    name: 'create_food',
+    title: 'Cadastrar alimento',
+    description:
+      'Cadastra um alimento novo (ex.: de um rótulo) sem registrar no diário. Valores por 100 g; sódio em mg. Avisa quando as kcal não batem com os macros. Confira antes com search_foods se ele já existe.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 2, maxLength: 120 },
+        brand: { type: 'string', maxLength: 80 },
+        barcode: { type: 'string', maxLength: 20 },
+        per100g: PER100G,
+        serving_grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+        serving_description: { type: 'string', maxLength: 60 },
+      },
+      required: ['name', 'per100g'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const p = args.per100g ?? {};
+      for (const k of ['kcal', 'protein', 'carbs', 'fat']) if (typeof p[k] !== 'number') throw new ToolError('per100g precisa de kcal, protein, carbs e fat.');
+      const food = {
+        id: ctx.newId(),
+        name: String(args.name).trim(),
+        ...(args.brand ? { brand: String(args.brand).trim() } : {}),
+        ...(args.barcode ? { barcode: String(args.barcode).trim() } : {}),
+        source: 'manual',
+        kind: 'food',
+        per100g: Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v === 'number').map(([k, v]) => [k, Math.round((v as number) * 100) / 100])),
+        ...(args.serving_grams ? { servingGrams: args.serving_grams } : {}),
+        ...(args.serving_description ? { servingDescription: String(args.serving_description).trim() } : {}),
+        createdAt: ctx.nowIso,
+      };
+      state.customFoods = { ...(state.customFoods ?? {}), [food.id]: food };
+      return { created: { id: food.id, name: food.name, per100g: food.per100g }, check: macroKcalCheck(food.per100g) };
+    },
+  },
+  {
+    name: 'delete_food',
+    title: 'Apagar alimento cadastrado',
+    description: 'Apaga um alimento cadastrado pelo usuário. Se ele já foi usado no diário, num prato ou numa receita, fica arquivado (some da busca, mas o histórico continua certo). Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { food_id: { type: 'string' } }, required: ['food_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const f = state.customFoods?.[args.food_id];
+      if (!f) throw new ToolError('Só dá para apagar alimentos cadastrados pelo usuário. Use search_foods (editable=true).');
+      const inUse = foodInUse(state, f.id);
+      const custom = { ...state.customFoods };
+      if (inUse) custom[f.id] = { ...f, archived: true };
+      else delete custom[f.id];
+      state.customFoods = custom;
+      state.favorites = (state.favorites ?? []).filter((x: string) => x !== f.id);
+      return { deleted: f.name, archived: inUse };
+    },
+  },
+  {
+    name: 'set_favorite',
+    title: 'Favoritar alimento',
+    description: 'Marca ou desmarca um alimento como favorito (aparece primeiro na busca do app).',
+    inputSchema: { type: 'object', properties: { food_id: { type: 'string' }, favorite: { type: 'boolean' } }, required: ['food_id', 'favorite'], additionalProperties: false },
+    readOnly: false,
+    run: (state, args) => {
+      const f = allFoods(state)[args.food_id];
+      if (!f) throw new ToolError('Alimento não encontrado. Use search_foods.');
+      const set = new Set<string>(state.favorites ?? []);
+      if (args.favorite) set.add(f.id);
+      else set.delete(f.id);
+      state.favorites = [...set].sort();
+      return { food: f.name, favorite: Boolean(args.favorite), favorites: state.favorites.length };
+    },
+  },
+  {
+    name: 'get_favorites',
+    title: 'Alimentos favoritos',
+    description: 'Alimentos marcados como favoritos, com valores por 100 g.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    readOnly: true,
+    run: (state) => {
+      const foods = allFoods(state);
+      return { favorites: ((state.favorites ?? []) as string[]).filter((id) => foods[id]).map((id) => ({ id, name: foods[id].name, per100g: macros(foods[id].per100g) })) };
+    },
+  },
+  // ----- diário -----
+  {
+    name: 'update_diary_entry',
+    title: 'Corrigir lançamento do diário',
+    description: 'Muda as gramas, a refeição ou a data de um lançamento do diário (entry_id de get_diary). Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: { entry_id: { type: 'string' }, grams: { type: 'number', exclusiveMinimum: 0, maximum: 5000 }, meal: { type: 'string', enum: MEAL_KEYS }, date: DATE, food_id: { type: 'string', description: 'Troca o alimento' } },
+      required: ['entry_id'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const entries = [...(state.entries ?? [])] as Json[];
+      const i = entries.findIndex((e) => e.id === args.entry_id);
+      if (i < 0) throw new ToolError('Lançamento não encontrado. Use get_diary.');
+      const foods = allFoods(state);
+      const e = { ...entries[i] };
+      const before = { date: e.date, meal: e.meal, food: foods[e.foodId]?.name, grams: e.grams };
+      if (args.date !== undefined) {
+        if (!isDate(args.date)) throw new ToolError('Data inválida.');
+        e.date = args.date;
+      }
+      if (args.meal !== undefined) e.meal = args.meal;
+      if (args.food_id !== undefined) {
+        if (!foods[args.food_id]) throw new ToolError('Alimento não encontrado.');
+        e.foodId = args.food_id;
+        delete e.portion;
+        delete e.quantity;
+      }
+      if (args.grams !== undefined) {
+        // A medida caseira (ex.: "2 unidades") acompanha a mudança de gramas.
+        if (typeof e.quantity === 'number' && e.grams > 0) e.quantity = Math.round((e.quantity * args.grams) / e.grams * 100) / 100;
+        e.grams = r1(args.grams);
+      }
+      entries[i] = e;
+      state.entries = entries;
+      return { before, after: { date: e.date, meal: e.meal, food: foods[e.foodId]?.name, grams: e.grams, ...macros(D.scaleNutrients(foods[e.foodId].per100g, e.grams)) }, day_totals: macros(D.dayTotals(entriesByDate(state)[e.date], foods)), day_target: dayTargetFor(state, ctx, e.date) };
+    },
+  },
+  {
+    name: 'copy_meal',
+    title: 'Copiar refeição',
+    description: 'Copia todos os alimentos de uma refeição de um dia para outro (ex.: repetir o almoço de ontem). Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: { from_date: DATE, to_date: DATE, meal: { type: 'string', enum: MEAL_KEYS }, to_meal: { type: 'string', enum: MEAL_KEYS } },
+      required: ['from_date', 'meal'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const to = args.to_date ?? ctx.today;
+      if (!isDate(args.from_date) || !isDate(to)) throw new ToolError('Datas inválidas.');
+      const src = ((state.entries ?? []) as Json[]).filter((e) => e.date === args.from_date && e.meal === args.meal);
+      if (!src.length) throw new ToolError('Essa refeição está vazia nesse dia.');
+      const copies = src.map((e) => ({ ...e, id: ctx.newId(), date: to, meal: args.to_meal ?? args.meal }));
+      state.entries = [...state.entries, ...copies];
+      const foods = allFoods(state);
+      return { copied: copies.length, day_totals: macros(D.dayTotals(entriesByDate(state)[to], foods)), day_target: dayTargetFor(state, ctx, to) };
+    },
+  },
+  {
+    name: 'delete_weight',
+    title: 'Apagar pesagem',
+    description: 'Apaga a pesagem de um dia. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { date: DATE }, required: ['date'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args, ctx) => {
+      const before = (state.weights ?? []).length;
+      state.weights = ((state.weights ?? []) as Json[]).filter((w) => w.date !== args.date);
+      if (state.weights.length === before) throw new ToolError('Não há pesagem nesse dia.');
+      applyTrendToProfile(state);
+      return { deleted: args.date, targets: targetsFor(state, ctx)?.targets };
+    },
+  },
+  {
+    name: 'log_steps',
+    title: 'Registrar passos',
+    description: 'Registra o total de passos de um dia (substitui o valor do dia). Só no app de iPhone.',
+    inputSchema: { type: 'object', properties: { date: DATE, steps: { type: 'integer', minimum: 0, maximum: 200000 } }, required: ['steps'], additionalProperties: false },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      if (!isSwiftState(state)) throw new ToolError('O registro de passos existe só no app de iPhone.');
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      state.stepsLog = { ...(state.stepsLog ?? {}), [date]: Math.round(args.steps) };
+      return { saved: { date, steps: Math.round(args.steps) } };
+    },
+  },
+  {
+    name: 'set_training_day',
+    title: 'Marcar dia de treino',
+    description: 'Marca ou desmarca um dia como dia de treino. Com ciclo de carboidrato ligado, isso muda as kcal e o carboidrato do dia.',
+    inputSchema: { type: 'object', properties: { date: DATE, training: { type: 'boolean' } }, required: ['training'], additionalProperties: false },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      if (Array.isArray(state.trainingDays) || isSwiftState(state)) {
+        const set = new Set<string>(Array.isArray(state.trainingDays) ? state.trainingDays : []);
+        if (args.training) set.add(date);
+        else set.delete(date);
+        state.trainingDays = [...set].sort();
+      } else {
+        state.trainingDays = { ...(state.trainingDays ?? {}), [date]: Boolean(args.training) };
+      }
+      return { date, training: Boolean(args.training), day_target: dayTargetFor(state, ctx, date) };
+    },
+  },
+  // ----- perfil e configurações -----
+  {
+    name: 'update_profile',
+    title: 'Editar perfil',
+    description:
+      'Edita dados do perfil que não são do objetivo: nome, sexo, data de nascimento, altura, % de gordura, peso alvo (goal_weight_kg; null remove), ritmo semanal em % do peso (weekly_rate_pct, sem sinal: o objetivo define se é ganho ou perda), programa de macros (balanced, lowFat, lowCarb) e dia do check-in semanal (0 = domingo). Para objetivo, proteína, atividade e afins use update_goals. Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', maxLength: 60 },
+        sex: { type: 'string', enum: ['male', 'female'] },
+        birth_date: DATE,
+        height_cm: { type: 'number', minimum: 100, maximum: 250 },
+        body_fat_pct: { type: ['number', 'null'], minimum: 3, maximum: 60 },
+        goal_weight_kg: { type: ['number', 'null'], minimum: 30, maximum: 300 },
+        weekly_rate_pct: { type: ['number', 'null'], minimum: 0, maximum: 1.5 },
+        macro_program: { type: 'string', enum: ['balanced', 'lowFat', 'lowCarb'] },
+        check_in_weekday: { type: 'integer', minimum: 0, maximum: 6 },
+      },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      requireProfile(state);
+      const before = targetsFor(state, ctx)?.targets;
+      const old = state.profile;
+      const p = { ...old };
+      const optional = (key: string, value: unknown, round: (n: number) => number) => {
+        if (value === undefined) return;
+        if (value === null) delete p[key];
+        else p[key] = round(value as number);
+      };
+      if (args.name !== undefined) p.name = String(args.name).trim();
+      if (args.sex) p.sex = args.sex;
+      if (args.birth_date) {
+        if (!isDate(args.birth_date)) throw new ToolError('Data de nascimento inválida.');
+        // O iPhone guarda a data completa (ISO); o Expo, só AAAA-MM-DD.
+        p.birthDate = typeof old.birthDate === 'string' && old.birthDate.length > 10 ? `${args.birth_date}${old.birthDate.slice(10)}` : args.birth_date;
+      }
+      if (args.height_cm !== undefined) p.heightCm = r1(args.height_cm);
+      optional('bodyFatPct', args.body_fat_pct, (n) => r1(n)!);
+      optional('goalWeightKg', args.goal_weight_kg, (n) => r1(n)!);
+      optional('weeklyRatePct', args.weekly_rate_pct, (n) => Math.round(n * 100) / 100);
+      if (args.macro_program) p.macroProgram = args.macro_program;
+      if (args.check_in_weekday !== undefined) p.checkInWeekday = args.check_in_weekday;
+      state.profile = p;
+      recordGoalPeriod(state, old, ctx);
+      const after = targetsFor(state, ctx);
+      return { profile: normalizedProfile(state), targets_before: before, targets_after: after?.targets };
+    },
+  },
+  {
+    name: 'update_settings',
+    title: 'Configurações',
+    description:
+      'Muda configurações do app. auto_weight_from_log: o peso do perfil (e as metas) acompanha o peso de tendência. dynamic_expenditure (só iPhone): o gasto aprende com o diário e o peso; desligado usa só a fórmula. Android, web e desktop também aceitam theme_id e color_mode (light, dark, system).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        auto_weight_from_log: { type: 'boolean' },
+        dynamic_expenditure: { type: 'boolean' },
+        theme_id: { type: 'string', maxLength: 30 },
+        color_mode: { type: 'string', enum: ['light', 'dark', 'system'] },
+      },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args) => {
+      const swift = isSwiftState(state);
+      if (args.auto_weight_from_log !== undefined) {
+        state.autoWeightFromLog = Boolean(args.auto_weight_from_log);
+        if (state.autoWeightFromLog) applyTrendToProfile(state);
+      }
+      if (args.dynamic_expenditure !== undefined) {
+        if (!swift) throw new ToolError('O gasto dinâmico configurável existe só no app de iPhone.');
+        state.expenditureDynamic = Boolean(args.dynamic_expenditure);
+      }
+      if (args.theme_id !== undefined || args.color_mode !== undefined) {
+        if (swift) throw new ToolError('No iPhone o visual segue o sistema; tema e modo escuro não são configuráveis por aqui.');
+        state.settings = { ...(state.settings ?? {}), ...(args.theme_id ? { themeId: args.theme_id } : {}), ...(args.color_mode ? { colorMode: args.color_mode } : {}) };
+      }
+      return {
+        auto_weight_from_log: state.autoWeightFromLog !== false,
+        ...(swift ? { dynamic_expenditure: state.expenditureDynamic !== false } : { theme_id: state.settings?.themeId, color_mode: state.settings?.colorMode }),
+      };
+    },
+  },
+  // ----- corpo -----
+  {
+    name: 'get_body_metrics',
+    title: 'Medidas, gordura e check-ins',
+    description:
+      'Registros de % de gordura, medidas corporais (cm), check-ins semanais do coach (peso de tendência, gasto, metas definidas), histórico de objetivos e passos por dia, no período (padrão: últimos 90 dias).',
+    inputSchema: { type: 'object', properties: { start_date: DATE, end_date: DATE }, additionalProperties: false },
+    readOnly: true,
+    run: (state, args, ctx) => {
+      const end = args.end_date ?? ctx.today;
+      const start = args.start_date ?? addDays(end, -89);
+      if (!isDate(start) || !isDate(end) || start > end) throw new ToolError('Datas inválidas (AAAA-MM-DD).');
+      const inRange = (d: string) => d >= start && d <= end;
+      const measurements = ((state.measurements ?? []) as Json[]).filter((m) => inRange(m.date));
+      const bodyFat = isSwiftState(state)
+        ? ((state.bodyFatLog ?? []) as Json[]).filter((b) => inRange(b.date)).map((b) => ({ date: b.date, pct: b.pct, source: b.source }))
+        : measurements.filter((m) => typeof m.bodyFatPct === 'number').map((m) => ({ date: m.date, pct: m.bodyFatPct }));
+      return {
+        start_date: start,
+        end_date: end,
+        body_fat: bodyFat,
+        measurements_cm: measurements.map((m) => ({ date: m.date, ...(m.cm ?? Object.fromEntries(Object.entries(m).filter(([k]) => k.endsWith('Cm')))) })),
+        check_ins: ((state.checkIns ?? []) as Json[]).filter((c) => inRange(String(c.date).slice(0, 10))),
+        goal_history: state.goalHistory ?? [],
+        steps: Object.entries(state.stepsLog ?? {}).filter(([d]) => inRange(d)).sort(([a], [b]) => a.localeCompare(b)).map(([date, steps]) => ({ date, steps })),
+      };
+    },
+  },
+  {
+    name: 'log_body_fat',
+    title: 'Registrar % de gordura',
+    description: 'Registra o % de gordura corporal de um dia (substitui o do dia). O coach usa no check-in semanal.',
+    inputSchema: { type: 'object', properties: { date: DATE, pct: { type: 'number', minimum: 3, maximum: 60 } }, required: ['pct'], additionalProperties: false },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      const pct = r1(args.pct);
+      if (isSwiftState(state)) {
+        const list = ((state.bodyFatLog ?? []) as Json[]).filter((b) => b.date !== date);
+        list.push({ date, pct, source: 'app' });
+        state.bodyFatLog = list.sort((a, b) => a.date.localeCompare(b.date));
+      } else {
+        const list = [...((state.measurements ?? []) as Json[])];
+        const i = list.findIndex((m) => m.date === date);
+        if (i >= 0) list[i] = { ...list[i], bodyFatPct: pct };
+        else list.push({ date, bodyFatPct: pct });
+        state.measurements = list.sort((a, b) => a.date.localeCompare(b.date));
+      }
+      return { saved: { date, pct } };
+    },
+  },
+  {
+    name: 'log_measurements',
+    title: 'Registrar medidas',
+    description: 'Registra medidas corporais em cm num dia (junta com as que já existem no dia). Locais: ' + MEASUREMENT_SITES.join(', ') + '.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        date: DATE,
+        cm: { type: 'object', properties: Object.fromEntries(MEASUREMENT_SITES.map((s) => [s, { type: 'number', minimum: 10, maximum: 250 }])), additionalProperties: false, minProperties: 1 },
+      },
+      required: ['cm'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      const values = Object.fromEntries(Object.entries(args.cm ?? {}).filter(([k, v]) => MEASUREMENT_SITES.includes(k) && typeof v === 'number').map(([k, v]) => [k, r1(v as number)]));
+      if (!Object.keys(values).length) throw new ToolError('Informe ao menos uma medida.');
+      const list = [...((state.measurements ?? []) as Json[])];
+      const i = list.findIndex((m) => m.date === date);
+      let saved: Json;
+      if (isSwiftState(state)) {
+        saved = { date, cm: { ...(i >= 0 ? list[i].cm : {}), ...values } };
+      } else {
+        const flat: Json = {};
+        for (const [k, v] of Object.entries(values)) {
+          const key = EXPO_SITE[k];
+          if (!key) throw new ToolError(`O app Android/web não tem a medida ${k}.`);
+          flat[key] = v;
+        }
+        saved = { ...(i >= 0 ? list[i] : { date }), ...flat };
+      }
+      if (i >= 0) list[i] = saved;
+      else list.push(saved);
+      state.measurements = list.sort((a, b) => a.date.localeCompare(b.date));
+      return { saved };
+    },
+  },
+  // ----- suplementos -----
+  {
+    name: 'save_supplement',
+    title: 'Criar ou editar suplemento',
+    description:
+      'Adiciona ao protocolo um suplemento, vitamina ou remédio (ou edita, com supplement_id): dose, unidade, doses por dia, horários ("08:00") e dias da semana (0 = domingo; vazio = todo dia). Para remédios o app só registra: nunca sugira dose. Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        supplement_id: { type: 'string' },
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        kind: { type: 'string', enum: ['suplemento', 'vitamina', 'medicamento'] },
+        dose: { type: 'number', exclusiveMinimum: 0, maximum: 100000 },
+        unit: { type: 'string', enum: ['g', 'mg', 'mcg', 'UI', 'cápsula', 'comprimido', 'gota', 'ml'] },
+        times_per_day: { type: 'integer', minimum: 1, maximum: 10 },
+        times: { type: 'array', items: { type: 'string', pattern: '^\\d{2}:\\d{2}$' }, maxItems: 10 },
+        weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, maxItems: 7 },
+        note: { type: 'string', maxLength: 200 },
+      },
+      required: ['name', 'kind', 'dose', 'unit'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const existing = args.supplement_id ? state.supplements?.[args.supplement_id] : undefined;
+      if (args.supplement_id && !existing) throw new ToolError('Suplemento não encontrado. Use get_supplements.');
+      const sup = {
+        ...(existing ?? {}),
+        id: existing?.id ?? ctx.newId(),
+        name: String(args.name).trim(),
+        kind: args.kind,
+        dose: args.dose,
+        unit: args.unit,
+        timesPerDay: args.times_per_day ?? existing?.timesPerDay ?? 1,
+        ...(args.times ? { times: args.times } : {}),
+        ...(args.weekdays ? { weekdays: [...new Set(args.weekdays as number[])].sort() } : {}),
+        ...(args.note !== undefined ? { note: String(args.note).trim() } : {}),
+        createdAt: existing?.createdAt ?? ctx.nowIso,
+      };
+      delete (sup as Json).archived;
+      state.supplements = { ...(state.supplements ?? {}), [sup.id]: sup };
+      return { saved: sup, created: !existing };
+    },
+  },
+  {
+    name: 'delete_supplement',
+    title: 'Tirar suplemento do protocolo',
+    description: 'Tira um item do protocolo. Se já houve doses marcadas, ele fica arquivado para o histórico. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { supplement_id: { type: 'string' } }, required: ['supplement_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const s = state.supplements?.[args.supplement_id];
+      if (!s) throw new ToolError('Suplemento não encontrado. Use get_supplements.');
+      const used = Object.values(state.supplementLog ?? {}).some((day: Json) => (day?.[s.id] ?? 0) > 0);
+      const all = { ...state.supplements };
+      if (used) all[s.id] = { ...s, archived: true };
+      else delete all[s.id];
+      state.supplements = all;
+      return { removed: s.name, archived: used };
+    },
+  },
+  {
+    name: 'log_supplement',
+    title: 'Marcar dose tomada',
+    description: 'Marca quantas doses de um item do protocolo foram tomadas num dia (0 desmarca).',
+    inputSchema: { type: 'object', properties: { supplement_id: { type: 'string' }, date: DATE, doses: { type: 'integer', minimum: 0, maximum: 10 } }, required: ['supplement_id', 'doses'], additionalProperties: false },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const s = state.supplements?.[args.supplement_id];
+      if (!s) throw new ToolError('Suplemento não encontrado. Use get_supplements.');
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      const day = { ...(state.supplementLog?.[date] ?? {}) };
+      if (args.doses > 0) day[s.id] = args.doses;
+      else delete day[s.id];
+      state.supplementLog = { ...(state.supplementLog ?? {}), [date]: day };
+      return { date, supplement: s.name, doses: args.doses, of: s.timesPerDay };
+    },
+  },
+  // ----- treino -----
+  {
+    name: 'log_workout',
+    title: 'Registrar treino feito',
+    description:
+      'Registra um treino já concluído (ex.: feito sem o celular): nome, início, duração e exercícios com séries (kg, reps, tipo, RPE, segundos, km). Use ids de search_exercises. Confirme com o usuário antes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        started_at: { type: 'string', description: 'Início em ISO 8601 com fuso (ex.: 2026-12-19T18:30:00-03:00). Padrão: agora menos a duração.' },
+        duration_min: { type: 'integer', minimum: 1, maximum: 600, default: 60 },
+        routine_id: { type: 'string' },
+        notes: { type: 'string', maxLength: 500 },
+        exercises: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 30,
+          items: {
+            type: 'object',
+            properties: {
+              exercise_id: { type: 'string' },
+              rest_sec: { type: 'integer', minimum: 0, maximum: 600, default: 90 },
+              notes: { type: 'string', maxLength: 200 },
+              sets: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 20,
+                items: {
+                  type: 'object',
+                  properties: {
+                    kg: { type: 'number', minimum: 0, maximum: 1000 },
+                    reps: { type: 'integer', minimum: 0, maximum: 1000 },
+                    type: { type: 'string', enum: ['warmup', 'normal', 'failure', 'drop'], default: 'normal' },
+                    rpe: { type: 'number', minimum: 6, maximum: 10 },
+                    seconds: { type: 'integer', minimum: 0, maximum: 86400 },
+                    km: { type: 'number', minimum: 0, maximum: 500 },
+                  },
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['exercise_id', 'sets'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['name', 'exercises'],
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      const ex = exerciseMap(state);
+      const duration = args.duration_min ?? 60;
+      const end = args.started_at ? new Date(new Date(args.started_at).getTime() + duration * 60000) : new Date(ctx.nowIso);
+      const start = args.started_at ? new Date(args.started_at) : new Date(end.getTime() - duration * 60000);
+      if (Number.isNaN(start.getTime())) throw new ToolError('started_at inválido (use ISO 8601).');
+      const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const workout = {
+        id: ctx.newId(),
+        name: String(args.name).trim(),
+        ...(args.routine_id ? { routineId: args.routine_id } : {}),
+        startedAt: iso(start),
+        endedAt: iso(end),
+        exercises: (args.exercises as Json[]).map((e) => {
+          if (!ex[e.exercise_id]) throw new ToolError(`Exercício ${e.exercise_id} não existe. Use search_exercises.`);
+          return {
+            exerciseId: e.exercise_id,
+            restSec: e.rest_sec ?? 90,
+            ...(e.notes ? { notes: String(e.notes) } : {}),
+            sets: (e.sets as Json[]).map((s) => ({
+              type: s.type ?? 'normal',
+              ...(typeof s.kg === 'number' ? { weightKg: Math.round(s.kg * 100) / 100 } : {}),
+              ...(typeof s.reps === 'number' ? { reps: Math.round(s.reps) } : {}),
+              ...(typeof s.rpe === 'number' ? { rpe: Math.round(s.rpe * 2) / 2 } : {}),
+              ...(typeof s.seconds === 'number' ? { durationSec: Math.round(s.seconds) } : {}),
+              ...(typeof s.km === 'number' ? { distanceKm: s.km } : {}),
+              done: true,
+            })),
+          };
+        }),
+        ...(args.notes ? { notes: String(args.notes) } : {}),
+      };
+      state.workouts = [...(state.workouts ?? []), workout].sort((a: Json, b: Json) => String(b.startedAt).localeCompare(String(a.startedAt)));
+      return { saved: describeWorkout(workout, ex, true) };
+    },
+  },
+  {
+    name: 'delete_workout',
+    title: 'Apagar treino',
+    description: 'Apaga um treino registrado (workout_id de get_workouts). Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { workout_id: { type: 'string' } }, required: ['workout_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const w = ((state.workouts ?? []) as Json[]).find((x) => x.id === args.workout_id);
+      if (!w) throw new ToolError('Treino não encontrado. Use get_workouts.');
+      state.workouts = state.workouts.filter((x: Json) => x.id !== w.id);
+      return { deleted: { name: w.name, date: String(w.startedAt).slice(0, 10) } };
+    },
+  },
+  {
+    name: 'delete_routine',
+    title: 'Apagar rotina',
+    description: 'Apaga uma rotina de treino. Os treinos já feitos com ela continuam no histórico. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { routine_id: { type: 'string' } }, required: ['routine_id'], additionalProperties: false },
+    readOnly: false,
+    destructive: true,
+    run: (state, args) => {
+      const r = state.routines?.[args.routine_id];
+      if (!r) throw new ToolError('Rotina não encontrada. Use get_routines.');
+      const all = { ...state.routines };
+      delete all[r.id];
+      state.routines = all;
+      return { deleted: r.name };
     },
   },
 ];
