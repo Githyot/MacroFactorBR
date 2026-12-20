@@ -594,6 +594,12 @@ struct SavedMealSheet: View {
                 macro("Gordura", n[.fat] ?? 0, MacroColor.fat)
                 macro("Carbo", n[.carbs] ?? 0, MacroColor.carbs)
             }
+            if n[.sugars] != nil || n[.addedSugars] != nil {
+                HStack(spacing: Layout.gap) {
+                    macro("Açúcar natural", n.naturalSugar ?? 0, MacroColor.sugarNatural)
+                    macro("Açúcar adicionado", n.addedSugar, MacroColor.sugar)
+                }
+            }
             Text("\(formatNumber(chosen.totalGrams * scale)) g no total")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -723,6 +729,7 @@ struct SavedMealItemRow: View {
                 let kcal = food.per100g.scaled(toGrams: item.grams)[.kcal] ?? 0
                 Text("\(formatNumber(kcal)) kcal").font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
+            MacroLine(n: food.per100g.scaled(toGrams: item.grams))
             HStack(spacing: 8) {
                 TextField("1", text: $text)
                     .keyboardType(.numbersAndPunctuation)
