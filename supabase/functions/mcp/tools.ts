@@ -18,6 +18,8 @@ const D: Json = Domain;
 export type ToolContext = {
   /** Data de hoje no fuso do usuário (AAAA-MM-DD). */
   today: string;
+  /** Fuso do usuário (padrão: America/Sao_Paulo). */
+  timeZone?: string;
   /** Hora atual em ISO, sem milissegundos (o app de iPhone não lê milissegundos). */
   nowIso: string;
   newId: () => string;
@@ -249,6 +251,31 @@ export function trendWeights(entries: Json[], alpha = 0.1, resetAfterDays = 21):
   return out;
 }
 
+function localDay(timeZone: string, at: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
+}
+
+/** Meta de água do iPhone (WaterGoal.swift): 35 ml/kg, mínimo 2,0 L (homem) ou 1,6 L (mulher), +500 ml em dia de treino. */
+export function waterGoalMl(weightKg: number, sex: string, trainingDay: boolean): number {
+  const base = Math.max(35 * weightKg, sex === 'male' ? 2000 : 1600);
+  return Math.round((base + (trainingDay ? 500 : 0)) / 100) * 100;
+}
+
+/** Dia de treino para a água: marcado em trainingDays ou com treino concluído no dia (no fuso do usuário). */
+function isWaterTrainingDay(state: AppState, ctx: ToolContext, date: string): boolean {
+  if (trainingDaySet(state).has(date)) return true;
+  const tz = ctx.timeZone ?? 'America/Sao_Paulo';
+  return ((state.workouts ?? []) as Json[]).some((w) => w.endedAt && localDay(tz, new Date(w.startedAt)) === date);
+}
+
+function waterDay(state: AppState, ctx: ToolContext, date: string) {
+  const p = state.profile;
+  const training = isWaterTrainingDay(state, ctx, date);
+  const goal = p ? waterGoalMl(p.weightKg, p.sex, training) : undefined;
+  const ml = state.waterLog?.[date] ?? 0;
+  return { date, ml, goal_ml: goal, pct: goal ? r0((ml / goal) * 100) : undefined, training_day: training };
+}
+
 /** O app de iPhone (Swift) não tem settings nem recipes e guarda os pratos como objeto por id. */
 export function isSwiftState(state: AppState): boolean {
   if (Array.isArray(state.trainingDays)) return true;
@@ -398,6 +425,7 @@ const TOOLS: ToolDef[] = [
         eaten_today: macros(D.dayTotals(today, foods)),
         entries_today: today.length,
         steps_today: state.stepsLog?.[ctx.today],
+        water_today: isSwiftState(state) ? waterDay(state, ctx, ctx.today) : undefined,
         last_7_days: week.nutrition,
         weight_trend: week.weight,
         last_weight: weights.at(-1) ?? null,
@@ -1480,6 +1508,46 @@ const TOOLS: ToolDef[] = [
         state.trainingDays = { ...(state.trainingDays ?? {}), [date]: Boolean(args.training) };
       }
       return { date, training: Boolean(args.training), day_target: dayTargetFor(state, ctx, date) };
+    },
+  },
+  {
+    name: 'get_water',
+    title: 'Água',
+    description:
+      'Água bebida por dia (ml) e a meta do app: 35 ml por kg, mínimo de 2,0 L para homens e 1,6 L para mulheres (EFSA), +500 ml em dia de treino (ACSM). Padrão: últimos 7 dias. Só no app de iPhone.',
+    inputSchema: { type: 'object', properties: { start_date: DATE, end_date: DATE }, additionalProperties: false },
+    readOnly: true,
+    run: (state, args, ctx) => {
+      const [start, end] = range(args, ctx, 7);
+      const days = [];
+      for (let d = start; d <= end; d = addDays(d, 1)) days.push(waterDay(state, ctx, d));
+      const logged = days.filter((d) => d.ml > 0);
+      return { days, average_ml_logged_days: logged.length ? r0(logged.reduce((s, d) => s + d.ml, 0) / logged.length) : undefined };
+    },
+  },
+  {
+    name: 'log_water',
+    title: 'Registrar água',
+    description:
+      'Soma ml de água ao dia (ex.: 473 de uma garrafa). Para corrigir, use set_total_ml com o total do dia (0 zera). Só no app de iPhone.',
+    inputSchema: {
+      type: 'object',
+      properties: { date: DATE, ml: { type: 'integer', minimum: -5000, maximum: 5000, description: 'Quanto somar (negativo desconta)' }, set_total_ml: { type: 'integer', minimum: 0, maximum: 15000 } },
+      additionalProperties: false,
+    },
+    readOnly: false,
+    run: (state, args, ctx) => {
+      if (!isSwiftState(state)) throw new ToolError('O registro de água existe só no app de iPhone.');
+      const date = args.date ?? ctx.today;
+      if (!isDate(date)) throw new ToolError('Data inválida.');
+      if (args.ml === undefined && args.set_total_ml === undefined) throw new ToolError('Informe ml ou set_total_ml.');
+      const current = state.waterLog?.[date] ?? 0;
+      const total = Math.max(0, Math.round(args.set_total_ml ?? current + args.ml));
+      const log = { ...(state.waterLog ?? {}) };
+      if (total > 0) log[date] = total;
+      else delete log[date];
+      state.waterLog = log;
+      return { before_ml: current, ...waterDay(state, ctx, date) };
     },
   },
   // ----- perfil e configurações -----

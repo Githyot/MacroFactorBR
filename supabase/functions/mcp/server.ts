@@ -86,7 +86,7 @@ export function createHandler(deps: Deps) {
         };
       }
       const d = now();
-      const ctx: ToolContext = { today: todayIn(timeZone, d), nowIso: d.toISOString().replace(/\.\d{3}Z$/, 'Z'), newId };
+      const ctx: ToolContext = { today: todayIn(timeZone, d), timeZone, nowIso: d.toISOString().replace(/\.\d{3}Z$/, 'Z'), newId };
       const state = structuredClone(stored.data);
       let out: unknown;
       try {

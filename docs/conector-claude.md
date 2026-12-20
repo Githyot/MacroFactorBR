@@ -29,6 +29,7 @@ O que o Claude consegue fazer:
 | `delete_weight`, `log_steps`, `set_training_day` | Apaga pesagem, registra passos (iPhone) e marca dia de treino |
 | `update_profile`, `update_settings` | Nome, nascimento, altura, % de gordura, peso alvo, ritmo, programa de macros, dia do check-in; peso automático, gasto dinâmico e tema |
 | `get_body_metrics`, `log_body_fat`, `log_measurements` | % de gordura, medidas, check-ins, histórico de objetivos e passos |
+| `get_water`, `log_water` | Água do dia e meta (35 ml/kg, +500 ml em dia de treino; iPhone) |
 | `save_supplement`, `delete_supplement`, `log_supplement` | Monta o protocolo de suplementos e marca as doses tomadas |
 | `log_workout`, `delete_workout`, `delete_routine` | Registra um treino feito, apaga treinos e rotinas |
 
