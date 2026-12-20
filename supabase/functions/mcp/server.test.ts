@@ -198,8 +198,8 @@ Deno.test('escrita com conflito tenta de novo; erros de validação não gravam'
   const data = s.row()!.data as any;
   assertEquals(data.weights.at(-1), { date: '2026-12-18', kg: 81.2 });
   // O perfil segue a tendência (79,6 → 80 → 81,2), não a pesagem do dia.
-  assertEquals(data.profile.weightKg, 79.8);
-  assertEquals(w.structuredContent.trend_kg, 79.8);
+  assertEquals(data.profile.weightKg, w.structuredContent.trend_kg);
+  assert(w.structuredContent.trend_kg > 80 && w.structuredContent.trend_kg < 81.2);
 });
 
 Deno.test('update_goals recalcula metas', async () => {
@@ -396,4 +396,19 @@ Deno.test('suplementos e treinos: criar, marcar, registrar e apagar', async () =
   assertEquals([saved.startedAt, saved.endedAt], ['2026-12-18T12:00:00Z', '2026-12-18T12:50:00Z']);
   assertEquals((await call('delete_workout', { workout_id: saved.id })).isError, false);
   assertEquals((row()!.data as any).workouts.length, 1);
+});
+
+Deno.test('peso de tendência igual ao do iPhone: recomeça depois de uma pausa longa', async () => {
+  const { trendWeights } = await import('./tools.ts');
+  const t = trendWeights([
+    { date: '2025-08-01', kg: 63.6 },
+    { date: '2025-08-02', kg: 63.6 },
+    { date: '2026-05-01', kg: 72 },
+    { date: '2026-05-02', kg: 71 },
+    { date: '2026-05-04', kg: 72 },
+  ]);
+  assertEquals(t[2].kg, 72); // pausa de 9 meses: recomeça
+  assertEquals(t[3].kg, 71.5); // segunda do trecho: média simples
+  // terceira: max(1 - 0,9², 1/3) = 1/3
+  assertEquals(Math.round(t[4].kg * 1000) / 1000, 71.667);
 });

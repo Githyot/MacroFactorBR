@@ -207,7 +207,7 @@ function lastWeek(state: AppState, ctx: ToolContext, foods: Record<string, Json>
     ...(t ? { kcal_target_hit_days: kcalHit, protein_target_hit_days: proteinHit, note: 'Meta de kcal batida = dentro de 10% da meta do dia; proteína = 95% ou mais.' } : {}),
   };
 
-  const trend = (D.trendWeights(state.weights ?? []) as Json[]).filter((w) => w.date <= ctx.today);
+  const trend = (trendWeights(state.weights ?? []) as Json[]).filter((w) => w.date <= ctx.today);
   const now = trend.at(-1);
   const before = [...trend].reverse().find((w) => now && w.date <= addDays(now.date, -7));
   const weight = now
@@ -220,6 +220,33 @@ function lastWeek(state: AppState, ctx: ToolContext, foods: Record<string, Json>
       }
     : null;
   return { nutrition, weight };
+}
+
+/**
+ * Peso de tendência igual ao do app de iPhone (WeightMath.trend): média móvel exponencial no tempo
+ * (alpha vale por dia, não por pesagem), que recomeça depois de 21 dias sem pesar e usa média simples
+ * nas primeiras pesagens de cada trecho. Assim a curva passa pelo meio da nuvem de pontos.
+ */
+export function trendWeights(entries: Json[], alpha = 0.1, resetAfterDays = 21): { date: string; kg: number }[] {
+  const out: { date: string; kg: number }[] = [];
+  let t: number | undefined;
+  let lastDay: number | undefined;
+  let n = 0;
+  for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+    const day = Date.parse(`${e.date}T00:00:00Z`) / 86400000;
+    const gap = lastDay === undefined ? Infinity : day - lastDay;
+    if (t === undefined || gap > resetAfterDays) {
+      t = e.kg;
+      n = 1;
+    } else {
+      n++;
+      const perDay = 1 - Math.pow(1 - alpha, Math.max(1, gap));
+      t = t + Math.max(perDay, 1 / n) * (e.kg - t);
+    }
+    lastDay = day;
+    out.push({ date: e.date, kg: t! });
+  }
+  return out;
 }
 
 /** O app de iPhone (Swift) não tem settings nem recipes e guarda os pratos como objeto por id. */
@@ -289,7 +316,7 @@ const EXPO_SITE: Record<string, string> = {
 };
 
 function trendKg(state: AppState): number | undefined {
-  const t = (D.trendWeights(state.weights ?? []) as Json[]).at(-1)?.kg;
+  const t = (trendWeights(state.weights ?? []) as Json[]).at(-1)?.kg;
   return t === undefined ? undefined : Math.round(t * 10) / 10;
 }
 
@@ -476,7 +503,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_weight_history',
     title: 'Pesagens',
-    description: 'Pesagens no período (padrão: últimos 90 dias), com o peso de tendência (média móvel exponencial do app) e a variação semanal.',
+    description: 'Pesagens no período (padrão: últimos 90 dias), com o peso de tendência (média móvel exponencial no tempo, como no app: recomeça depois de 21 dias sem pesar) e a variação semanal.',
     inputSchema: { type: 'object', properties: { start_date: DATE, end_date: DATE }, additionalProperties: false },
     readOnly: true,
     run: (state, args, ctx) => {
@@ -484,7 +511,7 @@ const TOOLS: ToolDef[] = [
       const start = args.start_date ?? addDays(end, -89);
       if (!isDate(start) || !isDate(end) || start > end) throw new ToolError('Datas inválidas (AAAA-MM-DD).');
       const all = [...(state.weights ?? [])].sort((a: Json, b: Json) => a.date.localeCompare(b.date));
-      const trend = new Map((D.trendWeights(all) as Json[]).map((w) => [w.date, w.kg]));
+      const trend = new Map((trendWeights(all) as Json[]).map((w) => [w.date, w.kg]));
       const list = all.filter((w: Json) => w.date >= start && w.date <= end).map((w: Json) => ({ date: w.date, kg: w.kg, trend_kg: r1(trend.get(w.date)) }));
       let weekly: number | undefined;
       if (list.length >= 2) {
