@@ -105,59 +105,81 @@ final class CloudSyncService {
     }
 
     /// Busca a linha do servidor, mescla o que o Claude gravou e envia o que mudou aqui.
+    /// O envio é condicional: só grava se a linha ainda estiver como foi lida. Se o Claude gravou no meio
+    /// (ou o app ficou suspenso entre ler e enviar), lê de novo, mescla e tenta outra vez.
     func sync(_ store: AppStore) async {
-        guard store.state.cloud.enabled, let uid = store.state.cloud.userId, !running else { return }
+        guard store.state.cloud.enabled, store.state.cloud.userId != nil, !running else { return }
         running = true
         status = .working
         defer { running = false }
         do {
-            // Tudo que mexe no JSON inteiro (treinos, diário importado…) roda fora da thread da tela:
-            // antes isso travava o app alguns segundos depois de qualquer mudança.
-            let rowData = try await call(store, "rest/v1/user_state?select=data,updated_at&user_id=eq.\(uid)", method: "GET")
-            let lastStamp = store.state.cloud.lastRemoteStamp
-            let localBefore = store.state
-            let baseData = loadBase()
-            let pulled = try await Task.detached(priority: .utility) { () throws -> Pulled in
-                try CloudSyncService.pull(rowData: rowData, lastStamp: lastStamp, local: localBefore, baseData: baseData)
-            }.value
-            var reference = baseData
-            if let merged = pulled.merged, let stamp = pulled.stamp, let remoteRef = pulled.remotePayload {
-                // O Claude (ou outro aparelho) gravou depois do nosso último envio.
-                silently {
-                    store.applyCloudMerge(merged)
-                    store.applyLatestWeightToProfile()
-                    store.updateCloud { $0.lastRemoteStamp = stamp }
-                }
-                reference = remoteRef
-                saveBase(remoteRef)
+            for _ in 0..<4 {
+                if try await syncOnce(store) { status = .ok; return }
             }
-
-            let current = store.state
-            let now = Date()
-            let iso = ISO8601DateFormatter().string(from: now)
-            let (mine, upload) = try await Task.detached(priority: .utility) { () throws -> (Data, Data) in
-                let mine = try current.cloudPayload()
-                let payload = try current.cloudPayload(updatedAt: now)
-                // Corpo montado em bytes: [{"user_id":…,"updated_at":…,"data":<payload>}]
-                var body = Data("[{\"user_id\":\"\(uid)\",\"updated_at\":\"\(iso)\",\"data\":".utf8)
-                body.append(payload)
-                body.append(Data("}]".utf8))
-                return (mine, body)
-            }.value
-            if !pulled.hasRow || mine != reference {
-                let resp = try await call(store, "rest/v1/user_state?on_conflict=user_id", method: "POST",
-                                          body: upload,
-                                          prefer: "resolution=merge-duplicates,return=representation")
-                let written = (try? JSONSerialization.jsonObject(with: resp) as? [[String: Any]])?.first?["updated_at"] as? String
-                saveBase(mine)
-                silently { store.updateCloud { $0.lastRemoteStamp = written ?? iso; $0.lastSyncAt = .now } }
-            } else {
-                silently { store.updateCloud { $0.lastSyncAt = .now } }
-            }
-            status = .ok
+            status = .failed("O Claude está gravando agora. Tento de novo na próxima alteração.")
         } catch {
             status = .failed(error.localizedDescription)
         }
+    }
+
+    /// Uma rodada de ler, mesclar e enviar. Devolve false quando a linha mudou no servidor antes do envio.
+    private func syncOnce(_ store: AppStore) async throws -> Bool {
+        guard let uid = store.state.cloud.userId else { return true }
+        // Tudo que mexe no JSON inteiro (treinos, diário importado…) roda fora da thread da tela:
+        // antes isso travava o app alguns segundos depois de qualquer mudança.
+        let rowData = try await call(store, "rest/v1/user_state?select=data,updated_at&user_id=eq.\(uid)", method: "GET")
+        let lastStamp = store.state.cloud.lastRemoteStamp
+        let localBefore = store.state
+        let baseData = loadBase()
+        let pulled = try await Task.detached(priority: .utility) { () throws -> Pulled in
+            try CloudSyncService.pull(rowData: rowData, lastStamp: lastStamp, local: localBefore, baseData: baseData)
+        }.value
+        var reference = baseData
+        if let merged = pulled.merged, let stamp = pulled.stamp, let remoteRef = pulled.remotePayload {
+            // O Claude (ou outro aparelho) gravou depois do nosso último envio.
+            silently {
+                store.applyCloudMerge(merged)
+                store.applyLatestWeightToProfile()
+                store.updateCloud { $0.lastRemoteStamp = stamp }
+            }
+            reference = remoteRef
+            saveBase(remoteRef)
+        }
+
+        let current = store.state
+        let now = Date()
+        let iso = ISO8601DateFormatter().string(from: now)
+        let keep = pulled.unreadable
+        let (mine, payload) = try await Task.detached(priority: .utility) { () throws -> (Data, Data) in
+            // Campos que o app não conseguiu ler vão de volta como estavam no servidor (nunca apaga o que o Claude gravou).
+            (try current.cloudPayload(keeping: keep), try current.cloudPayload(updatedAt: now, keeping: keep))
+        }.value
+        guard !pulled.hasRow || mine != reference else {
+            silently { store.updateCloud { $0.lastSyncAt = .now } }
+            return true
+        }
+        var body = Data("{\"user_id\":\"\(uid)\",\"updated_at\":\"\(iso)\",\"data\":".utf8)
+        body.append(payload)
+        body.append(Data("}".utf8))
+        let resp: Data
+        if pulled.hasRow, let seen = pulled.stamp {
+            // Grava só se o updated_at ainda for o que lemos (mesma trava do conector).
+            let stampQ = seen.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? seen
+            resp = try await call(store, "rest/v1/user_state?user_id=eq.\(uid)&updated_at=eq.\(stampQ)", method: "PATCH",
+                                  body: body, prefer: "return=representation")
+        } else {
+            // Primeira gravação: insere. Se a linha apareceu no meio, o servidor recusa (409) e a próxima rodada lê.
+            do {
+                resp = try await call(store, "rest/v1/user_state", method: "POST", body: body, prefer: "return=representation")
+            } catch CloudError.server(409, _) {
+                return false
+            }
+        }
+        let rows = (try? JSONSerialization.jsonObject(with: resp) as? [[String: Any]]) ?? []
+        guard let written = rows.first?["updated_at"] as? String else { return false }
+        saveBase(mine)
+        silently { store.updateCloud { $0.lastRemoteStamp = written; $0.lastSyncAt = .now } }
+        return true
     }
 
     struct Pulled {
@@ -165,6 +187,8 @@ final class CloudSyncService {
         var stamp: String?
         var merged: PersistedState?
         var remotePayload: Data?
+        /// Campos do servidor que o app não conseguiu ler, como estavam lá (JSON de um objeto).
+        var unreadable: Data?
     }
 
     /// Lê a linha do servidor e, se o Claude mudou algo, já devolve a mescla pronta (roda fora da tela).
@@ -172,12 +196,17 @@ final class CloudSyncService {
         let rows = (try JSONSerialization.jsonObject(with: rowData) as? [[String: Any]]) ?? []
         guard let row = rows.first else { return Pulled() }
         var out = Pulled(hasRow: true, stamp: row["updated_at"] as? String)
-        if let stamp = out.stamp, stamp != lastStamp, let obj = row["data"] {
-            let remoteData = try JSONSerialization.data(withJSONObject: obj)
-            let (remote, failed) = try PersistedState.decodeRemote(remoteData)
+        guard let obj = row["data"] as? [String: Any] else { return out }
+        let remoteData = try JSONSerialization.data(withJSONObject: obj)
+        let (remote, failed) = try PersistedState.decodeRemote(remoteData)
+        if !failed.isEmpty {
+            let raw = obj.filter { failed.contains($0.key) }
+            out.unreadable = try? JSONSerialization.data(withJSONObject: raw)
+        }
+        if let stamp = out.stamp, stamp != lastStamp {
             let base = baseData.flatMap { try? PersistedState.decodeRemote($0).state }
             out.merged = PersistedState.merged(base: base, local: local, remote: remote, failed: failed)
-            out.remotePayload = try remote.cloudPayload()
+            out.remotePayload = try remote.cloudPayload(keeping: out.unreadable)
         }
         return out
     }
