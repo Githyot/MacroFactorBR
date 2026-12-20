@@ -22,6 +22,8 @@ extension PersistedState {
         let raw = try Self.payloadEncoder.encode(self)
         guard var obj = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return raw }
         for k in Self.localOnlyKeys { obj[k] = nil }
+        // Avisa o conector que este app lê os micronutrientes novos (fósforo, B1…, ômegas).
+        obj["nutrientFormat"] = 2
         if let keeping, let kept = try? JSONSerialization.jsonObject(with: keeping) as? [String: Any] {
             for (k, v) in kept where !Self.localOnlyKeys.contains(k) { obj[k] = v }
         }

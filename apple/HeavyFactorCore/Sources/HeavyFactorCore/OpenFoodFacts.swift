@@ -47,6 +47,22 @@ public enum OpenFoodFacts {
         ("vitamin-d_100g", .vitaminD, 1_000_000),
         ("vitamin-b12_100g", .vitaminB12, 1_000_000),
         ("cholesterol_100g", .cholesterol, 1000),
+        ("phosphorus_100g", .phosphorus, 1000),
+        ("copper_100g", .copper, 1000),
+        ("manganese_100g", .manganese, 1000),
+        ("selenium_100g", .selenium, 1_000_000),
+        ("iodine_100g", .iodine, 1_000_000),
+        ("vitamin-e_100g", .vitaminE, 1000),
+        ("vitamin-k_100g", .vitaminK, 1_000_000),
+        ("vitamin-b1_100g", .thiamin, 1000),
+        ("vitamin-b2_100g", .riboflavin, 1000),
+        ("vitamin-pp_100g", .niacin, 1000),
+        ("pantothenic-acid_100g", .pantothenicAcid, 1000),
+        ("vitamin-b6_100g", .vitaminB6, 1000),
+        ("vitamin-b9_100g", .folate, 1_000_000),
+        ("biotin_100g", .biotin, 1_000_000),
+        ("omega-3-fat_100g", .omega3, 1),
+        ("omega-6-fat_100g", .omega6, 1),
     ]
 
     static func number(_ v: Any?) -> Double? {

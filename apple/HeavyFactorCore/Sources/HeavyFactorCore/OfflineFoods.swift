@@ -40,10 +40,15 @@ public final class OfflineFoodBase: @unchecked Sendable {
         var names: [String] = []
         let text = String(decoding: tsv, as: UTF8.self)
         var header: [String: Int] = [:]
+        // Micronutrientes vêm em colunas com o nome da chave do app (calcium, vitaminB6, omega3…).
+        var micros: [(String, NutrientKey)] = []
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             if header.isEmpty {
                 for (i, k) in f.enumerated() { header[k] = i }
+                micros = f.compactMap { k in
+                    NutrientKey(rawValue: k).flatMap { $0.group == .micro || $0 == .omega3 || $0 == .epaDha || $0 == .omega6 ? (k, $0) : nil }
+                }
                 continue
             }
             func col(_ k: String) -> String? {
@@ -52,7 +57,7 @@ public final class OfflineFoodBase: @unchecked Sendable {
             }
             guard let code = col("code"), let name = col("name") else { continue }
             var n: Nutrients = [:]
-            for (k, key) in Self.columns { if let v = col(k).flatMap(Double.init) { n[key] = v } }
+            for (k, key) in Self.columns + micros { if let v = col(k).flatMap(Double.init) { n[key] = v } }
             if n[.kcal] == nil, n[.protein] != nil || n[.carbs] != nil { n[.kcal] = n.atwaterKcal.rounded() }
             let p = Product(code: code, name: name, brand: col("brand"), serving: col("serving"),
                             servingGrams: col("serving_g").flatMap(Double.init), per100g: n)

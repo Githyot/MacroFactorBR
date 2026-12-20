@@ -22,7 +22,10 @@ import {
 } from '../domain/supplements';
 import { useAllFoods, useAppStore } from '../store/useAppStore';
 
-const NUTRIENT_FIELDS: NutrientKey[] = ['vitaminD', 'vitaminB12', 'vitaminA', 'vitaminC', 'calcium', 'iron', 'magnesium', 'zinc'];
+const NUTRIENT_FIELDS: NutrientKey[] = [
+  'vitaminD', 'vitaminB12', 'vitaminA', 'vitaminC', 'calcium', 'iron', 'magnesium', 'zinc',
+  'vitaminE', 'vitaminK', 'vitaminB6', 'folate', 'selenium', 'iodine', 'epaDha',
+];
 
 type Draft = {
   id?: string;

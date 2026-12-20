@@ -385,13 +385,18 @@ struct PortionSheet: View {
             if n[.saturatedFat] != nil { row("Saturadas", n[.saturatedFat], unit: "g") }
             if n[.transFat] != nil { row("Trans", n[.transFat], unit: "g") }
             if n[.cholesterol] != nil { row("Colesterol", n[.cholesterol], unit: "mg") }
+            if n[.omega3] != nil { row("Ômega-3", n[.omega3], unit: "g") }
+            if n[.epaDha] != nil { row("EPA + DHA", n[.epaDha], unit: "g") }
+            if n[.omega6] != nil { row("Ômega-6", n[.omega6], unit: "g") }
         }
         VStack(alignment: .leading, spacing: 14) {
             Text("Proteína").font(.title3.bold())
             bar("Proteína", n[.protein], goal: g?.protein, unit: "g", color: MacroColor.protein)
             if n[.leucine] != nil { row("Leucina", n[.leucine], unit: "g") }
         }
-        let micros: [NutrientKey] = [.sodium, .potassium, .calcium, .magnesium, .iron, .zinc, .vitaminA, .vitaminC, .vitaminD, .vitaminB12]
+        let micros: [NutrientKey] = [.sodium, .potassium, .calcium, .magnesium, .iron, .zinc, .phosphorus, .copper, .manganese,
+                                     .selenium, .iodine, .vitaminA, .vitaminC, .vitaminD, .vitaminE, .vitaminK, .thiamin,
+                                     .riboflavin, .niacin, .pantothenicAcid, .vitaminB6, .folate, .biotin, .vitaminB12, .choline]
         let shown = micros.filter { n[$0] != nil }
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 14) {

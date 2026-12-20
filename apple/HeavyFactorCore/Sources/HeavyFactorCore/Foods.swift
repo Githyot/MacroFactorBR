@@ -38,6 +38,25 @@ public struct Food: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+public extension Food {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        source = try c.decode(FoodSource.self, forKey: .source)
+        kind = try c.decodeIfPresent(FoodKind.self, forKey: .kind)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        per100g = try c.decodeNutrients(forKey: .per100g)
+        servingGrams = try c.decodeIfPresent(Double.self, forKey: .servingGrams)
+        servingDescription = try c.decodeIfPresent(String.self, forKey: .servingDescription)
+        archived = try c.decodeIfPresent(Bool.self, forKey: .archived)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
+        portions = try c.decodeIfPresent([FoodPortion].self, forKey: .portions)
+    }
+}
+
 public enum Meal: String, Codable, CaseIterable, Identifiable, Sendable {
     case breakfast, lunch, snack, dinner, supper
     public var id: String { rawValue }

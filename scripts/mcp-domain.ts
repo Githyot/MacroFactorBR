@@ -9,7 +9,7 @@ export { estimateAdaptiveTdee, trendWeights } from '../src/domain/adaptiveTdee';
 export { dayTotals, searchFoods, MEALS } from '../src/domain/foods';
 export { FOOD_TIP_KIND_LABEL, tipsFor } from '../src/domain/foodTips';
 export { edibleFraction, WHOLE_FRUIT_LABEL } from '../src/domain/measures';
-export { DAILY_REFERENCE, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
+export { DAILY_REFERENCE, LEGACY_SWIFT_NUTRIENT_KEYS, NUTRIENTS, scaleNutrients, sumNutrients } from '../src/domain/nutrients';
 export { recipeToFood } from '../src/domain/recipes';
 export { ACTIVITY_FACTORS, computeTargets, dayTargets, explainTargets, GOALS, proteinPerMealRange, TRAINING_LEVELS } from '../src/domain/targets';
 export { EQUIPMENT_LABEL, EXERCISES, MUSCLE_LABEL, searchExercises } from '../src/domain/workout/exercises';

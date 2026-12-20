@@ -82,6 +82,24 @@ public struct Supplement: Codable, Identifiable, Hashable, Sendable {
 }
 
 /// Modelo pronto para adicionar ao protocolo.
+public extension Supplement {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(SupplementKind.self, forKey: .kind)
+        dose = try c.decode(Double.self, forKey: .dose)
+        unit = try c.decode(DoseUnit.self, forKey: .unit)
+        timesPerDay = try c.decode(Int.self, forKey: .timesPerDay)
+        times = try c.decodeIfPresent([String].self, forKey: .times)
+        weekdays = try c.decodeIfPresent([Int].self, forKey: .weekdays)
+        nutrients = try c.decodeNutrientsIfPresent(forKey: .nutrients)
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        archived = try c.decodeIfPresent(Bool.self, forKey: .archived)
+        createdAt = try c.decode(String.self, forKey: .createdAt)
+    }
+}
+
 public struct SupplementPreset: Codable, Identifiable, Sendable {
     public var presetId: String
     public var name: String

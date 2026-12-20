@@ -55,6 +55,19 @@ const MAP = {
   zinc: 'zinc',
   vitaminC: 'vitaminC',
   rae: 'vitaminA',
+  phosphorus: 'phosphorus',
+  copper: 'copper',
+  manganese: 'manganese',
+  thiamin: 'thiamin',
+  riboflavin: 'riboflavin',
+  niacin: 'niacin',
+  pyridoxine: 'vitaminB6',
+};
+
+// Soma ácidos graxos da TACO (g por 100 g); undefined se nenhum foi analisado.
+const sumOf = (row, cols) => {
+  const vals = cols.map((c) => num(row?.[c])).filter((v) => v !== undefined);
+  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) * 1000) / 1000 : undefined;
 };
 
 const out = foods.map((f) => {
@@ -66,6 +79,14 @@ const out = foods.map((f) => {
   }
   const sat = num(fats[f.id]?.saturated);
   if (sat !== undefined) per100g.saturatedFat = sat;
+  // Ômega-3: ALA (18:3n3) + EPA (20:5) + DPA (22:5) + DHA (22:6); ômega-6: linoleico (18:2n6) + araquidônico (20:4).
+  const fa = fats[f.id];
+  const o3 = sumOf(fa, ['18:3n3', '20:5', '22:5', '22:6']);
+  if (o3 !== undefined) per100g.omega3 = o3;
+  const epaDha = sumOf(fa, ['20:5', '22:6']);
+  if (epaDha !== undefined) per100g.epaDha = epaDha;
+  const o6 = sumOf(fa, ['18:2n6', '20:4']);
+  if (o6 !== undefined) per100g.omega6 = o6;
   const leu = num(aminos[f.id]?.leucine);
   if (leu !== undefined) per100g.leucine = leu;
   return { id: `taco-${f.id}`, name: f.name, category: categories[f.categoryId], per100g };

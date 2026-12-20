@@ -589,3 +589,23 @@ Deno.test('açúcares: grava sugars (aceita sugar) e conserta alimentos antigos 
   await call('update_food', { food_id: f.created.id, per100g: { sugars: 25 } });
   assertEquals((row()!.data as any).customFoods[f.created.id].per100g.sugars, 25);
 });
+
+Deno.test('micronutrientes novos: Expo e iPhone atualizado guardam; iPhone antigo recebe só as chaves que conhece', async () => {
+  const per100g = { kcal: 208, protein: 25, carbs: 0, fat: 12, phosphorus: 578, selenium: 40, omega3: 1.2, epaDha: 0.9 };
+  for (const [state, keeps] of [[expoState(), true], [{ ...swiftState(), nutrientFormat: 2 }, true], [swiftState(), false]] as const) {
+    const { call, row } = setup(state as any);
+    const f = (await call('create_food', { name: 'Sardinha', per100g })).structuredContent;
+    const saved = (row()!.data as any).customFoods[f.created.id].per100g;
+    assertEquals(saved.protein, 25);
+    assertEquals(saved.phosphorus, keeps ? 578 : undefined);
+    assertEquals(saved.epaDha, keeps ? 0.9 : undefined);
+  }
+});
+
+Deno.test('save_supplement grava vitaminas e minerais por dose (e apaga com objeto vazio)', async () => {
+  const { call, row } = setup(expoState());
+  const r = (await call('save_supplement', { name: 'Óleo de peixe', kind: 'suplemento', dose: 1, unit: 'cápsula', nutrients: { epaDha: 0.5, vitaminE: 2 } })).structuredContent;
+  assertEquals((row()!.data as any).supplements[r.saved.id].nutrients, { epaDha: 0.5, vitaminE: 2 });
+  await call('save_supplement', { supplement_id: r.saved.id, name: 'Óleo de peixe', kind: 'suplemento', dose: 1, unit: 'cápsula', nutrients: {} });
+  assertEquals('nutrients' in (row()!.data as any).supplements[r.saved.id], false);
+});

@@ -4,7 +4,8 @@
 // O estado pode vir do app Expo (Android, web, desktop) ou do app de iPhone em Swift. Os formatos são
 // quase iguais; as diferenças tratadas aqui: trainingDays (objeto no Expo, lista no Swift),
 // birthDate (AAAA-MM-DD no Expo, data ISO completa no Swift) e o campo uid que o Swift exige nos
-// exercícios de rotinas e treinos.
+// exercícios de rotinas e treinos. Nutrientes: o iPhone anterior aos micros novos (fósforo, B1…, ômegas)
+// recusa chave desconhecida; o app novo envia nutrientFormat 2 (veja nutrientKeysFor).
 
 import * as Domain from './domain.generated.js';
 
@@ -449,20 +450,37 @@ export function cleanNutrients(p: Json): Record<string, number> {
     const key = NUTRIENT_ALIASES[k] ?? k;
     if (!NUTRIENT_KEYS.has(key) || typeof v !== 'number' || !Number.isFinite(v)) continue;
     if (key !== k && key in (p ?? {})) continue; // o nome certo já veio junto
-    out[key] = Math.round(v * 100) / 100;
+    out[key] = Math.round(v * 1000) / 1000;
   }
+  return out;
+}
+
+const LEGACY_SWIFT_KEYS = new Set<string>(D.LEGACY_SWIFT_NUTRIENT_KEYS as string[]);
+
+/**
+ * iPhone com app anterior aos micronutrientes novos (fósforo, B1…, ômega-3) recusa o alimento inteiro
+ * quando vê uma chave que não conhece. O app novo marca o envio com nutrientFormat 2.
+ */
+export function nutrientKeysFor(state: AppState): Set<string> {
+  return isSwiftState(state) && Number(state.nutrientFormat ?? 0) < 2 ? LEGACY_SWIFT_KEYS : NUTRIENT_KEYS;
+}
+
+function onlyKeys(p: Json, keys: Set<string>): Json {
+  const out: Json = {};
+  for (const [k, v] of Object.entries(p ?? {})) if (keys.has(k)) out[k] = v;
   return out;
 }
 
 /** Conserta o que versões antigas do conector gravaram fora do formato (roda antes de toda gravação). */
 export function repairState(state: AppState): void {
+  const keys = nutrientKeysFor(state);
   if (state.customFoods && typeof state.customFoods === 'object') {
     for (const [id, f] of Object.entries(state.customFoods as Record<string, Json>)) {
-      if (f?.per100g && Object.keys(f.per100g).some((k) => !NUTRIENT_KEYS.has(k))) state.customFoods[id] = { ...f, per100g: cleanNutrients(f.per100g) };
+      if (f?.per100g && Object.keys(f.per100g).some((k) => !keys.has(k))) state.customFoods[id] = { ...f, per100g: onlyKeys(cleanNutrients(f.per100g), keys) };
     }
   }
   for (const [id, sup] of Object.entries((state.supplements ?? {}) as Record<string, Json>)) {
-    if (sup?.nutrients && Object.keys(sup.nutrients).some((k) => !NUTRIENT_KEYS.has(k))) state.supplements[id] = { ...sup, nutrients: cleanNutrients(sup.nutrients) };
+    if (sup?.nutrients && Object.keys(sup.nutrients).some((k) => !keys.has(k))) state.supplements[id] = { ...sup, nutrients: onlyKeys(cleanNutrients(sup.nutrients), keys) };
   }
 }
 
@@ -480,6 +498,12 @@ const PER100G = {
     transFat: { type: 'number', minimum: 0, maximum: 100 },
     saturatedFat: { type: 'number', minimum: 0, maximum: 100 },
     sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
+    // Demais vitaminas, minerais e ômegas, na unidade do app (mg, µg ou g por 100 g).
+    ...Object.fromEntries(
+      (D.NUTRIENTS as Json[])
+        .filter((n) => !['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugars', 'addedSugars', 'transFat', 'saturatedFat', 'sodium'].includes(n.key))
+        .map((n) => [n.key, { type: 'number', minimum: 0, description: `${n.label} (${n.unit} por 100 g)` }]),
+    ),
   },
   additionalProperties: false,
 };
@@ -1977,6 +2001,16 @@ const TOOLS: ToolDef[] = [
         times: { type: 'array', items: { type: 'string', pattern: '^\\d{2}:\\d{2}$' }, maxItems: 10 },
         weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, maxItems: 7 },
         note: { type: 'string', maxLength: 200 },
+        nutrients: {
+          type: 'object',
+          description: 'Vitaminas e minerais por dose, na unidade do app (ex.: vitaminD em µg, epaDha em g). Somam ao painel de micros. Objeto vazio apaga.',
+          properties: Object.fromEntries(
+            (D.NUTRIENTS as Json[])
+              .filter((n) => n.group === 'micro' || ['omega3', 'epaDha', 'omega6'].includes(n.key))
+              .map((n) => [n.key, { type: 'number', minimum: 0, description: `${n.label} (${n.unit})` }]),
+          ),
+          additionalProperties: false,
+        },
       },
       required: ['name', 'kind', 'dose', 'unit'],
       additionalProperties: false,
@@ -1999,6 +2033,11 @@ const TOOLS: ToolDef[] = [
         createdAt: existing?.createdAt ?? ctx.nowIso,
       };
       delete (sup as Json).archived;
+      if (args.nutrients !== undefined) {
+        const n = cleanNutrients(args.nutrients);
+        if (Object.keys(n).length) (sup as Json).nutrients = n;
+        else delete (sup as Json).nutrients;
+      }
       state.supplements = { ...(state.supplements ?? {}), [sup.id]: sup };
       return { saved: sup, created: !existing };
     },
