@@ -251,12 +251,29 @@ def solve(pose):
     T, A, R = torso_frame(pose)
     hip = add(pose["shAt"], T, -L["torso"]) if "shAt" in pose else v3(pose["hip"])
     P = {"hip": hip, "_k": (float(pose.get("k", 0)), 0.0, 0.0)}  # "k": valor livre para aparelhos (ex.: punho)
-    sh = add(hip, T, L["torso"] + pose.get("shrug", 0))
+    # coluna em dois segmentos: lombar (quadril → "lo") e torácica ("lo" → ombros). "spine" (graus) enrola a
+    # parte de cima para a frente (abdominal), com a pelve parada; negativo estende.
+    sp = pose.get("spine", 0)
+    lo = add(hip, T, L["torso"] * 0.5)
+    if sp:
+        T2, A2 = norm(rot(T, R, -sp)), norm(rot(A, R, -sp))
+        if dot(T2, A) < 0 < sp:   # sentido do giro: flexão leva o peito para a frente
+            T2, A2 = norm(rot(T, R, sp)), norm(rot(A, R, sp))
+    else:
+        T2, A2 = T, A
+    if "shAt" in pose and sp:
+        lo = add(pose["shAt"], T2, -L["torso"] * 0.5)
+        hip = add(lo, T, -L["torso"] * 0.5)
+        P["hip"] = hip
+    sh = add(lo, T2, L["torso"] * 0.5 + pose.get("shrug", 0))
+    P["lo"] = lo
+    Tp, Ap = T, A   # pelve: pernas e marcador do quadril
+    T, A = T2, A2   # ombros, cabeça e braços seguem a parte de cima da coluna
     tw = pose.get("twist", 0)  # gira os ombros em torno do tronco (positivo = ombro direito vai para a frente)
     Rs = rot(R, T, tw) if tw else R
     As = rot(A, T, tw) if tw else A
     P["sh"] = sh
-    P["aT"] = add(hip, A, 10)
+    P["aT"] = add(hip, Ap, 10)
     P["aS"] = add(sh, As, 10)
     hd = rot(T, Rs, -pose.get("head", 0))
     P["neck"] = add(sh, hd, L["neck"])
@@ -267,9 +284,17 @@ def solve(pose):
         P["sh" + side], P["hp" + side] = shs, hps
         el, ha, wa, wf = arm(shs, T, As, Rs, s, pose["arm" + side])
         P["el" + side], P["ha" + side] = el, ha
+        # polegar: mostra a pegada. "pro" (graus): 0 = supinada (polegar para fora), 90 = neutra, 180 = pronada.
+        # Referência que não depende do plano do cotovelo: o lado de fora do corpo, girado em volta do antebraço.
+        fa_ = norm(sub(ha, el))
+        out_ = perp(mul(Rs, s), fa_)
+        fwd_ = norm(cross(out_, fa_)) if s > 0 else norm(cross(fa_, out_))
+        pro = math.radians(pose["arm" + side].get("pro", 90))
+        th = norm(add(mul(out_, math.cos(pro)), mul(fwd_, math.sin(pro))))
+        P["th" + side] = add(ha, th, 5.5)
         P["au" + side] = add(shs, wa, 10)
         P["af" + side] = add(el, wf, 10)
-        kn, an, he, to, wt, ws = leg(hps, T, A, R, s, pose["leg" + side])
+        kn, an, he, to, wt, ws = leg(hps, Tp, Ap, R, s, pose["leg" + side])
         # metatarso (bola do pé): com o calcanhar no ar e a bola no chão, os dedos ficam apoiados no chão
         ba = mid(he, to, 0.68)
         if (ba[1] < 4.5 or "toe" in pose["leg" + side]) and to[1] < ba[1] - 0.5:

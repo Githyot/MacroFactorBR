@@ -173,6 +173,16 @@ E("elevacao-joelhos-paralela", "captains chair straight leg raise",
       ["Swinging the legs.", "Stopping at hip level."],
       "Once 15 is easy, straighten the legs more."))
 
+E("elevacao-pernas-paralela", "captains chair straight leg raise",
+  pt=(["Antebraços apoiados, costas no encosto, pernas estendidas."],
+      ["Suba as **pernas retas** até a linha do quadril ou um pouco acima.", "Desça devagar, sem balançar."],
+      ["Dobrar os joelhos para facilitar.", "Arquear a lombar na descida."],
+      "Se ainda não fizer 8 com as pernas retas, comece pela versão com joelhos dobrados."),
+  en=(["Forearms on the pads, back against the backrest, legs straight."],
+      ["Raise the **straight legs** to hip level or slightly above.", "Lower slowly, no swinging."],
+      ["Bending the knees to make it easier.", "Arching the lower back on the way down."],
+      "If you can't do 8 with straight legs yet, start with the bent-knee version."))
+
 E("prancha", "front plank",
   pt=(["Antebraços no chão, cotovelos sob os ombros; corpo em linha."],
       ["**Prancha RKC:** aperte glúteo e abdômen ao máximo e puxe os cotovelos em direção aos pés.", "2 × 20–40 s."],

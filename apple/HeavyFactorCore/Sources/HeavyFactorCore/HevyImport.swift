@@ -203,7 +203,7 @@ public enum HevyImport {
         "Crunch": "abdominal-supra",
         "Cable Crunch": "abdominal-polia",
         "Knee Raise Parallel Bars": "elevacao-joelhos-paralela",
-        "Leg Raise Parallel Bars": "abdominal-infra",
+        "Leg Raise Parallel Bars": "elevacao-pernas-paralela",
         "Hanging Leg Raise": "elevacao-pernas-barra",
         "Russian Twist (Weighted)": "russian-twist",
         "Air Bike": "bike-air",

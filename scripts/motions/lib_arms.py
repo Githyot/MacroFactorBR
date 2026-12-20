@@ -6,13 +6,22 @@ FT = legs({"ankle": (0, STAND_ANKLE_Y), "foot": 0, "w": 13})
 
 # ---------- roscas em pé ----------
 
-def curl(m, equip="halter", grip="lat", mode="both", cross_=False):
+def curl(m, equip="halter", grip="lat", mode="both", cross_=False, pro=None, zottman=False):
     base = standing(head=-6, **FT)
-    lo = {"sh": 2, "abd": 8, "el": 8}
-    hi = {"sh": 12, "abd": 8, "el": 140}
+    pro = pro if pro is not None else (90 if grip == "fwd" else 0)
+    lo = {"sh": 2, "abd": 8, "el": 8, "pro": pro}
+    hi = {"sh": 12, "abd": 8, "el": 140, "pro": pro}
+    thumbs(m)
+    if zottman:
+        # Zottman: sobe com a palma para cima, gira no alto, desce com a palma para baixo e gira embaixo
+        dumbbell(m, "R", grip=grip); dumbbell(m, "L", grip=grip)
+        a0, b0 = merge(base, **arms(lo)), merge(base, **arms(hi))
+        b1, a1 = merge(base, **arms(dict(hi, pro=180))), merge(base, **arms(dict(lo, pro=180)))
+        m.timeline(a0, (b0, 1.0, "io"), (b1, 0.5, "io"), (a1, 2.0, "io"), (a0, 0.5, "io"), hold(a0, 0.2))
+        return
     if cross_:
-        lo = {"sh": 4, "abd": 4, "el": 8}
-        hi = {"sh": 22, "abd": -12, "el": 128, "rot": -25}
+        lo = {"sh": 4, "abd": 4, "el": 8, "pro": pro}
+        hi = {"sh": 22, "abd": -12, "el": 128, "rot": -25, "pro": pro}
     if equip == "barra":
         barbell(m, plate=16)
         lo, hi = dict(lo, abd=6), dict(hi, abd=6)
@@ -34,11 +43,11 @@ def curl(m, equip="halter", grip="lat", mode="both", cross_=False):
 
 ex("rosca-alternada", cam=35)(lambda m: curl(m, mode="alt"))
 ex("rosca-simultanea", cam=35)(lambda m: curl(m))
-ex("rosca-zottman", cam=35)(lambda m: curl(m))
+ex("rosca-zottman", cam=35)(lambda m: curl(m, zottman=True))
 ex("rosca-martelo", cam=35)(lambda m: curl(m, grip="fwd"))
 ex("rosca-martelo-cruzada", cam=90)(lambda m: curl(m, grip="fwd", mode="alt", cross_=True))
-ex("rosca-barra-w", cam=35)(lambda m: curl(m, "barra"))
-ex("rosca-inversa", cam=35)(lambda m: curl(m, "barra"))
+ex("rosca-barra-w", cam=35)(lambda m: curl(m, "barra", pro=30))   # barra W: punho meio virado
+ex("rosca-inversa", cam=35)(lambda m: curl(m, "barra", pro=180))  # pronada: palmas para baixo
 ex("rosca-kettlebell", cam=35)(lambda m: curl(m, "kettlebell"))
 ex("rosca-elastico", cam=35)(lambda m: curl(m, "elastico"))
 
@@ -207,7 +216,7 @@ def _(m):
 
 # ---------- tríceps ----------
 
-def pushdown(m, kind="barra"):
+def pushdown(m, kind="barra", pro=180):
     tube(m, [(42, 1.5, 0), (42, 205, 0)], r=3, z="back")
     base = standing(lean=14, hip=(-6, STAND_HIP_Y - 1.5), head=-6, **FT)
     if kind == "unilateral":
@@ -217,12 +226,17 @@ def pushdown(m, kind="barra"):
         cable(m, (36, 198, 6), to="haR")
         lift(m, a, b, top=0.5)
         return
-    top = merge(base, **arms({"sh": 18, "abd": 2, "el": 112}))
-    bot = merge(base, **arms({"sh": 14, "abd": 4, "el": 4}))
+    abd = -4 if kind == "v" else 2   # barra V: mãos mais juntas
+    top = merge(base, **arms({"sh": 18, "abd": abd, "el": 112, "pro": pro}))
+    bot = merge(base, **arms({"sh": 14, "abd": abd + 2, "el": 4, "pro": pro}))
+    thumbs(m)
     m.extra("pdc", lambda P: mid(P["haR"], P["haL"]))
     if kind == "elastico":
         m.fix("pdA", (36, 198, 0))
         band(m, "pdA", "haR"); band(m, "pdA", "haL")
+    elif kind == "v":
+        top_p = m.fix("pdA", (36, 198, 0))
+        cable(m, top_p, to=v_handle(m, top_p, name="pdv", depth=7))
     else:
         cable(m, (36, 198, 0), to="pdc")
         m.prop("tube", p=["haL", "haR"], r=1.4, c="steel")
@@ -230,8 +244,8 @@ def pushdown(m, kind="barra"):
 
 
 ex("triceps-polia", cam=35)(lambda m: pushdown(m))
-ex("triceps-polia-v", cam=35)(lambda m: pushdown(m))
-ex("triceps-polia-inverso", cam=35)(lambda m: pushdown(m))
+ex("triceps-polia-v", cam=35)(lambda m: pushdown(m, "v", pro=130))
+ex("triceps-polia-inverso", cam=35)(lambda m: pushdown(m, pro=0))   # supinada: palmas para cima
 ex("triceps-unilateral-polia", cam=35)(lambda m: pushdown(m, "unilateral"))
 ex("triceps-elastico", cam=35)(lambda m: pushdown(m, "elastico"))
 

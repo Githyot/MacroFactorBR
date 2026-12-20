@@ -271,6 +271,7 @@ export const EXERCISE_MEDIA: Record<string, string> = {
   'abdominal-obliquo': 'Oblique_Crunches_-_On_The_Floor',
   'elevacao-pernas-barra': 'Hanging_Leg_Raise',
   'elevacao-joelhos-paralela': 'Knee_Hip_Raise_On_Parallel_Bars',
+  'elevacao-pernas-paralela': 'Knee_Hip_Raise_On_Parallel_Bars',
   'prancha-lateral': 'Side_Bridge',
   'pallof-press': 'Pallof_Press',
   'rotacao-polia': 'Standing_Cable_Wood_Chop',

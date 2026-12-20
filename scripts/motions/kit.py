@@ -351,3 +351,9 @@ def mid_knee(a, b, knee):
         if best is None or abs(kk - knee) < best[0]:
             best = (abs(kk - knee), hy)
     return dict(p, hip=(hx, best[1]))
+
+
+def thumbs(m, sides="RL"):
+    """Polegar desenhado (mostra a pegada: supinada, neutra ou pronada; ver "pro" no braço)."""
+    for s in sides:
+        m.prop("tube", p=["ha" + s, "th" + s], r=1.7, c="hand")

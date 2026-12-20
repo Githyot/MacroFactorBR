@@ -230,7 +230,7 @@ def _(m):
 
 # ---------- afundos ----------
 
-def split_pose(hip_y, front_x=30, back_x=-44, back_h=None, lean=4, back_foot=-50, hx=-6):
+def split_pose(hip_y, front_x=30, back_x=-44, back_h=None, lean=4, back_foot=-85, hx=-6):
     lr = {"ankle": (front_x, A0), "foot": 0, "w": 12, "pole": (0, 1, 0.1)}
     if back_h is not None:
         ll = {"ankle": (back_x, back_h), "foot": 180, "w": 12, "pole": (0, 1, 0)}
@@ -586,10 +586,10 @@ def _(m):
     def pose(hip_y, ank):
         c = (shp[1] - hip_y) / L["torso"]
         lean = -math.degrees(math.acos(max(-1, min(1, c))))
-        return {"shAt": shp, "lean": lean, "head": 60, **legs({"ankle": ank, "foot": 70, "w": 9, "pole": (0, 1, 0)}),
+        return {"shAt": shp, "lean": lean, "head": 60, **legs({"ankle": ank, "foot": 20, "w": 9, "pole": (0, 1, 0)}),
                 **arms({"hand": (shp[0] + 30, 2), "w": 30, "pole": (0, 0, 1)})}
-    a = pose(30, (76, 26))
-    b = pose(34, (44, 26))
+    a = pose(30, (96, 26))   # pernas quase esticadas, calcanhar em cima da bola
+    b = pose(36, (54, 26))
     m.extra("bl", lambda P: add(mid(P["heR"], P["heL"]), (2, -14, 0)))
     m.prop("ball", at="bl", r=16, c="pad")
     lift(m, a, b, top=0.5)

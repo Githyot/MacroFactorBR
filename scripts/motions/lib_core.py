@@ -31,25 +31,26 @@ HEAD_HANDS = arms({"sh": 150, "abd": 55, "el": 140})
 
 @ex("abdominal-supra", cam=35)
 def _(m):
-    a, b = supine(**HEAD_HANDS), supine(lean=-58, head=10, **HEAD_HANDS)
+    # enrola a coluna (ombros sobem), com a lombar quase parada no chão
+    a, b = supine(**HEAD_HANDS), supine(lean=-84, spine=44, head=12, **HEAD_HANDS)
     lift(m, a, b, top=0.5, up=0.8, down=1.4)
 
 
 @ex("abdominal-anilha", cam=35)
 def _(m):
-    def pose(lean):
-        p = supine(lean=lean, head=10 if lean > -80 else 0)
+    def pose(lean, spine):
+        p = supine(lean=lean, spine=spine, head=12 if spine else 0)
         sh, T, A, R = sh_of(p)
         h = add(add(sh, A, 12), T, -10)
         return merge(p, **arms({"hand": (h[0], h[1]), "w": 8, "pole": (-0.3, 0.2, 1)}))
     plate_at(m, "abp", lambda P: add(mid(P["haR"], P["haL"]), anterior(P), 2), lambda P: anterior(P), r=14)
-    lift(m, pose(-90), pose(-56), top=0.5, up=0.8, down=1.4)
+    lift(m, pose(-90, 0), pose(-84, 44), top=0.5, up=0.8, down=1.4)
 
 
 @ex("abdominal-obliquo", cam=35)
 def _(m):
     a = supine(**HEAD_HANDS)
-    b = supine(lean=-62, twist=-28, head=10, **HEAD_HANDS)
+    b = supine(lean=-84, spine=38, twist=-28, head=12, **HEAD_HANDS)
     m.timeline(a, (b, 0.9, "io"), hold(b, 0.4), (a, 1.3, "io"), hold(a, 0.2),
                (mirror(b), 0.9, "io"), hold(mirror(b), 0.4), (a, 1.3, "io"), hold(a, 0.2))
 
@@ -66,7 +67,7 @@ def _(m):
     tube(m, [(56, 62, -18), (56, 62, 18)], r=5, c="pad", z="back")
     lg = legs({"ankle": (52, 70), "foot": 20, "w": 12, "pole": (0, 1, 0)})
     a = {"hip": hip, "lean": lean0, "head": 0, **lg, **arms({"sh": 160, "abd": 40, "el": 135})}
-    b = merge(a, lean=-30, head=10)
+    b = merge(a, lean=-52, spine=42, head=12)   # sobe enrolando a coluna, não só dobrando o quadril
     lift(m, a, b, up=1.0, down=2.0)
 
 
@@ -81,9 +82,9 @@ def _(m):
 
 @ex("abdominal-remador", cam=0)
 def _(m):
-    a = supine(knees=False, **arms({"sh": 175, "abd": 10, "el": 4}), **legs({"hip": 0, "knee": 2, "pf": 30}))
-    b = merge(supine(knees=False, lean=-30, head=10), hip=(0, 11), **arms({"sh": 80, "abd": 12, "el": 4}),
-              **legs({"hip": 110, "knee": 120, "pf": 20}))
+    a = supine(knees=False, **arms({"sh": 175, "abd": 10, "el": 4}), **legs({"hip": 4, "knee": 2, "pf": 30}))   # calcanhar encostado, sem entrar no chão
+    b = merge(supine(knees=False, lean=-30, head=10), hip=(0, 11), **arms({"sh": 80, "abd": 12, "el": 4}),  # pés no ar no fim
+              **legs({"hip": 118, "knee": 120, "pf": 20}))
     lift(m, a, b, top=0.3, up=0.9, down=1.3)
 
 
@@ -133,10 +134,11 @@ def _(m):
 
 @ex("mountain-climber", cam=35)
 def _(m):
-    p = plank_body(58, ank=(0, 18))
+    m.fps = 30   # ciclo rápido: a 10 quadros/s a perna nunca chegava a esticar
+    p = plank_body(61, ank=(0, 18), foot=-85)   # na ponta dos pés, tornozelo perto do neutro
     sh, *_ = sh_of(p)
     p = merge(p, **arms({"hand": (sh[0], 4), "w": 22, "pole": (-1, 0, 0.3)}))
-    up = {"ankle": (p["hip"][0] - 4, 26), "foot": -60, "w": 9, "pole": (0, 1, 0)}
+    up = {"ankle": (p["hip"][0] - 18, 24), "foot": -105, "w": 9, "pole": (0, 1, 0)}
     r = dict(p, legR=up)
     loop(m, [r, dict(p, legL=up), r], 0.35, "io")
 
@@ -177,10 +179,11 @@ def _(m):
 def _(m):
     an = (-40, 7)
     tower(m, 40)
-    def pose(hip, lean):
-        return {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": an, "foot": 175, "w": 13, "pole": (0, 1, 0)}),
-                **arms({"sh": 160, "abd": 25, "el": 140})}
-    a, b = pose((-2, 50), 16), pose((-8, 46), 72)
+    def pose(hip, lean, spine=0):
+        return {"hip": hip, "lean": lean, "spine": spine, "head": -10,
+                **legs({"ankle": an, "foot": 175, "w": 13, "pole": (0, 1, 0)}), **arms({"sh": 160, "abd": 25, "el": 140})}
+    # quadril quase parado: quem desce é a coluna enrolando (abdominal), não o tronco inteiro
+    a, b = pose((-2, 50), 16), pose((-4, 49), 26, 58)
     m.extra("apc", lambda P: mid(P["haR"], P["haL"]))
     cable(m, (36, 200, 0), to="apc")
     lift(m, a, b, top=0.5)
@@ -191,7 +194,7 @@ def _(m):
     hip = (0, 58)
     seat(m, hip, -4, back_len=50)
     base = seated(hip=hip, lean=-4, **arms({"sh": 160, "abd": 25, "el": 135}))
-    a, b = base, merge(base, lean=34, head=-6)
+    a, b = base, merge(base, lean=4, spine=42, head=-6)
     m.extra("amp", lambda P: add(P["sh"], anterior(P), 10))
     m.extra("ampR", lambda P: add(P["amp"], (0, 0, 20))); m.extra("ampL", lambda P: add(P["amp"], (0, 0, -20)))
     m.prop("tube", p=["ampL", "ampR"], r=4.5, c="pad")
@@ -224,6 +227,19 @@ def _(m):
     base = {"shAt": shp, "lean": 0, "head": 0, **arms({"hand": (30, shp[1] - 18), "w": 24, "pole": (-1, -0.3, 0.2)})}
     a = merge(base, **legs({"hip": 4, "knee": 6, "pf": 30}))
     b = merge(base, **legs({"hip": 105, "knee": 110, "pf": 20}))
+    lift(m, a, b, top=0.4)
+
+
+@ex("elevacao-pernas-paralela", cam=35)
+def _(m):
+    shp = (0, 150)
+    for zz in (-26, 26):
+        tube(m, [(-8, shp[1] - 22, zz), (30, shp[1] - 22, zz)], r=4, c="pad", z="back")
+    slab(m, (-16, shp[1] - 70, 0), (-16, shp[1] + 6, 0), t=8, w=36, z="back")
+    tube(m, [(-20, 1.5, 0), (-20, shp[1] - 30, 0)], r=2.6, z="back")
+    base = {"shAt": shp, "lean": 0, "head": 0, **arms({"hand": (30, shp[1] - 18), "w": 24, "pole": (-1, -0.3, 0.2)})}
+    a = merge(base, **legs({"hip": 4, "knee": 4, "pf": 30}))
+    b = merge(base, lean=-6, **legs({"hip": 92, "knee": 8, "pf": 25}))
     lift(m, a, b, top=0.4)
 
 

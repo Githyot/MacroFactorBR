@@ -83,6 +83,11 @@ PUSH_PULL = ["supino-maquina", "supino-articulado", "supino-sentado-maquina", "s
 ANKLE_OK = {"_corpo", "panturrilha-pe", "panturrilha-leg", "panturrilha-hack", "panturrilha-smith", "panturrilha-degrau",
             "panturrilha-halter", "panturrilha-burrinho", "panturrilha-sentado", "corrida", "hiit-esteira", "sled-push",
             "natacao", "agachamento-salto", "burpee", "pular-corda", "polichinelo", "box-jump"}
+# ajoelhado, deitado de bruços ou pés presos com o peito do pé no chão/rolo: a medida não vale
+KNEELING = {"abdominal-polia", "roda-abdominal", "flexao-nordica", "frog-pump", "mesa-flexora", "mesa-flexora-unilateral"}
+# dorsiflexão maior de propósito: sissy (joelho bem à frente), passada funda, inclinados no TRX, trap bar
+DORSI = {"agachamento-sissy": 45, "passada-andando": 40, "remada-trx": 42, "triceps-trx": 46, "rosca-spider": 42,
+         "levantamento-terra-trap": 42}
 LEG_PRESS = ["leg-press", "leg-press-unilateral", "leg-press-horizontal", "leg-press-pes-altos", "leg-press-vertical"]
 DORSI_MAX, PLANTAR_MAX = 35, 60
 
@@ -90,10 +95,11 @@ DORSI_MAX, PLANTAR_MAX = 35, 60
 def check(i, d, kneeling):
     errs = []
     M = measures(d)
-    if i not in ANKLE_OK and i not in kneeling:
+    if i not in ANKLE_OK and i not in kneeling and i not in KNEELING:
         lo, hi = min(M["ankle"]), max(M["ankle"])
-        if lo < -DORSI_MAX:
-            errs.append(f"dorsiflexão {-lo:.0f}° > {DORSI_MAX}°")
+        dmax = DORSI.get(i, DORSI_MAX)
+        if lo < -dmax:
+            errs.append(f"dorsiflexão {-lo:.0f}° > {dmax}°")
         if hi > PLANTAR_MAX:
             errs.append(f"flexão plantar {hi:.0f}° > {PLANTAR_MAX}°")
     if i in SQUAT_LIKE:
@@ -131,7 +137,8 @@ def check(i, d, kneeling):
 
 
 def fingerprint(d):
-    return hashlib.md5(json.dumps(d["frames"]).encode()).hexdigest()
+    # mesmos quadros E mesmo aparelho (barra × Smith com o mesmo movimento não é repetição)
+    return hashlib.md5(json.dumps([d["frames"], d["props"], d.get("fixed")]).encode()).hexdigest()
 
 
 def run(motions, kneeling=(), strict=True, quiet=False):

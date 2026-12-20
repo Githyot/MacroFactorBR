@@ -362,6 +362,7 @@ const ROWS: Row[] = [
   ['abdominal-obliquo', 'Abdominal oblíquo', 'abdomen', [], 'peso_corporal', 'bodyweight_reps'],
   ['elevacao-pernas-barra', 'Elevação de pernas na barra fixa', 'abdomen', [], 'peso_corporal', 'bodyweight_reps'],
   ['elevacao-joelhos-paralela', 'Elevação de joelhos na paralela (cadeira capitão)', 'abdomen', [], 'peso_corporal', 'bodyweight_reps'],
+  ['elevacao-pernas-paralela', 'Elevação de pernas retas na paralela (cadeira capitão)', 'abdomen', [], 'peso_corporal', 'bodyweight_reps'],
   ['prancha-lateral', 'Prancha lateral', 'abdomen', [], 'peso_corporal', 'duration'],
   ['pallof-press', 'Pallof press (antirrotação)', 'abdomen', [], 'polia'],
   ['rotacao-polia', 'Rotação de tronco na polia (lenhador)', 'abdomen', [], 'polia'],

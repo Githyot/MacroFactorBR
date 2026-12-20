@@ -204,7 +204,8 @@ def _(m):
     slab(m, b0, add(b0, T, 70), t=8, w=30, z="back")
     tube(m, [add(b0, T, 20), (20, 1.5, 0)], z="back")
     tube(m, [add(b0, T, 50), (60, 1.5, 0)], z="back")
-    base = {"hip": hip, "lean": lean, "head": -10, **legs({"ankle": (-26, STAND_ANKLE_Y), "foot": 0, "w": 14})}
+    # pés atrás, na ponta (bola do pé no chão), pernas quase esticadas
+    base = {"hip": hip, "lean": lean, "head": -10, **legs({"toe": (-52, 1.0), "foot": -60, "w": 14, "pole": (0, 1, 0.1)})}
     bot = merge(base, **arms({"sh": lean, "abd": 8, "el": 0}))
     top = merge(base, **arms({"sh": -12, "abd": 22, "el": 100}))
     dumbbell(m, "R"); dumbbell(m, "L")

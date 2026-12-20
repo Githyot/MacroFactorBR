@@ -55,6 +55,11 @@ export const CORE: Record<string, string[]> = {
     'Suba as pernas (retas ou dobradas) **enrolando a pelve** no final.',
     'Desça devagar. Dobrar os joelhos deixa mais fácil.',
   ],
+  'elevacao-pernas-paralela': [
+    'Costas no encosto, antebraços nos apoios, pernas penduradas e esticadas.',
+    'Suba as pernas retas até a altura do quadril (ou mais), enrolando a pelve no final.',
+    'Desça devagar, sem balançar. Mais difícil que com os joelhos dobrados.',
+  ],
   'elevacao-joelhos-paralela': [
     'Costas no encosto, antebraços nos apoios.',
     'Suba os joelhos em direção ao peito, enrolando a pelve.',
