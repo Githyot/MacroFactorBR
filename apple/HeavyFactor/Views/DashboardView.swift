@@ -239,9 +239,9 @@ struct DashboardView: View {
             )
             StatTile(
                 title: "Peso de tendência",
-                value: store.trendWeight.map { "\(formatNumber($0, digits: 1)) kg" } ?? "–",
+                value: store.trendWeight.map { "\(formatNumber(($0 * 10).rounded() / 10, digits: 1)) kg" } ?? "–",
                 // O objetivo virou o detalhe deste card (um card a menos na grade).
-                detail: "\(p.goal.label) · \(weeklyGoalText(p))",
+                detail: (store.sortedWeights.last.map { "Última \(formatNumber($0.kg, digits: 1)) kg · " } ?? "") + "\(p.goal.label) · \(weeklyGoalText(p))",
                 symbol: "scalemass", color: MacroColor.weight
             )
             // Passos: do Saúde direto ou do Atalhos; sem nenhum, tocar ensina a automação.
