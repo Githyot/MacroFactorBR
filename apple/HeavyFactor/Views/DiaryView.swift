@@ -71,19 +71,38 @@ struct DiaryView: View {
             let n = e.nutrients(foods[e.foodId])
             return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
         }
-        // VStack/HStack em vez de Grid: dentro de uma linha de List, o Grid com células de 4 colunas
-        // calculava a largura errada e o resumo saía da tela (só a Gordura aparecia).
-        return VStack(alignment: .leading, spacing: Layout.gap) {
-            MacroCell(label: "Calorias", value: n[.kcal] ?? 0, goal: Double(day?.kcal ?? 0), unit: "kcal", color: MacroColor.kcal)
-            HStack(alignment: .top, spacing: Layout.gap) {
-                MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
-                MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
-                MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
-                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
-                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? 0) * Double(sugarLimitPct) / 100 / 4, total: sugarTotal)
+        let kcal = n[.kcal] ?? 0
+        let kcalGoal = Double(day?.kcal ?? 0)
+        let sugarLimit = kcalGoal * Double(sugarLimitPct) / 100 / 4
+        // Resumo compacto: calorias numa linha, macros numa linha e fibra/açúcar noutra (três colunas iguais).
+        // VStack/HStack em vez de Grid: dentro de uma linha de List o Grid calculava a largura errada.
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Circle().fill(MacroColor.kcal).frame(width: 7, height: 7)
+                    Text(formatNumber(kcal)).font(.title3.weight(.bold)).monospacedDigit()
+                    Text("/\(formatNumber(kcalGoal)) kcal").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    if kcalGoal > 0 {
+                        Text(kcal <= kcalGoal ? "restam \(formatNumber(kcalGoal - kcal))" : "+\(formatNumber(kcal - kcalGoal)) acima")
+                            .font(.caption).foregroundStyle(kcal <= kcalGoal ? Color.secondary : Color.red)
+                    }
+                }
+                .fitting(1, scale: 0.7)
+                ProgressBar(value: kcal, goal: kcalGoal, color: MacroColor.kcal, height: 6)
             }
-            // Fibra: 14 g a cada 1.000 kcal.
-            MacroCell(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: Double(day?.kcal ?? 0)), color: MacroColor.carbs)
+            HStack(alignment: .top, spacing: 12) {
+                MiniMacro(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
+                MiniMacro(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
+                MiniMacro(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                // Fibra: 14 g a cada 1.000 kcal.
+                MiniMacro(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: kcalGoal), color: MacroColor.carbs)
+                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
+                MiniMacro(label: "Aç. adicionado", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
+                MiniMacro(label: "Aç. total", value: sugarTotal, goal: 0, color: MacroColor.sugarNatural)
+            }
             if store.profile?.carbCycling == true {
                 Group {
                     // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).
@@ -213,6 +232,52 @@ struct DayStrip: View {
         }
         .fitting(1, scale: 0.7)
         .padding(.vertical, 4)
+    }
+}
+
+/// Célula pequena do resumo do Diário: rótulo, "valor/meta g" e barra fina.
+/// Com `isLimit` a meta é um teto: a barra fica laranja perto dele e vermelha acima. Sem meta, só o valor.
+struct MiniMacro: View {
+    var label: String
+    var value: Double
+    var goal: Double
+    var unit: String = "g"
+    var color: Color
+    var isLimit = false
+
+    private var over: Bool { isLimit && goal > 0 && value > goal }
+    private var barColor: Color {
+        guard isLimit, goal > 0 else { return color }
+        if value > goal { return .red }
+        return value / goal >= 0.75 ? .orange : color
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                if over {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 8)).foregroundStyle(.red)
+                } else {
+                    Circle().fill(color).frame(width: 6, height: 6)
+                }
+                Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .fitting(1, scale: 0.7)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(formatNumber(value)).font(.subheadline.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(over ? Color.red : Color.primary)
+                Text(goal > 0 ? (isLimit ? "/máx \(formatNumber(goal)) \(unit)" : "/\(formatNumber(goal)) \(unit)") : " \(unit)")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            .fitting(1, scale: 0.6)
+            if goal > 0 {
+                ProgressBar(value: value, goal: goal, color: barColor, height: 4)
+            } else {
+                Color.clear.frame(height: 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
