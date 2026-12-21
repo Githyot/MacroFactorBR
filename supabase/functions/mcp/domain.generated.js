@@ -757,6 +757,59 @@ function topUpDue(s, date, today, nowMinutes, dayEntries) {
   return nowMinutes >= minutesOf(c.checkTime) || dayEntries.some((e) => LAST_MEALS.includes(e.meal));
 }
 
+// src/domain/sodium.ts
+var SODIUM_LIMIT_DEFAULT = 2e3;
+var SODIUM_LIMIT_MIN = 1e3;
+var SODIUM_LIMIT_MAX = 5e3;
+var SALT_PER_SODIUM = 2.5;
+function sodiumLimit(value) {
+  const n = typeof value === "number" ? Math.round(value) : NaN;
+  return Number.isFinite(n) && n >= SODIUM_LIMIT_MIN && n <= SODIUM_LIMIT_MAX ? n : SODIUM_LIMIT_DEFAULT;
+}
+function saltGrams(sodiumMg) {
+  return sodiumMg * SALT_PER_SODIUM / 1e3;
+}
+function sodiumStatus(mg, limit) {
+  if (limit <= 0) return "ok";
+  if (mg > limit) return "over";
+  return mg / limit >= 0.75 ? "near" : "ok";
+}
+function sodiumDay(entries, foods, limit = SODIUM_LIMIT_DEFAULT, fromSupplementsMg = 0) {
+  const byFood = /* @__PURE__ */ new Map();
+  const missing = /* @__PURE__ */ new Map();
+  let mg = 0;
+  for (const e of entries) {
+    const f = foods[e.foodId];
+    if (!f || !(e.grams > 0)) continue;
+    const v = entryNutrients(e, f).sodium;
+    if (v === void 0) {
+      if ((f.per100g.kcal ?? 0) > 0) {
+        const m = missing.get(f.id) ?? { foodId: f.id, name: f.name, grams: 0 };
+        m.grams += e.grams;
+        missing.set(f.id, m);
+      }
+      continue;
+    }
+    mg += v;
+    if (v <= 0) continue;
+    const s = byFood.get(f.id) ?? { foodId: f.id, name: f.name, mg: 0, pct: 0 };
+    s.mg += v;
+    byFood.set(f.id, s);
+  }
+  mg += Math.max(0, fromSupplementsMg);
+  const sources = [...byFood.values()].map((s) => ({ ...s, pct: mg > 0 ? s.mg / mg : 0 })).sort((a, b) => b.mg - a.mg);
+  return {
+    mg,
+    saltG: saltGrams(mg),
+    limitMg: limit,
+    ratio: limit > 0 ? mg / limit : 0,
+    leftMg: Math.max(0, limit - mg),
+    status: sodiumStatus(mg, limit),
+    sources,
+    missing: [...missing.values()].sort((a, b) => b.grams - a.grams)
+  };
+}
+
 // src/domain/recipes.ts
 function recipeTotals(recipe, foods) {
   return sumNutrients(
@@ -1508,6 +1561,9 @@ export {
   PREP_LABEL,
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
+  SODIUM_LIMIT_DEFAULT,
+  SODIUM_LIMIT_MAX,
+  SODIUM_LIMIT_MIN,
   TACO_FOODS,
   TOP_UP_MEAL,
   TRAINING_LEVELS,
@@ -1542,12 +1598,15 @@ export {
   recipeRawWeight,
   recipeToFood,
   regenerateList,
+  saltGrams,
   scaleNutrients,
   searchExercises,
   searchFoods,
   setsPerMuscle,
   shoppingCategory,
   shoppingKey,
+  sodiumDay,
+  sodiumLimit,
   sumNutrients,
   tipsFor,
   topUpDue,

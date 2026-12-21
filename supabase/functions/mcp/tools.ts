@@ -590,6 +590,23 @@ function microsOut(n: Json) {
   return Object.keys(out).length ? out : undefined;
 }
 
+/** Sódio do dia como o app mostra: total, sal equivalente, limite (teto), fontes e alimentos sem o dado. */
+function sodiumOut(state: AppState, list: Json[], foods: Json, top = 5) {
+  const d = D.sodiumDay(list, foods, D.sodiumLimit(state.sodiumLimitMg));
+  return {
+    mg: r0(d.mg),
+    salt_g: r1(d.saltG),
+    limit_mg: d.limitMg,
+    pct_of_limit: r0(d.ratio * 100),
+    status: d.status === 'over' ? 'acima do limite' : d.status === 'near' ? 'perto do limite' : 'dentro do limite',
+    left_mg: r0(d.leftMg),
+    top_sources: d.sources.slice(0, top).map((x: Json) => ({ food_id: x.foodId, food: x.name, mg: r0(x.mg), pct: r0(x.pct * 100) })),
+    ...(d.missing.length
+      ? { foods_without_sodium: d.missing.map((m: Json) => ({ food_id: m.foodId, food: m.name, grams: r0(m.grams) })), note: 'Esses alimentos não informam sódio: o total pode estar abaixo do real. Complete com update_food (per100g.sodium em mg).' }
+      : {}),
+  };
+}
+
 function foodInUse(state: AppState, foodId: string): boolean {
   return (
     ((state.entries ?? []) as Json[]).some((e) => e.foodId === foodId) ||
@@ -858,6 +875,7 @@ const TOOLS: ToolDef[] = [
             : { source: 'fórmula', note: 'Ainda faltam dias registrados ou pesagens para o gasto adaptativo.' },
         eaten_today: macros(D.dayTotals(today, foods)),
         eaten_today_micronutrients: microsOut(D.dayTotals(today, foods)),
+        sodium_today: sodiumOut(state, today, foods, 3),
         entries_today: today.length,
         steps_today: state.stepsLog?.[ctx.today],
         water_today: isSwiftState(state) ? waterDay(state, ctx, ctx.today) : undefined,
@@ -908,7 +926,7 @@ const TOOLS: ToolDef[] = [
           });
         }
         const total = D.dayTotals(list, foods);
-        days.push({ date: d, meals, totals: macros(total), micronutrients: microsOut(total), target: dayTargetFor(state, ctx, d, t) });
+        days.push({ date: d, meals, totals: macros(total), micronutrients: microsOut(total), sodium: sodiumOut(state, list, foods, 3), target: dayTargetFor(state, ctx, d, t) });
       }
       return { days };
     },
@@ -959,7 +977,41 @@ const TOOLS: ToolDef[] = [
         targets: t?.targets,
         daily_averages: avg,
         micronutrients_vs_reference: reference,
-        note: 'Sódio é limite máximo, não meta. Micronutrientes só contam alimentos que têm esse dado (TACO e rótulos completos).',
+        sodium_limit_mg: D.sodiumLimit(state.sodiumLimitMg),
+        note: 'Sódio é limite máximo, não meta (limite escolhido em sodium_limit_mg; detalhes por dia em get_sodium). Micronutrientes só contam alimentos que têm esse dado (TACO e rótulos completos).',
+        days,
+      };
+    },
+  },
+  {
+    name: 'get_sodium',
+    title: 'Sódio',
+    description:
+      'Sódio por dia, como na tela Sódio do app: total em mg, equivalente em sal (1 g de sódio = 2,5 g de sal), limite diário (teto, não meta; padrão 2.000 mg da OMS/ANVISA, muda com update_settings.sodium_limit_mg), quanto ainda cabe, os alimentos que mais trouxeram sódio e os que não informam sódio (o total fica abaixo do real). Padrão: hoje; até 92 dias, com a média dos dias registrados.',
+    inputSchema: {
+      type: 'object',
+      properties: { start_date: DATE, end_date: DATE },
+      additionalProperties: false,
+    },
+    readOnly: true,
+    run: (state, args, ctx) => {
+      const [start, end] = range(args, ctx, 1);
+      const foods = allFoods(state);
+      const byDate = entriesByDate(state);
+      const days: Json[] = [];
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        const list = byDate[d] ?? [];
+        if (!list.length && start !== end) continue;
+        days.push({ date: d, ...sodiumOut(state, list, foods) });
+      }
+      const limit = D.sodiumLimit(state.sodiumLimitMg);
+      const logged = days.filter((x) => x.mg > 0 || x.foods_without_sodium);
+      const avg = logged.length ? logged.reduce((a, x) => a + x.mg, 0) / logged.length : 0;
+      return {
+        limit_mg: limit,
+        ...(start !== end
+          ? { average_mg: r0(avg), average_salt_g: r1(D.saltGrams(avg)), days_over_limit: days.filter((x) => x.mg > limit).length, logged_days: logged.length }
+          : {}),
         days,
       };
     },
@@ -2326,7 +2378,7 @@ const TOOLS: ToolDef[] = [
     name: 'update_settings',
     title: 'Configurações',
     description:
-      'Muda configurações do app. auto_weight_from_log: o peso do perfil (e as metas) acompanha o peso de tendência. dynamic_expenditure (só iPhone): o gasto aprende com o diário e o peso; desligado usa só a fórmula. Android, web e desktop também aceitam theme_id e color_mode (light, dark, system). protein_top_up (os dois apps): o whey de reserva do fim do dia — enabled (ligar/desligar a sugestão), check_time (HH:MM, padrão 20:00), food_id (qual whey; veja get_protein_gap e search_foods) e min_gap_g (só sugere se faltar mais que isso, padrão 10).',
+      'Muda configurações do app. auto_weight_from_log: o peso do perfil (e as metas) acompanha o peso de tendência. dynamic_expenditure (só iPhone): o gasto aprende com o diário e o peso; desligado usa só a fórmula. Android, web e desktop também aceitam theme_id e color_mode (light, dark, system). protein_top_up (os dois apps): o whey de reserva do fim do dia — enabled (ligar/desligar a sugestão), check_time (HH:MM, padrão 20:00), food_id (qual whey; veja get_protein_gap e search_foods) e min_gap_g (só sugere se faltar mais que isso, padrão 10). sodium_limit_mg (os dois apps): limite diário de sódio em mg, inteiro de 1000 a 5000 (padrão 2000, OMS/ANVISA; o app oferece 1500, 2000 e 2300).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2334,6 +2386,7 @@ const TOOLS: ToolDef[] = [
         dynamic_expenditure: { type: 'boolean' },
         theme_id: { type: 'string', maxLength: 30 },
         color_mode: { type: 'string', enum: ['light', 'dark', 'system'] },
+        sodium_limit_mg: { type: 'integer', minimum: 1000, maximum: 5000, description: 'Limite diário de sódio (mg)' },
         protein_top_up: {
           type: 'object',
           properties: {
@@ -2370,6 +2423,13 @@ const TOOLS: ToolDef[] = [
         }
         state.proteinTopUp = next;
       }
+      if (args.sodium_limit_mg !== undefined) {
+        const mg = Number(args.sodium_limit_mg);
+        if (!Number.isInteger(mg) || mg < D.SODIUM_LIMIT_MIN || mg > D.SODIUM_LIMIT_MAX) {
+          throw new ToolError(`sodium_limit_mg deve ser um número inteiro entre ${D.SODIUM_LIMIT_MIN} e ${D.SODIUM_LIMIT_MAX}.`);
+        }
+        state.sodiumLimitMg = mg;
+      }
       if (args.auto_weight_from_log !== undefined) {
         state.autoWeightFromLog = Boolean(args.auto_weight_from_log);
         if (state.autoWeightFromLog) applyTrendToProfile(state);
@@ -2385,6 +2445,7 @@ const TOOLS: ToolDef[] = [
       const top = D.topUpSettings(state.proteinTopUp);
       return {
         auto_weight_from_log: state.autoWeightFromLog !== false,
+        sodium_limit_mg: D.sodiumLimit(state.sodiumLimitMg),
         protein_top_up: { enabled: top.enabled, check_time: top.checkTime, food_id: top.foodId ?? null, min_gap_g: top.minGapG },
         ...(swift ? { dynamic_expenditure: state.expenditureDynamic !== false } : { theme_id: state.settings?.themeId, color_mode: state.settings?.colorMode }),
       };

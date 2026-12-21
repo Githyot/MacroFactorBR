@@ -8,6 +8,7 @@ struct DiaryView: View {
     @State private var addingMeal: Meal?
     @State private var editing: DiaryEntry?
     @State private var newCombo: SavedMeal?
+    @State private var showSodium = false
     @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
     /// Relógio da tela: o aviso de proteína aparece no horário mesmo com o Diário aberto.
     @State private var now = Date.now
@@ -65,6 +66,9 @@ struct DiaryView: View {
             .sheet(item: $newCombo) { m in
                 SavedMealEditor(savedMeal: m)
             }
+            .sheet(isPresented: $showSodium) {
+                NavigationStack { SodiumView(date: date) }
+            }
             .sheet(item: $editing) { entry in
                 if let food = store.foodsById[entry.foodId] {
                     PortionSheet(food: food, date: entry.date, meal: entry.meal, existing: entry)
@@ -121,6 +125,7 @@ struct DiaryView: View {
                 MiniMacro(label: "Aç. adicionado", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
                 MiniMacro(label: "Aç. total", value: sugarTotal, goal: 0, color: MacroColor.sugarNatural)
             }
+            sodiumRow
             if store.profile?.carbCycling == true {
                 Group {
                     // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).
@@ -146,6 +151,35 @@ struct DiaryView: View {
         }
         .glassCard()
         .padding(.vertical, 4)
+    }
+
+    /// Sódio é teto (padrão 2.000 mg, OMS/ANVISA): valor/limite, sal equivalente e a maior fonte. Toque abre os detalhes.
+    private var sodiumRow: some View {
+        let na = store.sodium(on: date)
+        return Button { showSodium = true } label: {
+            HStack(alignment: .top, spacing: 12) {
+                MiniMacro(label: "Sódio", value: na.mg, goal: Double(na.limitMg), unit: "mg", color: MacroColor.sodium, isLimit: true)
+                MiniMacro(label: "Sal", value: na.saltG, goal: 0, color: MacroColor.sodium, digits: 1)
+                VStack(alignment: .leading, spacing: 3) {
+                    if !na.missing.isEmpty {
+                        Label("\(na.missing.count) sem dado", systemImage: "exclamationmark.circle")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                        Text("total pode ser maior").font(.caption2).foregroundStyle(.secondary)
+                    } else if let top = na.sources.first {
+                        Text("Maior fonte").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(top.name).font(.caption2).lineLimit(2)
+                    } else {
+                        Text("Detalhes").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fitting(2, scale: 0.7)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tint(.primary)
+        .accessibilityHint("Abre o sódio do dia")
     }
 
     @ViewBuilder
@@ -263,6 +297,7 @@ struct MiniMacro: View {
     var unit: String = "g"
     var color: Color
     var isLimit = false
+    var digits = 0
 
     private var over: Bool { isLimit && goal > 0 && value > goal }
     private var barColor: Color {
@@ -283,7 +318,7 @@ struct MiniMacro: View {
             }
             .fitting(1, scale: 0.7)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(formatNumber(value)).font(.subheadline.weight(.bold)).monospacedDigit()
+                Text(formatNumber(value, digits: digits)).font(.subheadline.weight(.bold)).monospacedDigit()
                     .foregroundStyle(over ? Color.red : Color.primary)
                 Text(goal > 0 ? (isLimit ? "/máx \(formatNumber(goal)) \(unit)" : "/\(formatNumber(goal)) \(unit)") : " \(unit)")
                     .font(.caption2).foregroundStyle(.secondary)
@@ -343,5 +378,92 @@ struct SugarLimitCell: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Sódio do dia: total, sal equivalente, limite escolhido, de onde veio e os alimentos sem o dado.
+/// Mesma conta do app Expo e do conector (get_sodium); o limite vai junto na nuvem (sodiumLimitMg).
+struct SodiumView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var date: String
+    @State private var editingFood: Food?
+
+    var body: some View {
+        let na = store.sodium(on: date)
+        let limit = Sodium.limit(store.state.sodiumLimitMg)
+        let color: Color = na.status == .over ? .red : na.status == .near ? .orange : MacroColor.sodium
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(formatNumber(na.mg)).font(.largeTitle.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(na.status == .over ? Color.red : Color.primary)
+                        Text("de máx. \(formatNumber(Double(na.limitMg))) mg").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .fitting(1, scale: 0.6)
+                    ProgressBar(value: na.mg, goal: Double(na.limitMg), color: color, height: 8)
+                    Text(na.status == .over
+                         ? "Passou \(formatNumber(na.mg - Double(na.limitMg))) mg do limite. Equivale a \(formatNumber(na.saltG, digits: 1)) g de sal."
+                         : "Cabem mais \(formatNumber(na.leftMg)) mg hoje. Equivale a \(formatNumber(na.saltG, digits: 1)) g de sal.")
+                        .font(.subheadline)
+                }
+                .padding(.vertical, 4)
+            } footer: {
+                Text("Sódio é teto, não meta. 1 g de sódio = 2,5 g de sal de cozinha (1 colher de chá de sal ≈ 5 g ≈ 2.000 mg de sódio).")
+            }
+
+            if !na.missing.isEmpty {
+                Section {
+                    ForEach(na.missing, id: \.foodId) { m in
+                        Button { editingFood = store.foodsById[m.foodId] } label: {
+                            LabeledContent {
+                                Text("completar").foregroundStyle(.orange)
+                            } label: {
+                                Text(m.name)
+                                Text("\(formatNumber(m.grams)) g no dia")
+                            }
+                        }
+                        .tint(.primary)
+                    }
+                } header: {
+                    Label("Sem dado de sódio", systemImage: "exclamationmark.circle")
+                } footer: {
+                    Text("Esses alimentos não informam sódio, então o total do dia pode estar abaixo do real. Toque para completar com o valor do rótulo (mg por 100 g).")
+                }
+            }
+
+            Section("De onde veio") {
+                if na.sources.isEmpty {
+                    Text("Nenhum sódio registrado neste dia.").foregroundStyle(.secondary)
+                }
+                ForEach(na.sources.prefix(10), id: \.foodId) { src in
+                    LabeledContent(src.name) {
+                        Text("\(formatNumber(src.mg)) mg · \(formatNumber(src.pct * 100))%").monospacedDigit()
+                    }
+                }
+            }
+
+            Section {
+                Picker(selection: Binding(get: { limit }, set: { store.setSodiumLimit($0) })) {
+                    ForEach(Sodium.options, id: \.mg) { o in Text(o.label).tag(o.mg) }
+                    if !Sodium.options.contains(where: { $0.mg == limit }) {
+                        Text("\(formatNumber(Double(limit))) mg (personalizado)").tag(limit)
+                    }
+                } label: {
+                    Label("Limite diário", systemImage: "exclamationmark.triangle")
+                }
+            } footer: {
+                Text("OMS e ANVISA: até 2.000 mg por dia (5 g de sal). A American Heart Association considera 1.500 mg o ideal e as Academias de Ciências dos EUA usam 2.300 mg como teto. Quem treina pesado e sua muito perde sódio no suor; se o seu médico indicar outro valor, peça ao Claude para ajustar.")
+            }
+        }
+        .navigationTitle("Sódio")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+        }
+        .sheet(item: $editingFood) { f in
+            FoodEditorView(editing: f) { _ in editingFood = nil }
+        }
     }
 }
