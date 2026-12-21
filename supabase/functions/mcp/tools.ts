@@ -8,6 +8,7 @@
 // recusa chave desconhecida; o app novo envia nutrientFormat 2 (veja nutrientKeysFor).
 
 import * as Domain from './domain.generated.js';
+import { explainSwiftTargets, swiftTargets } from './swiftCoach.ts';
 
 // deno-lint-ignore no-explicit-any
 export type AppState = Record<string, any>;
@@ -227,16 +228,28 @@ function entriesByDate(state: AppState): Record<string, Json[]> {
   return out;
 }
 
-/** Metas como o app calcula: gasto adaptativo quando há dados, senão a fórmula. */
+/**
+ * Metas como a tela do app mostra. Expo: gasto adaptativo quando há dados, senão a fórmula (computeTargets).
+ * iPhone: coach semanal (metas do último check-in; antes dele, o gasto que aprende com diário e peso).
+ */
 function targetsFor(state: AppState, ctx: ToolContext, foods = allFoods(state)) {
   const profile = normalizedProfile(state);
   if (!profile) return undefined;
   const intakeByDate = Object.fromEntries(
     Object.entries(entriesByDate(state)).map(([d, list]) => [d, D.dayTotals(list, foods).kcal ?? 0]),
   );
+  if (isSwiftState(state)) {
+    const r = swiftTargets(state, profile, intakeByDate, ctx.today);
+    const e = r.expenditure;
+    const adaptive: Json = e.updatedDays > 0
+      ? { status: 'ok', tdee: e.tdee, weeklyChangeKg: e.weeklyChangeKg, avgIntake: e.avgIntake, loggedDays: e.loggedDays }
+      : { status: 'insufficient', loggedDays: e.loggedDays, weighIns: e.weighIns } as Json;
+    const checkIn = r.checkIn ? { date: r.checkIn.date, tdee: r.checkIn.tdee, trend_weight_kg: r.checkIn.trendWeightKg } : undefined;
+    return { profile, targets: r.targets, adaptive, explanation: explainSwiftTargets(profile, r), checkIn };
+  }
   const adaptive = D.estimateAdaptiveTdee(state.weights ?? [], intakeByDate, ctx.today);
   const targets = D.computeTargets(profile, adaptive.status === 'ok' ? adaptive.tdee : undefined, new Date(`${ctx.today}T12:00:00Z`));
-  return { profile, targets, adaptive };
+  return { profile, targets, adaptive, explanation: D.explainTargets(profile, targets) as string[], checkIn: undefined };
 }
 
 function dayTargetFor(state: AppState, ctx: ToolContext, date: string, t = targetsFor(state, ctx)) {
@@ -821,7 +834,7 @@ const TOOLS: ToolDef[] = [
         today: ctx.today,
         profile: t?.profile ?? null,
         goal: t ? D.GOALS[t.profile.goal]?.label : undefined,
-        targets: t ? { ...t.targets, today: dayTargetFor(state, ctx, ctx.today, t), explanation: D.explainTargets(t.profile, t.targets) } : null,
+        targets: t ? { ...t.targets, today: dayTargetFor(state, ctx, ctx.today, t), explanation: t.explanation, ...(t.checkIn ? { from_check_in: t.checkIn } : {}) } : null,
         energy_expenditure:
           t?.adaptive.status === 'ok'
             ? { source: 'adaptativo', tdee: r0(t.adaptive.tdee), weekly_change_kg: r1(t.adaptive.weeklyChangeKg), logged_days: t.adaptive.loggedDays }
@@ -1343,7 +1356,7 @@ const TOOLS: ToolDef[] = [
     name: 'update_goals',
     title: 'Ajustar objetivo e metas',
     description:
-      'Muda o objetivo e os parâmetros que definem as metas: goal (bulk = ganho de massa magra, recomp = recomposição, cut = definição), protein_per_kg (1,6–2,2 g/kg tem melhor evidência), activity, training_level (define o ritmo de ganho no bulk), meals_per_day, training_days por semana, carb_cycling e kcal_adjustment (ajuste manual em kcal/dia sobre a fórmula). O app recalcula kcal e macros; devolve as metas antes e depois. Confirme com o usuário antes.',
+      'Muda o objetivo e os parâmetros que definem as metas: goal (bulk = ganho de massa magra, recomp = recomposição, cut = definição), protein_per_kg (1,6–2,2 g/kg tem melhor evidência), activity, training_level (define o ritmo de ganho no bulk), meals_per_day, training_days por semana, carb_cycling e kcal_adjustment (ajuste manual em kcal/dia sobre a fórmula; só no Android, web e desktop). O app recalcula kcal e macros; devolve as metas antes e depois. No iPhone as metas seguem o último check-in semanal (gasto do check-in) e só são recalculadas quando o objetivo, o ritmo, a proteína ou o programa de macros mudam. Confirme com o usuário antes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1375,7 +1388,7 @@ const TOOLS: ToolDef[] = [
       state.profile = p;
       recordGoalPeriod(state, old, ctx);
       const after = targetsFor(state, ctx);
-      return { before, after: after?.targets, explanation: after ? D.explainTargets(after.profile, after.targets) : undefined };
+      return { before, after: after?.targets, explanation: after?.explanation };
     },
   },
   {
