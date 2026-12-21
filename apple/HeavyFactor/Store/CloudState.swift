@@ -97,6 +97,9 @@ extension PersistedState {
         if ok("proteinTopUp") {
             out.proteinTopUp = CloudMerge.value(base: base?.proteinTopUp, hasBase: has, local: local.proteinTopUp, remote: remote.proteinTopUp)
         }
+        if ok("sodiumLimitMg") {
+            out.sodiumLimitMg = CloudMerge.value(base: base?.sodiumLimitMg, hasBase: has, local: local.sodiumLimitMg, remote: remote.sodiumLimitMg)
+        }
         if ok("shoppingHistory") {
             out.shoppingHistory = CloudMerge.list(base: base?.shoppingHistory, local: local.shoppingHistory, remote: remote.shoppingHistory) { $0.id }
                 .sorted { $0.startDate < $1.startDate }

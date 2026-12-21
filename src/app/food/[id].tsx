@@ -12,6 +12,7 @@ import { costPer30gProtein, defaultMeal, Meal, MEALS, proteinPerReal, todayIso }
 import { computeHighIn, HIGH_IN_LABEL } from '../../domain/labelFront';
 import { measuresFor, WHOLE_FRUIT_LABEL } from '../../domain/measures';
 import { microTargets } from '../../domain/micros';
+import { sodiumLimit } from '../../domain/sodium';
 import { measuredFactor, PrepKey, PREPARATIONS, preparationMeasures, preparationsFor, prepFromMeasureLabel } from '../../domain/preparation';
 import { NUTRIENT_BY_KEY, NutrientKey, scaleNutrients } from '../../domain/nutrients';
 import { LEUCINE_PER_MEAL_TARGET, leucineIn, PROTEIN_SOURCES, proteinSource, qualityAdjustedProtein } from '../../domain/protein';
@@ -32,6 +33,7 @@ export default function FoodDetailScreen() {
   const favorites = useAppStore((s) => s.favorites);
   const toggleFavorite = useAppStore((s) => s.toggleFavorite);
   const prices = useAppStore((s) => s.prices);
+  const sodiumLimitMg = useAppStore((s) => s.sodiumLimitMg);
   const setPrice = useAppStore((s) => s.setPrice);
   const food = foods[params.id];
   const saved = food ? prices[food.id] : undefined;
@@ -93,7 +95,7 @@ export default function FoodDetailScreen() {
   const date = params.date ?? todayIso();
   const dt = data ? dayTargets(data.targets, data.profile, trainingDays[date] ?? false) : undefined;
   const goals = data && dt ? { kcal: dt.kcal, protein: data.targets.protein, fat: data.targets.fat, carbs: dt.carbs } : undefined;
-  const micro = data ? Object.fromEntries(microTargets(data.profile.sex, ageFromBirthDate(data.profile.birthDate)).map((t) => [t.key, t])) : {};
+  const micro = data ? Object.fromEntries(microTargets(data.profile.sex, ageFromBirthDate(data.profile.birthDate), sodiumLimit(sodiumLimitMg)).map((t) => [t.key, t])) : {};
   const macroKcal = (n.protein ?? 0) * 4 + (n.fat ?? 0) * 9 + (n.carbs ?? 0) * 4;
   const share = (k: number) => (macroKcal > 0 ? Math.round((k / macroKcal) * 100) : 0);
   const has = (k: NutrientKey) => food.per100g[k] !== undefined;

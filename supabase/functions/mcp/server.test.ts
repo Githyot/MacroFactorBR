@@ -878,3 +878,33 @@ Deno.test('iPhone sem check-in: metas pelo coach (gasto da fórmula e ritmo do p
   assertEquals(t.fat, Math.round((t.kcal * 0.3) / 9));
   assertEquals(t.kcal, 2716 - Math.round((0.005 * 79.8 * 7700) / 7));
 });
+
+Deno.test('sódio nos dois formatos: total, sal, fontes, alimento sem dado e limite em update_settings', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const presunto = (await call('create_food', { name: 'Presunto magro', per100g: { kcal: 94, protein: 14, carbs: 1, fat: 3.5, sodium: 1000 } })).structuredContent.created;
+    const semSodio = (await call('create_food', { name: 'Bolinho sem rótulo', per100g: { kcal: 300, protein: 5, carbs: 40, fat: 12 } })).structuredContent.created;
+    await call('log_foods', { meal: 'lunch', items: [{ food_id: presunto.id, grams: 200 }, { food_id: semSodio.id, grams: 60 }] });
+
+    const s = (await call('get_sodium')).structuredContent;
+    assertEquals(s.limit_mg, 2000);
+    const day = s.days[0];
+    assert(day.mg >= 2000);
+    assertEquals(day.salt_g, r1((day.mg * 2.5) / 1000));
+    assertEquals(day.top_sources[0], { food_id: presunto.id, food: 'Presunto magro', mg: 2000, pct: Math.round((2000 / day.mg) * 100) });
+    assertEquals(day.foods_without_sodium[0], { food_id: semSodio.id, food: 'Bolinho sem rótulo', grams: 60 });
+    assertEquals((await call('get_diary')).structuredContent.days[0].sodium.mg, day.mg);
+    assertEquals((await call('get_overview')).structuredContent.sodium_today.limit_mg, 2000);
+
+    const u = await call('update_settings', { sodium_limit_mg: 1500 });
+    assertEquals(u.isError, false);
+    assertEquals(u.structuredContent.sodium_limit_mg, 1500);
+    assertEquals((row()!.data as any).sodiumLimitMg, 1500);
+    assertEquals((await call('get_sodium')).structuredContent.days[0].status, 'acima do limite');
+    assertEquals((await call('update_settings', { sodium_limit_mg: 200 })).isError, true);
+
+    const week = (await call('get_sodium', { start_date: '2026-12-12', end_date: '2026-12-18' })).structuredContent;
+    assertEquals(week.limit_mg, 1500);
+    assert(week.days_over_limit >= 1);
+  }
+});

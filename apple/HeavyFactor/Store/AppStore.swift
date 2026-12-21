@@ -65,6 +65,9 @@ struct PersistedState: Codable {
     /// Whey de reserva no fim do dia (mesmo campo no app Expo e no conector).
     var proteinTopUp = ProteinTopUpSettings()
 
+    /// Limite diário de sódio em mg (mesmo campo no app Expo e no conector; padrão 2.000, OMS/ANVISA).
+    var sodiumLimitMg = Sodium.defaultLimit
+
     // Conector do Claude: cópia opcional dos dados no Supabase (só local, não vai junto).
     var cloud = CloudSettings()
 
@@ -123,6 +126,7 @@ struct PersistedState: Codable {
         shoppingHistory = get([ShoppingWeek].self, .shoppingHistory) ?? []
         cookingFactors = get([String: Preparation.Measured].self, .cookingFactors) ?? [:]
         proteinTopUp = get(ProteinTopUpSettings.self, .proteinTopUp) ?? ProteinTopUpSettings()
+        sodiumLimitMg = Sodium.limit(get(Int.self, .sodiumLimitMg))
         cloud = get(CloudSettings.self, .cloud) ?? CloudSettings()
     }
 }
@@ -849,6 +853,13 @@ final class AppStore {
     }
 
     func updateProteinTopUp(_ change: (inout ProteinTopUpSettings) -> Void) { mutate { change(&$0.proteinTopUp) } }
+
+    /// Sódio do dia (total, sal, limite, fontes e alimentos sem o dado).
+    func sodium(on day: String) -> Sodium.Day {
+        Sodium.day(entries(on: day), foods: foodsById, limit: Sodium.limit(state.sodiumLimitMg))
+    }
+
+    func setSodiumLimit(_ mg: Int) { mutate { $0.sodiumLimitMg = Sodium.limit(mg) } }
 
     /// "Registrar dose": lança o whey na ceia com os gramas sugeridos.
     func logProteinTopUp(food: Food, grams: Double, label: String, on day: String) {

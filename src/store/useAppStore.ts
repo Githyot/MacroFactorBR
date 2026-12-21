@@ -17,6 +17,7 @@ import { Recipe, recipeToFood } from '../domain/recipes';
 import { closeWeek, ShoppingList, ShoppingListItem, ShoppingWeek } from '../domain/shopping';
 import { migrateHabits, Supplement, SupplementLog } from '../domain/supplements';
 import { dismissTopUp, ProteinTopUpSettings } from '../domain/proteinTopUp';
+import { sodiumLimit } from '../domain/sodium';
 import { Profile } from '../domain/targets';
 import { Exercise, EXERCISES } from '../domain/workout/exercises';
 import { Program } from '../domain/workout/programs';
@@ -96,6 +97,8 @@ export type PersistedState = {
   shoppingHistory: ShoppingWeek[];
   /** Whey de reserva no fim do dia (mesmo campo no iPhone). */
   proteinTopUp?: ProteinTopUpSettings;
+  /** Limite diário de sódio em mg (padrão 2.000; mesmo campo no iPhone e no conector). */
+  sodiumLimitMg?: number;
   /** Treino em andamento: salvo para não se perder se o app fechar. */
   activeWorkout?: Workout;
   settings: Settings;
@@ -133,6 +136,7 @@ type Actions = {
   countAiUse: (date: string) => void;
   updateSettings: (s: Partial<Settings>) => void;
   updateProteinTopUp: (s: Partial<ProteinTopUpSettings>) => void;
+  setSodiumLimit: (mg: number) => void;
   /** "Hoje não": esconde a sugestão de whey do dia. */
   dismissProteinTopUp: (date: string) => void;
   startWorkout: (w: Workout) => void;
@@ -319,6 +323,7 @@ export const useAppStore = create<PersistedState & Actions>()(
         updateSettings: (s) => set({ settings: { ...get().settings, ...s } }),
         updateProteinTopUp: (s) => set({ proteinTopUp: { ...get().proteinTopUp, ...s } }),
         dismissProteinTopUp: (date) => set({ proteinTopUp: dismissTopUp(get().proteinTopUp, date) }),
+        setSodiumLimit: (mg) => set({ sodiumLimitMg: sodiumLimit(mg) }),
 
         startWorkout: (w) => set({ activeWorkout: w }),
         updateActiveWorkout: (fn) => {
@@ -429,6 +434,7 @@ export function pickPersisted(s: PersistedState): PersistedState {
     shoppingList: s.shoppingList,
     shoppingHistory: s.shoppingHistory,
     ...(s.proteinTopUp ? { proteinTopUp: s.proteinTopUp } : {}),
+    ...(s.sodiumLimitMg !== undefined ? { sodiumLimitMg: s.sodiumLimitMg } : {}),
     activeWorkout: s.activeWorkout,
     settings: s.settings,
     updatedAt: s.updatedAt,

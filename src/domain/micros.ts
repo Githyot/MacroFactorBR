@@ -4,6 +4,7 @@
 import { DiaryEntry, Food, normalizeSearch } from './foods';
 import { measuresFor } from './measures';
 import { NutrientKey, Nutrients } from './nutrients';
+import { SODIUM_LIMIT_DEFAULT } from './sodium';
 import { Sex } from './targets';
 
 export type MicroTarget = { key: NutrientKey; target: number; kind: 'min' | 'max' };
@@ -14,12 +15,13 @@ export const TRACKED_MICROS: NutrientKey[] = [
   'pantothenicAcid', 'vitaminB6', 'folate', 'biotin', 'choline', 'omega3', 'epaDha', 'omega6',
 ];
 
-export function microTargets(sex: Sex, age: number): MicroTarget[] {
+/** `sodiumLimitMg`: o limite de sódio escolhido no Perfil (padrão 2.000 mg, OMS e ANVISA). */
+export function microTargets(sex: Sex, age: number, sodiumLimitMg: number = SODIUM_LIMIT_DEFAULT): MicroTarget[] {
   const m = sex === 'male';
   const older = age >= 51;
   return [
     { key: 'fiber', target: m ? (older ? 30 : 38) : older ? 21 : 25, kind: 'min' },
-    { key: 'sodium', target: 2300, kind: 'max' },
+    { key: 'sodium', target: sodiumLimitMg, kind: 'max' },
     { key: 'calcium', target: (m && age >= 71) || (!m && older) ? 1200 : 1000, kind: 'min' },
     { key: 'iron', target: m || older ? 8 : 18, kind: 'min' },
     { key: 'potassium', target: m ? 3400 : 2600, kind: 'min' },

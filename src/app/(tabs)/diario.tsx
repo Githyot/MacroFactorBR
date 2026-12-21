@@ -190,6 +190,14 @@ export default function TodayScreen() {
           onPress={() => router.push({ pathname: '/micros', params: { date } })}
         />
         <ListRow
+          icon="water-outline"
+          iconColor={day.sodium.status === 'over' ? colors.danger : undefined}
+          title="Sódio"
+          subtitle={`${Math.round(day.sodium.mg).toLocaleString('pt-BR')} de máx. ${day.sodium.limitMg.toLocaleString('pt-BR')} mg · ${fmt1(day.sodium.saltG)} g de sal${day.sodium.missing.length ? ' · dados incompletos' : ''}`}
+          right={day.sodium.status === 'over' ? <Pill tone="warn" icon="alert-circle" text="Acima" /> : undefined}
+          onPress={() => router.push({ pathname: '/sodium', params: { date } })}
+        />
+        <ListRow
           icon="medkit-outline"
           title="Suplementação"
           subtitle={dosesTotal ? `${dosesDone} de ${dosesTotal} doses marcadas` : Object.keys(supplements).length ? 'Nada programado para este dia' : 'Monte seu protocolo'}

@@ -7,6 +7,7 @@ import { addDays, dayTotals, todayIso } from '../domain/foods';
 import { microCoverage, microStatus, microTargets, suggestFoodsFor } from '../domain/micros';
 import { formatAmount, NUTRIENT_BY_KEY, Nutrients, scaleNutrients, sumNutrients } from '../domain/nutrients';
 import { hasFeature } from '../domain/pro';
+import { sodiumLimit } from '../domain/sodium';
 import { supplementNutrients } from '../domain/supplements';
 import { ageFromBirthDate } from '../domain/targets';
 
@@ -24,6 +25,7 @@ export default function MicrosScreen() {
   const foods = useAllFoods();
   const supplements = useAppStore((s) => s.supplements);
   const supplementLog = useAppStore((s) => s.supplementLog);
+  const sodiumLimitMg = useAppStore((s) => s.sodiumLimitMg);
   const isPro = usePro();
   const [range, setRange] = useState<'day' | 'week'>('day');
 
@@ -47,8 +49,8 @@ export default function MicrosScreen() {
       const weekSupp = dates.map((d) => supplementNutrients(supplements, supplementLog[d]));
       supp = scaleNutrients(sumNutrients(weekSupp), 100 / loggedDays);
     }
-    return microStatus(totals, microTargets(profile.sex, ageFromBirthDate(profile.birthDate)), microCoverage(used, foods), supp);
-  }, [profile, entries, foods, date, range, supplements, supplementLog]);
+    return microStatus(totals, microTargets(profile.sex, ageFromBirthDate(profile.birthDate), sodiumLimit(sodiumLimitMg)), microCoverage(used, foods), supp);
+  }, [profile, entries, foods, date, range, supplements, supplementLog, sodiumLimitMg]);
 
   const foodList = useMemo(() => Object.values(foods).filter((f) => !f.archived), [foods]);
   const showSuggestions = hasFeature(isPro, 'microsFull');

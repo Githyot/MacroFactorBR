@@ -24,6 +24,8 @@ enum MacroColor {
     /// Açúcar natural (fruta, leite): rosa claro, só informação.
     static let sugarNatural = Color(red: 0.96, green: 0.62, blue: 0.80)
     static let water = Color(red: 0.20, green: 0.68, blue: 0.90)
+    /// Sódio (limite, como o açúcar adicionado): cinza-azulado de sal.
+    static let sodium = Color(red: 0.45, green: 0.55, blue: 0.68)
 
     static func of(_ key: NutrientKey) -> Color {
         switch key {
@@ -33,6 +35,7 @@ enum MacroColor {
         case .carbs: carbs
         case .sugars: sugarNatural
         case .addedSugars: sugar
+        case .sodium: sodium
         default: .secondary
         }
     }

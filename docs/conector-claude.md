@@ -31,10 +31,11 @@ O que o Claude consegue fazer:
 | `list_recipes`, `save_recipe`, `delete_recipe` | Receitas em lote: ingredientes crus, peso final pronto (`cooked_weight_g`, editável depois) e porções (`servings`) (Android, web e desktop; no iPhone os pratos em lote fazem esse papel) |
 | `update_diary_entry`, `copy_meal` | Corrige gramas, refeição, data ou alimento de um lançamento, e copia uma refeição para outro dia |
 | `delete_weight`, `log_steps`, `set_training_day` | Apaga pesagem, registra passos (iPhone) e marca dia de treino |
-| `update_profile`, `update_settings` | Nome, nascimento, altura, % de gordura, peso alvo, ritmo, programa de macros, dia do check-in; peso automático, gasto dinâmico, tema e o whey de reserva (`protein_top_up`: ligar, horário, qual whey e limite) |
+| `update_profile`, `update_settings` | Nome, nascimento, altura, % de gordura, peso alvo, ritmo, programa de macros, dia do check-in; peso automático, gasto dinâmico, tema, o whey de reserva (`protein_top_up`: ligar, horário, qual whey e limite) e o limite diário de sódio (`sodium_limit_mg`) |
 | `get_body_metrics`, `log_body_fat`, `log_measurements` | % de gordura, medidas, check-ins, histórico de objetivos e passos |
 | `get_water`, `log_water` | Água do dia e meta (35 ml/kg, +500 ml em dia de treino; iPhone) |
 | `save_supplement`, `delete_supplement`, `log_supplement` | Monta o protocolo de suplementos (com vitaminas e minerais por dose) e marca as doses tomadas |
+| `get_sodium` | Sódio do dia ou de um período, como na tela Sódio: total em mg, sal equivalente, limite (padrão 2.000 mg), quanto ainda cabe, maiores fontes e alimentos sem o dado; `get_diary` e `get_overview` também trazem o sódio do dia |
 | `get_protein_gap`, `log_protein_top_up`, `skip_protein_top_up` | Whey de reserva do fim do dia: quanto falta de proteína, a dose sugerida (meia dose = 15 g, até ~40 g de proteína) com o impacto nas calorias, registrar a dose na ceia e "Hoje não" |
 | `log_workout`, `delete_workout`, `delete_routine` | Registra um treino feito, apaga treinos e rotinas |
 
