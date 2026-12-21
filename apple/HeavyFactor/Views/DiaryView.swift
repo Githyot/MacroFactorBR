@@ -99,6 +99,7 @@ struct DiaryView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Circle().fill(MacroColor.kcal).frame(width: 7, height: 7)
                     Text(formatNumber(kcal)).font(.title3.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(kcalGoal > 0 && kcal > kcalGoal ? Color.red : Color.primary)
                     Text("/\(formatNumber(kcalGoal)) kcal").font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 6)
                     if kcalGoal > 0 {
@@ -107,16 +108,16 @@ struct DiaryView: View {
                     }
                 }
                 .fitting(1, scale: 0.7)
-                ProgressBar(value: kcal, goal: kcalGoal, color: MacroColor.kcal, height: 6)
+                ProgressBar(value: kcal, goal: kcalGoal, color: MacroColor.kcal, height: 6, tolerance: 0)
             }
             HStack(alignment: .top, spacing: 12) {
-                MiniMacro(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein)
+                MiniMacro(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t?.protein ?? 0), color: MacroColor.protein, overIsBad: false)
                 MiniMacro(label: "Carbo", value: n[.carbs] ?? 0, goal: Double(day?.carbs ?? 0), color: MacroColor.carbs)
                 MiniMacro(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t?.fat ?? 0), color: MacroColor.fat)
             }
             HStack(alignment: .top, spacing: 12) {
                 // Fibra: 14 g a cada 1.000 kcal.
-                MiniMacro(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: kcalGoal), color: MacroColor.carbs)
+                MiniMacro(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: kcalGoal), color: MacroColor.carbs, overIsBad: false)
                 // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
                 MiniMacro(label: "Aç. adicionado", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
                 MiniMacro(label: "Aç. total", value: sugarTotal, goal: 0, color: MacroColor.sugarNatural)
@@ -262,10 +263,14 @@ struct MiniMacro: View {
     var unit: String = "g"
     var color: Color
     var isLimit = false
+    /// Meta comum (carbo, gordura): passar 5% fica vermelho. Proteína e fibra são mínimos e passam com `false`.
+    var overIsBad = true
 
-    private var over: Bool { isLimit && goal > 0 && value > goal }
+    private var over: Bool {
+        isLimit ? (goal > 0 && value > goal) : (overIsBad && GoalStatus.isOver(value, goal: goal))
+    }
     private var barColor: Color {
-        guard isLimit, goal > 0 else { return color }
+        guard isLimit, goal > 0 else { return over ? .red : color }
         if value > goal { return .red }
         return value / goal >= 0.75 ? .orange : color
     }
@@ -289,7 +294,7 @@ struct MiniMacro: View {
             }
             .fitting(1, scale: 0.6)
             if goal > 0 {
-                ProgressBar(value: value, goal: goal, color: barColor, height: 4)
+                ProgressBar(value: value, goal: goal, color: barColor, height: 4, overIsBad: overIsBad)
             } else {
                 Color.clear.frame(height: 4)
             }

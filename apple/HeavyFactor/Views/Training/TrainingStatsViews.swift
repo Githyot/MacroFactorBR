@@ -226,7 +226,7 @@ struct AthleteView: View {
                             if indirect { Text("indireto").font(.caption2).foregroundStyle(.secondary) }
                         }
                         ProgressBar(value: n, goal: Double(range.lowerBound),
-                                    color: indirect ? .secondary : n >= Double(range.lowerBound) ? .green : n > 0 ? .orange : .secondary, height: 8)
+                                    color: indirect ? .secondary : n >= Double(range.lowerBound) ? .green : n > 0 ? .orange : .secondary, height: 8, overIsBad: false)
                         Text(formatNumber(n, digits: 1)).font(.subheadline).monospacedDigit()
                             .frame(minWidth: 34, alignment: .trailing)
                     }
