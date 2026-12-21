@@ -60,7 +60,7 @@ struct DiaryView: View {
                                 if n > 0 {
                                     Text("\(n)").font(.caption2.weight(.bold)).foregroundStyle(.white)
                                         .padding(.horizontal, 4).background(Capsule().fill(.red))
-                                        .offset(x: 9, y: -8)
+                                        .offset(x: 6, y: -4)
                                 }
                             }
                     }
