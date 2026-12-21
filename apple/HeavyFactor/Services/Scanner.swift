@@ -101,7 +101,10 @@ enum LabelOCR {
             return (request.results ?? []).compactMap { o -> LabelParser.OcrWord? in
                 guard let text = o.topCandidates(1).first?.string else { return nil }
                 let b = o.boundingBox // normalizado, origem embaixo à esquerda
-                return .init(text: text, left: b.minX, top: 1 - b.maxY, width: b.width, height: b.height)
+                // Cantos do texto dão a inclinação da foto (y invertido para ficar de cima para baixo).
+                let slope = LabelParser.slope(from: (x: Double(o.topLeft.x), y: Double(1 - o.topLeft.y)),
+                                               to: (x: Double(o.topRight.x), y: Double(1 - o.topRight.y)))
+                return .init(text: text, left: b.minX, top: 1 - b.maxY, width: b.width, height: b.height, slope: slope)
             }
         }.value
         return LabelParser.parse(LabelParser.lines(from: words))
