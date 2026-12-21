@@ -628,11 +628,8 @@ struct SavedMealSheet: View {
                 macro("Gordura", n[.fat] ?? 0, MacroColor.fat)
                 macro("Carbo", n[.carbs] ?? 0, MacroColor.carbs)
             }
-            if n[.sugars] != nil || n[.addedSugars] != nil {
-                HStack(spacing: Layout.gap) {
-                    macro("Açúcar natural", n.naturalSugar ?? 0, MacroColor.sugarNatural)
-                    macro("Açúcar adicionado", n.addedSugar, MacroColor.sugar)
-                }
+            if n.addedSugar > 0 {
+                macro("Açúcar adicionado", n.addedSugar, MacroColor.sugar)
             }
             Text(batch.map { (b: SavedMeal) -> String in "\(formatNumber(chosen.totalGrams * effectiveScale)) g crus · \(formatNumber(b.finalWeight * effectiveScale)) g prontos" }
                  ?? "\(formatNumber(chosen.totalGrams * effectiveScale)) g no total")

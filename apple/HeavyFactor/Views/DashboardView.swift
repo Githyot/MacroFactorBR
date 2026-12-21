@@ -121,17 +121,13 @@ struct DashboardView: View {
         let carbsGoal = Double(day?.carbs ?? t.carbs)
         let foods = store.foodsById
         let sugar = store.entries(on: today).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId])[.addedSugars] ?? 0) }
-        let sugarTotal = store.entries(on: today).reduce(0.0) { acc, e in
-            let n = e.nutrients(foods[e.foodId])
-            return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
-        }
         return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
             GridRow {
                 MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t.protein), color: MacroColor.protein)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: carbsGoal, color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t.fat), color: MacroColor.fat)
-                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
-                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? t.kcal) * Double(sugarLimitPct) / 100 / 4, total: sugarTotal)
+                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado aparece.
+                SugarLimitCell(value: sugar, limit: Double(day?.kcal ?? t.kcal) * Double(sugarLimitPct) / 100 / 4)
             }
         }
         .glassCard()

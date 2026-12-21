@@ -99,10 +99,6 @@ struct DiaryView: View {
         let day = store.dayTargets(on: date)
         let foods = store.foodsById
         let sugar = store.entries(on: date).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId])[.addedSugars] ?? 0) }
-        let sugarTotal = store.entries(on: date).reduce(0.0) { acc, e in
-            let n = e.nutrients(foods[e.foodId])
-            return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
-        }
         let kcal = n[.kcal] ?? 0
         let kcalGoal = Double(day?.kcal ?? 0)
         let sugarLimit = kcalGoal * Double(sugarLimitPct) / 100 / 4
@@ -132,9 +128,8 @@ struct DiaryView: View {
             HStack(alignment: .top, spacing: 12) {
                 // Fibra: 14 g a cada 1.000 kcal.
                 MiniMacro(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: kcalGoal), color: MacroColor.carbs)
-                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
-                MiniMacro(label: "Açúcar", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true,
-                          note: "total \(formatNumber(sugarTotal)) g")
+                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado aparece: o natural não entra.
+                MiniMacro(label: "Açúcar", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
                 // Sódio é teto (padrão 2.000 mg, OMS/ANVISA); o sal equivalente vai embaixo. Toque abre os detalhes.
                 Button { showSodium = true } label: {
                     MiniMacro(label: "Sódio", value: na.mg, goal: Double(na.limitMg), unit: "mg", color: MacroColor.sodium, isLimit: true,

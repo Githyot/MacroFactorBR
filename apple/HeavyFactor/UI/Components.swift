@@ -208,10 +208,9 @@ struct MacroLine: View {
         part("G", n[.fat] ?? 0, MacroColor.fat)
     }
 
-    /// Açúcar natural (fruta, leite) em rosa claro; adicionado em rosa forte, com "+".
+    /// Só o açúcar adicionado (o que conta no limite da OMS); o natural da fruta e do leite não aparece.
     @ViewBuilder private var sugars: some View {
-        if let natural = n.naturalSugar, natural > 0 || n.addedSugar == 0 { part("Aç", natural, MacroColor.sugarNatural) }
-        if n.addedSugar > 0 { part("Aç+", n.addedSugar, MacroColor.sugar) }
+        if n.addedSugar > 0 { part("Aç", n.addedSugar, MacroColor.sugar) }
     }
 
     private func part(_ letter: String, _ v: Double, _ color: Color) -> some View {
