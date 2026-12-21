@@ -16,24 +16,32 @@ struct AdaptiveGrid<Content: View>: View {
     }
 }
 
-/// Barra de progresso com cor do macro; passa de 100% fica com contorno de alerta.
+/// Passou da meta a ponto de pintar de vermelho? Macros têm folga de 5% (acertar o grama é difícil);
+/// calorias usam folga zero, igual ao "acima" do anel.
+enum GoalStatus {
+    static func isOver(_ value: Double, goal: Double, tolerance: Double = 0.05) -> Bool {
+        goal > 0 && value > goal * (1 + tolerance)
+    }
+}
+
+/// Barra de progresso com cor do macro. Passou da meta fica vermelha, a menos que passar seja bom
+/// (`overIsBad: false`: proteína, fibra, água), quando continua na cor normal.
 struct ProgressBar: View {
     var value: Double
     var goal: Double
     var color: Color
     var height: CGFloat = 8
+    var overIsBad = true
+    var tolerance = 0.05
 
     var body: some View {
         GeometryReader { geo in
             let pct = goal > 0 ? min(value / goal, 1) : 0
+            let over = overIsBad && GoalStatus.isOver(value, goal: goal, tolerance: tolerance)
+            let fill = over ? Color.red : color
             ZStack(alignment: .leading) {
-                Capsule().fill(color.opacity(0.18))
-                Capsule().fill(color.gradient).frame(width: max(height, geo.size.width * pct))
-            }
-            .overlay {
-                if goal > 0, value > goal * 1.05 {
-                    Capsule().strokeBorder(.orange, lineWidth: 1.5)
-                }
+                Capsule().fill(fill.opacity(0.18))
+                Capsule().fill(fill.gradient).frame(width: max(height, geo.size.width * pct))
             }
         }
         .frame(height: height)
@@ -42,18 +50,20 @@ struct ProgressBar: View {
     }
 }
 
-/// Anel de calorias.
+/// Anel de calorias. Passou de 100% fica todo vermelho.
 struct Ring: View {
     var progress: Double
     var color: Color
     var lineWidth: CGFloat = 14
+    var overColor: Color? = nil
 
     var body: some View {
+        let c = (progress > 1 ? overColor : nil) ?? color
         ZStack {
-            Circle().stroke(color.opacity(0.18), lineWidth: lineWidth)
+            Circle().stroke(c.opacity(0.18), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: min(max(progress, 0), 1))
-                .stroke(color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(c.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.smooth, value: progress)
         }
@@ -68,19 +78,28 @@ struct MacroCell: View {
     var goal: Double
     var unit: String = "g"
     var color: Color
+    /// Proteína é mínimo: passar é bom e não fica vermelho.
+    var overIsBad = true
+
+    private var over: Bool { overIsBad && GoalStatus.isOver(value, goal: goal) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Circle().fill(color).frame(width: 8, height: 8)
+                if over {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundStyle(.red)
+                } else {
+                    Circle().fill(color).frame(width: 8, height: 8)
+                }
                 Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary).fitting()
             }
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(formatNumber(value)).font(.title3.weight(.bold)).monospacedDigit()
+                    .foregroundStyle(over ? Color.red : Color.primary)
                 Text("/\(formatNumber(goal)) \(unit)").font(.caption).foregroundStyle(.secondary)
             }
             .fitting(1, scale: 0.5)
-            ProgressBar(value: value, goal: goal, color: color, height: 6)
+            ProgressBar(value: value, goal: goal, color: color, height: 6, overIsBad: overIsBad)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

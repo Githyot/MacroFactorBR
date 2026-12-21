@@ -83,10 +83,11 @@ struct DashboardView: View {
         return Button(action: openDiary) {
             HStack(spacing: Layout.margin) {
                 ZStack {
-                    Ring(progress: goal > 0 ? eaten / goal : 0, color: MacroColor.kcal)
+                    Ring(progress: goal > 0 ? eaten / goal : 0, color: MacroColor.kcal, overColor: .red)
                     VStack(spacing: 0) {
                         Text(formatNumber(abs(left))).font(.title.weight(.bold)).monospacedDigit().fitting(1, scale: 0.5)
-                        Text(left >= 0 ? "restantes" : "acima").font(.caption).foregroundStyle(.secondary)
+                            .foregroundStyle(left < 0 ? Color.red : Color.primary)
+                        Text(left >= 0 ? "restantes" : "acima").font(.caption).foregroundStyle(left < 0 ? Color.red : Color.secondary)
                     }
                     .padding(22)
                 }
@@ -99,7 +100,7 @@ struct DashboardView: View {
                     }
                     GridRow {
                         Text("Comido").foregroundStyle(.secondary)
-                        Text(formatNumber(eaten)).bold().monospacedDigit()
+                        Text(formatNumber(eaten)).bold().monospacedDigit().foregroundStyle(left < 0 ? Color.red : Color.primary)
                     }
                     GridRow {
                         Text("Gasto").foregroundStyle(.secondary)
@@ -127,7 +128,7 @@ struct DashboardView: View {
         }
         return Grid(horizontalSpacing: Layout.gap, verticalSpacing: Layout.gap) {
             GridRow {
-                MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t.protein), color: MacroColor.protein)
+                MacroCell(label: "Proteína", value: n[.protein] ?? 0, goal: Double(t.protein), color: MacroColor.protein, overIsBad: false)
                 MacroCell(label: "Carbo", value: n[.carbs] ?? 0, goal: carbsGoal, color: MacroColor.carbs)
                 MacroCell(label: "Gordura", value: n[.fat] ?? 0, goal: Double(t.fat), color: MacroColor.fat)
                 // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
@@ -159,7 +160,7 @@ struct DashboardView: View {
                 } label: { Image(systemName: "ellipsis.circle") }
                 .foregroundStyle(.secondary)
             }
-            ProgressBar(value: Double(ml), goal: Double(goal), color: MacroColor.water, height: 10)
+            ProgressBar(value: Double(ml), goal: Double(goal), color: MacroColor.water, height: 10, overIsBad: false)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(containers) { c in
@@ -223,7 +224,8 @@ struct DashboardView: View {
             } else {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                     GridRow {
-                        weekStat("Média", "\(formatNumber(w.avgKcal)) kcal", "meta \(formatNumber(Double(t.kcal)))", MacroColor.kcal)
+                        weekStat("Média", "\(formatNumber(w.avgKcal)) kcal", "meta \(formatNumber(Double(t.kcal)))", MacroColor.kcal,
+                                 over: GoalStatus.isOver(w.avgKcal, goal: Double(t.kcal)))
                         weekStat("Proteína", "\(formatNumber(w.avgProtein)) g", "meta \(t.protein) g", MacroColor.protein)
                         weekStat("Fibra", "\(formatNumber(w.avgFiber)) g", "meta \(formatNumber(fiberGoal)) g", MacroColor.carbs)
                     }
@@ -235,10 +237,10 @@ struct DashboardView: View {
         .glassCard()
     }
 
-    private func weekStat(_ title: String, _ value: String, _ detail: String, _ color: Color) -> some View {
+    private func weekStat(_ title: String, _ value: String, _ detail: String, _ color: Color, over: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(color)
-            Text(value).font(.headline).monospacedDigit().fitting(1, scale: 0.7)
+            Text(value).font(.headline).monospacedDigit().foregroundStyle(over ? Color.red : Color.primary).fitting(1, scale: 0.7)
             Text(detail).font(.caption2).foregroundStyle(.secondary).fitting(1, scale: 0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -352,7 +354,7 @@ struct DashboardView: View {
                     GridRow {
                         Image(systemName: meal.symbol).foregroundStyle(.secondary).frame(width: 22)
                         Text(meal.label).fitting()
-                        ProgressBar(value: protein, goal: Double(range.lowerBound), color: MacroColor.protein, height: 6)
+                        ProgressBar(value: protein, goal: Double(range.lowerBound), color: MacroColor.protein, height: 6, overIsBad: false)
                             .gridColumnAlignment(.leading)
                         Text("\(Int(protein.rounded())) g").monospacedDigit().foregroundStyle(.secondary)
                             .frame(minWidth: 44, alignment: .trailing)
