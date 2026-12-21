@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { linesFromWords, parseNutritionLabel } from '../labelParser';
+import { linesFromWords, parseNutritionLabel, slopeFromPoints } from '../labelParser';
 
 const NEW_FORMAT = `INFORMAÇÃO NUTRICIONAL
 Porções por embalagem: 10
@@ -85,5 +85,73 @@ describe('linesFromWords', () => {
       w('12', 300, 102), w('386', 300, 49), w('3,6', 400, 98), w('116', 400, 51),
     ]);
     expect(text.split('\n')).toEqual(['Valor energético 386 116', 'Proteínas 12 3,6']);
+  });
+});
+
+// Tabela do panetone Dia (fotografada torta no iPhone): nome à esquerda e números em colunas.
+const PANETONE_ROWS: string[][] = [
+  ['INFORMAÇÃO NUTRICIONAL'],
+  ['Porções por embalagem: 6'],
+  ['Porção: 80 g (1 fatia)'],
+  ['', '100 g', '80 g', '%VD*'],
+  ['Valor energético (kcal)', '335', '268', '13'],
+  ['Carboidratos totais (g)', '51', '41', '14'],
+  ['Açúcares totais (g)', '24', '19'],
+  ['Proteínas (g)', '7,0', '5,6', '11'],
+  ['Gorduras totais (g)', '11', '8,8', '14'],
+  ['Fibras alimentares (g)', '2,3', '1,8', '7'],
+  ['Sódio (mg)', '243', '194', '10'],
+];
+
+/** Caixas que o OCR devolve para a tabela girada (slope = dy/dx); com slope, informa a inclinação. */
+function tiltedWords(slope: number, withSlope: boolean) {
+  const cols = [40, 560, 720, 880];
+  const words: { text: string; left: number; top: number; width: number; height: number; slope?: number }[] = [];
+  PANETONE_ROWS.forEach((row, r) => {
+    row.forEach((text, c) => {
+      if (!text) return;
+      const left = cols[c];
+      const width = text.length * 11;
+      const y = 100 + r * 32;
+      const top = slope >= 0 ? y + left * slope : y + (left + width) * slope;
+      words.push({ text, left, top, width, height: 20 + width * Math.abs(slope), ...(withSlope ? { slope } : {}) });
+    });
+  });
+  return words;
+}
+
+describe('foto torta', () => {
+  it('sem a inclinação, a tabela torta embaralha os números (o bug do print)', () => {
+    const r = parseNutritionLabel(linesFromWords(tiltedWords(0.06, false)));
+    expect(r.per100g.carbs).not.toBe(51);
+    expect(r.warnings.length).toBeGreaterThan(0);
+  });
+
+  for (const slope of [0.04, 0.06, -0.06, 0.1]) {
+    it(`endireita a foto com inclinação ${slope} e lê a tabela inteira`, () => {
+      const r = parseNutritionLabel(linesFromWords(tiltedWords(slope, true)));
+      expect(r.format).toBe('per100');
+      expect(r.serving).toEqual({ amount: 80, unit: 'g', description: '1 fatia' });
+      expect(r.per100g).toMatchObject({ kcal: 335, carbs: 51, sugars: 24, protein: 7, fat: 11, fiber: 2.3, sodium: 243 });
+      expect(r.warnings).toEqual([]);
+    });
+  }
+
+  it('usa os números de uma linha só de números logo abaixo do nutriente', () => {
+    const r = parseNutritionLabel(
+      `Porção: 80 g (1 fatia)\n100 g 80 g %VD*\nValor energético (kcal)\n335 268 13\nCarboidratos totais (g)\n51 41 14\nProteínas (g) 7,0 5,6 11\nGorduras totais (g)\n11 g 8,8 g 14%`,
+    );
+    expect(r.per100g).toMatchObject({ kcal: 335, carbs: 51, protein: 7, fat: 11 });
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('usa a linha de números de cima quando a de baixo não existe', () => {
+    const r = parseNutritionLabel(`100 g 80 g\nProteínas (g) 7 5,6\n11 8,8\nGorduras totais (g)\nValor energético (kcal) 335 268\nCarboidratos (g) 51 41`);
+    expect(r.per100g.fat).toBe(11);
+  });
+
+  it('calcula a inclinação pelos cantos', () => {
+    expect(slopeFromPoints({ x: 0, y: 10 }, { x: 100, y: 16 })).toBeCloseTo(0.06);
+    expect(slopeFromPoints({ x: 5, y: 0 }, { x: 5, y: 9 })).toBeUndefined();
   });
 });

@@ -73,6 +73,12 @@ export function valuesInLine(rest: string): number[] {
   return nums.map(toNumber).filter((n) => Number.isFinite(n));
 }
 
+/** Linha só com números e unidades (sem nome de nutriente, cabeçalho ou porção). */
+function isNumbersOnly(line: string): boolean {
+  if (!/\d/.test(line) || /porc|vd|100\s*(g|ml)\b/.test(line)) return false;
+  return line.replace(/\d+(?:[.,]\d+)?|(k?cal|kj|mg|ug|ml|g)\b|[\s%()*=<>~.,/-]/g, '') === '';
+}
+
 export function parseNutritionLabel(rawText: string): ParsedLabel {
   const text = normalize(rawText);
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -86,18 +92,28 @@ export function parseNutritionLabel(rawText: string): ParsedLabel {
   const format: ParsedLabel['format'] = hasPer100Column ? 'per100' : serving ? 'perServing' : 'unknown';
 
   const raw: Nutrients = {};
-  for (const line of lines) {
-    if (IGNORE_LINE.test(line)) continue;
+  // Foto torta ou embalagem curva: o OCR pode deixar os números numa linha só deles, logo abaixo
+  // (ou acima) do nome do nutriente. Essas linhas "órfãs" emprestam os números ao vizinho sem valor.
+  const orphan = lines.map((l) => isNumbersOnly(l));
+  const used = lines.map(() => false);
+  lines.forEach((line, i) => {
+    if (IGNORE_LINE.test(line)) return;
     for (const [key, pattern] of LINE_PATTERNS) {
       const m = line.match(pattern);
       if (!m || m.index === undefined) continue;
       if (raw[key] !== undefined) break; // primeira ocorrência vale
       if (key === 'kcal' && /\bkj\b/.test(line) && !/kcal/.test(line)) break; // linha só em kJ
-      const values = valuesInLine(line.slice(m.index + m[0].length));
+      let values = valuesInLine(line.slice(m.index + m[0].length));
+      for (const j of [i + 1, i - 1]) {
+        if (values.length > 0) break;
+        if (j < 0 || j >= lines.length || !orphan[j] || used[j]) continue;
+        values = valuesInLine(lines[j]);
+        if (values.length > 0) used[j] = true;
+      }
       if (values.length > 0) raw[key] = values[0];
       break;
     }
-  }
+  });
 
   let per100g: Nutrients = raw;
   if (format === 'perServing' && serving && serving.amount > 0) {
@@ -137,21 +153,51 @@ export function parseNutritionLabel(rawText: string): ParsedLabel {
 // O OCR nativo pode devolver o nome do nutriente e os números em blocos separados
 // (colunas). Agrupamos as palavras pela altura na foto para refazer cada linha da tabela.
 
-export type OcrWord = { text: string; left: number; top: number; width: number; height: number };
+// Com a foto inclinada, o número da direita fica mais alto ou mais baixo que o nome do nutriente:
+// usamos a inclinação do texto (slope = dy/dx, y para baixo, vinda dos cantos que o OCR devolve)
+// para "endireitar" a altura de cada palavra antes de agrupar.
+
+export type OcrWord = {
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Inclinação da linha de texto (dy/dx, y para baixo), quando o OCR informa os cantos. */
+  slope?: number;
+};
+
+/** Inclinação mediana do texto na foto (0 quando o OCR não informa). */
+export function textSkew(words: OcrWord[]): number {
+  const slopes = words
+    .map((w) => w.slope)
+    .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && Math.abs(s) < 0.5)
+    .sort((a, b) => a - b);
+  return slopes.length > 0 ? slopes[Math.floor(slopes.length / 2)] : 0;
+}
+
+export function slopeFromPoints(a: { x: number; y: number }, b: { x: number; y: number }): number | undefined {
+  const dx = b.x - a.x;
+  return dx > 0 ? (b.y - a.y) / dx : undefined;
+}
 
 export function linesFromWords(words: OcrWord[]): string {
   if (words.length === 0) return '';
-  const heights = words.map((w) => w.height).sort((a, b) => a - b);
+  const skew = textSkew(words);
+  // A caixa reta de um texto inclinado fica mais alta que a letra: desconta a parte da inclinação.
+  const textHeight = (w: OcrWord) => Math.max(w.height - Math.abs(skew) * w.width, w.height * 0.25);
+  const centerOf = (w: OcrWord) => w.top + w.height / 2 - skew * (w.left + w.width / 2);
+  const heights = words.map(textHeight).sort((a, b) => a - b);
   const medianHeight = heights[Math.floor(heights.length / 2)] || 1;
-  const sorted = [...words].sort((a, b) => a.top + a.height / 2 - (b.top + b.height / 2));
+  const sorted = [...words].sort((a, b) => centerOf(a) - centerOf(b));
 
   const rows: { center: number; words: OcrWord[] }[] = [];
   for (const w of sorted) {
-    const center = w.top + w.height / 2;
+    const center = centerOf(w);
     const row = rows.find((r) => Math.abs(r.center - center) < medianHeight * 0.6);
     if (row) {
       row.words.push(w);
-      row.center = row.words.reduce((s, x) => s + x.top + x.height / 2, 0) / row.words.length;
+      row.center = row.words.reduce((s, x) => s + centerOf(x), 0) / row.words.length;
     } else {
       rows.push({ center, words: [w] });
     }

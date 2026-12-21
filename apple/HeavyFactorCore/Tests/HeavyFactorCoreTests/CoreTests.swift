@@ -118,6 +118,59 @@ private func date(_ key: String) -> Date { DayKey.date(key) }
         #expect(LabelParser.lines(from: words) == "Proteínas 12\nCarboidratos 40")
     }
 
+    /// Tabela do panetone Dia fotografada torta: nome à esquerda e números em colunas.
+    static func tiltedPanettone(slope: Double, withSlope: Bool) -> [LabelParser.OcrWord] {
+        let rows: [[String]] = [
+            ["INFORMAÇÃO NUTRICIONAL"], ["Porções por embalagem: 6"], ["Porção: 80 g (1 fatia)"],
+            ["", "100 g", "80 g", "%VD*"],
+            ["Valor energético (kcal)", "335", "268", "13"], ["Carboidratos totais (g)", "51", "41", "14"],
+            ["Açúcares totais (g)", "24", "19"], ["Proteínas (g)", "7,0", "5,6", "11"],
+            ["Gorduras totais (g)", "11", "8,8", "14"], ["Fibras alimentares (g)", "2,3", "1,8", "7"],
+            ["Sódio (mg)", "243", "194", "10"],
+        ]
+        let cols: [Double] = [40, 560, 720, 880]
+        var words: [LabelParser.OcrWord] = []
+        for (r, row) in rows.enumerated() {
+            for (c, text) in row.enumerated() where !text.isEmpty {
+                let left = cols[c], width = Double(text.count) * 11, y = 100 + Double(r) * 32
+                let top = slope >= 0 ? y + left * slope : y + (left + width) * slope
+                words.append(.init(text: text, left: left, top: top, width: width, height: 20 + width * abs(slope),
+                                   slope: withSlope ? slope : nil))
+            }
+        }
+        return words
+    }
+
+    @Test(arguments: [0.04, 0.06, -0.06, 0.1])
+    func straightensTiltedPhoto(slope: Double) {
+        let r = LabelParser.parse(LabelParser.lines(from: Self.tiltedPanettone(slope: slope, withSlope: true)))
+        #expect(r.format == .per100)
+        #expect(r.serving?.amount == 80)
+        #expect(r.per100g[.kcal] == 335)
+        #expect(r.per100g[.carbs] == 51)
+        #expect(r.per100g[.protein] == 7)
+        #expect(r.per100g[.fat] == 11)
+        #expect(r.per100g[.sodium] == 243)
+        #expect(r.warnings.isEmpty)
+    }
+
+    @Test func tiltedPhotoWithoutSlopeScramblesRows() {
+        let r = LabelParser.parse(LabelParser.lines(from: Self.tiltedPanettone(slope: 0.06, withSlope: false)))
+        #expect(r.per100g[.carbs] != 51)
+    }
+
+    @Test func borrowsNumbersFromOrphanLine() {
+        let r = LabelParser.parse("Porção: 80 g (1 fatia)\n100 g 80 g %VD*\nValor energético (kcal)\n335 268 13\nCarboidratos totais (g)\n51 41 14\nProteínas (g) 7,0 5,6 11\nGorduras totais (g)\n11 g 8,8 g 14%")
+        #expect(r.per100g[.kcal] == 335)
+        #expect(r.per100g[.carbs] == 51)
+        #expect(r.per100g[.protein] == 7)
+        #expect(r.per100g[.fat] == 11)
+        #expect(r.warnings.isEmpty)
+        let up = LabelParser.parse("100 g 80 g\nProteínas (g) 7 5,6\n11 8,8\nGorduras totais (g)\nValor energético (kcal) 335 268\nCarboidratos (g) 51 41")
+        #expect(up.per100g[.fat] == 11)
+        #expect(LabelParser.slope(from: (0, 10), to: (100, 16)).map { abs($0 - 0.06) < 1e-9 } == true)
+    }
+
     @Test func openFoodFactsConversion() throws {
         let json = #"{"status":1,"product":{"product_name":"Iogurte","brands":"Marca, Outra","nutriments":{"energy-kcal_100g":70,"proteins_100g":"9,0","sodium_100g":0.05}}}"#
         let d = try #require(OpenFoodFacts.draft(fromResponse: Data(json.utf8), barcode: "123"))

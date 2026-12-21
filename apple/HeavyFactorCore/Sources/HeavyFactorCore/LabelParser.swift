@@ -74,6 +74,12 @@ public enum LabelParser {
         return cleaned.allMatches("\\d+(?:[.,]\\d+)?").compactMap(parseDecimal)
     }
 
+    /// Linha só com números e unidades (sem nome de nutriente, cabeçalho ou porção).
+    static func isNumbersOnly(_ line: String) -> Bool {
+        guard line.has("\\d"), !line.has("porc|vd|100\\s*(g|ml)\\b") else { return false }
+        return line.replacingPattern("\\d+(?:[.,]\\d+)?|(k?cal|kj|mg|ug|ml|g)\\b|[\\s%()*=<>~.,/-]", with: "").isEmpty
+    }
+
     public static func parse(_ rawText: String) -> ParsedLabel {
         let text = normalize(rawText)
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -85,12 +91,21 @@ public enum LabelParser {
 
         var raw: Nutrients = [:]
         var found: [NutrientKey] = []
-        for line in lines where !line.has(ignoreLine) {
+        // Foto torta ou embalagem curva: o OCR pode deixar os números numa linha só deles, logo abaixo
+        // (ou acima) do nome do nutriente. Essas linhas "órfãs" emprestam os números ao vizinho sem valor.
+        let orphan = lines.map(isNumbersOnly)
+        var used = lines.map { _ in false }
+        for (i, line) in lines.enumerated() where !line.has(ignoreLine) {
             for (key, pattern) in linePatterns {
                 guard let m = line.firstMatch(pattern) else { continue }
                 if raw[key] != nil { break } // primeira ocorrência vale
                 if key == .kcal, line.has("\\bkj\\b"), !line.has("kcal") { break } // linha só em kJ
-                if let v = valuesInLine(String(line[m.range.upperBound...])).first {
+                var values = valuesInLine(String(line[m.range.upperBound...]))
+                for j in [i + 1, i - 1] where values.isEmpty && lines.indices.contains(j) && orphan[j] && !used[j] {
+                    values = valuesInLine(lines[j])
+                    if !values.isEmpty { used[j] = true }
+                }
+                if let v = values.first {
                     raw[key] = v
                     found.append(key)
                 }
@@ -133,27 +148,48 @@ public enum LabelParser {
         public var top: Double
         public var width: Double
         public var height: Double
-        public init(text: String, left: Double, top: Double, width: Double, height: Double) {
+        /// Inclinação da linha de texto (dy/dx, y para baixo), quando o OCR informa os cantos.
+        public var slope: Double?
+        public init(text: String, left: Double, top: Double, width: Double, height: Double, slope: Double? = nil) {
             self.text = text
             self.left = left
             self.top = top
             self.width = width
             self.height = height
+            self.slope = slope
         }
     }
 
+    /// Inclinação entre dois cantos do texto (topo esquerdo → topo direito), y para baixo.
+    public static func slope(from a: (x: Double, y: Double), to b: (x: Double, y: Double)) -> Double? {
+        let dx = b.x - a.x
+        return dx > 0 ? (b.y - a.y) / dx : nil
+    }
+
+    /// Inclinação mediana do texto na foto (0 quando o OCR não informa).
+    public static func textSkew(_ words: [OcrWord]) -> Double {
+        let slopes = words.compactMap(\.slope).filter { $0.isFinite && abs($0) < 0.5 }.sorted()
+        return slopes.isEmpty ? 0 : slopes[slopes.count / 2]
+    }
+
     /// O OCR devolve o nome do nutriente e os números em blocos separados (colunas):
-    /// agrupamos pela altura na foto para refazer cada linha da tabela.
+    /// agrupamos pela altura na foto para refazer cada linha da tabela. Com a foto inclinada,
+    /// o número da direita fica mais alto ou mais baixo que o nome: a inclinação do texto
+    /// "endireita" a altura de cada palavra antes de agrupar.
     public static func lines(from words: [OcrWord]) -> String {
         guard !words.isEmpty else { return "" }
-        let heights = words.map(\.height).sorted()
+        let skew = textSkew(words)
+        // A caixa reta de um texto inclinado fica mais alta que a letra: desconta a parte da inclinação.
+        func textHeight(_ w: OcrWord) -> Double { max(w.height - abs(skew) * w.width, w.height * 0.25) }
+        func centerOf(_ w: OcrWord) -> Double { w.top + w.height / 2 - skew * (w.left + w.width / 2) }
+        let heights = words.map(textHeight).sorted()
         let median = max(heights[heights.count / 2], 0.000_001)
         var rows: [(center: Double, words: [OcrWord])] = []
-        for w in words.sorted(by: { $0.top + $0.height / 2 < $1.top + $1.height / 2 }) {
-            let c = w.top + w.height / 2
+        for w in words.sorted(by: { centerOf($0) < centerOf($1) }) {
+            let c = centerOf(w)
             if let i = rows.firstIndex(where: { abs($0.center - c) < median * 0.6 }) {
                 rows[i].words.append(w)
-                rows[i].center = rows[i].words.reduce(0) { $0 + $1.top + $1.height / 2 } / Double(rows[i].words.count)
+                rows[i].center = rows[i].words.reduce(0) { $0 + centerOf($1) } / Double(rows[i].words.count)
             } else {
                 rows.append((c, [w]))
             }
