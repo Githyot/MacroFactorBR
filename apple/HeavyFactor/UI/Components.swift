@@ -180,17 +180,38 @@ struct MacroLine: View {
     var font: Font = .caption2
 
     var body: some View {
-        HStack(spacing: 6) {
-            part("P", n[.protein] ?? 0, MacroColor.protein)
-            part("C", n[.carbs] ?? 0, MacroColor.carbs)
-            part("G", n[.fat] ?? 0, MacroColor.fat)
-            // Açúcar natural (fruta, leite) em rosa claro; adicionado em rosa forte, com "+".
-            if let natural = n.naturalSugar, natural > 0 || n.addedSugar == 0 { part("Aç", natural, MacroColor.sugarNatural) }
-            if n.addedSugar > 0 { part("Aç+", n.addedSugar, MacroColor.sugar) }
-            if let suffix { Text(suffix).foregroundStyle(.secondary) }
+        // Numa linha só quando cabe; senão os açúcares descem para uma segunda linha, sem cortar nenhum valor
+        // (o açúcar adicionado aparecia como "Aç+…" nos alimentos com nome comprido).
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                macros
+                sugars
+                if let suffix { Text(suffix).foregroundStyle(.secondary) }
+            }
+            .fixedSize()
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(spacing: 6) { macros }.fixedSize()
+                HStack(spacing: 6) {
+                    sugars
+                    if let suffix { Text(suffix).foregroundStyle(.secondary) }
+                }
+                .fixedSize()
+            }
         }
         .font(font)
         .monospacedDigit()
+    }
+
+    @ViewBuilder private var macros: some View {
+        part("P", n[.protein] ?? 0, MacroColor.protein)
+        part("C", n[.carbs] ?? 0, MacroColor.carbs)
+        part("G", n[.fat] ?? 0, MacroColor.fat)
+    }
+
+    /// Açúcar natural (fruta, leite) em rosa claro; adicionado em rosa forte, com "+".
+    @ViewBuilder private var sugars: some View {
+        if let natural = n.naturalSugar, natural > 0 || n.addedSugar == 0 { part("Aç", natural, MacroColor.sugarNatural) }
+        if n.addedSugar > 0 { part("Aç+", n.addedSugar, MacroColor.sugar) }
     }
 
     private func part(_ letter: String, _ v: Double, _ color: Color) -> some View {

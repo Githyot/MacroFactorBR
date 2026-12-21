@@ -170,6 +170,7 @@ struct DiaryView: View {
                             MacroLine(n: n)
                         }
                         .fitting(1, scale: 0.7)
+                        .layoutPriority(1) // os números aparecem inteiros; o nome é que quebra em duas linhas
                     }
                 }
                 .tint(.primary)
