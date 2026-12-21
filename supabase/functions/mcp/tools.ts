@@ -103,6 +103,18 @@ function macros(n: Json) {
   return { kcal: r0(n.kcal ?? 0), protein: r1(n.protein ?? 0), carbs: r1(n.carbs ?? 0), fat: r1(n.fat ?? 0), fiber: r1(n.fiber) };
 }
 
+/** Linhas do rótulo além dos macros (açúcares totais e adicionados, gorduras e sódio), só as que o alimento tem. */
+function labelOut(n: Json) {
+  return {
+    ...macros(n),
+    sugars: r1(n.sugars),
+    added_sugars: r1(n.addedSugars),
+    saturated_fat: r1(n.saturatedFat),
+    trans_fat: r1(n.transFat),
+    sodium_mg: r0(n.sodium),
+  };
+}
+
 /** Perfil no formato do app Expo (o Swift guarda birthDate como data ISO completa). */
 function normalizedProfile(state: AppState): Json | undefined {
   const p = state.profile;
@@ -213,7 +225,7 @@ function catalogOut(h: CatalogHit) {
     barcode: h.barcode ?? undefined,
     source: CATALOG_SOURCE_LABEL[h.source] ?? h.source,
     ...(h.source === 'shared' && h.status !== 'verified' ? { note: 'Rótulo ainda não conferido por outros usuários: confira com a embalagem.' } : {}),
-    per100g: { ...macros(h.per100g ?? {}), sodium_mg: r0(h.per100g?.sodium) },
+    per100g: labelOut(h.per100g ?? {}),
     ...(macroKcalCheck(h.per100g ?? {}).warning ? { warning: macroKcalCheck(h.per100g ?? {}).warning } : {}),
     serving: h.serving_grams ? { grams: Number(h.serving_grams), description: h.serving_description ?? undefined } : undefined,
     liquid: h.liquid || undefined,
@@ -641,11 +653,16 @@ const PER100G = {
     carbs: { type: 'number', minimum: 0, maximum: 100 },
     fat: { type: 'number', minimum: 0, maximum: 100 },
     fiber: { type: 'number', minimum: 0, maximum: 100 },
-    sugars: { type: 'number', minimum: 0, maximum: 100, description: 'Açúcares totais' },
+    sugars: { type: 'number', minimum: 0, maximum: 100, description: 'Açúcares totais (g por 100 g)' },
     sugar: { type: 'number', minimum: 0, maximum: 100, description: 'Apelido de sugars (gravado como sugars)' },
-    addedSugars: { type: 'number', minimum: 0, maximum: 100 },
-    transFat: { type: 'number', minimum: 0, maximum: 100 },
-    saturatedFat: { type: 'number', minimum: 0, maximum: 100 },
+    addedSugars: {
+      type: 'number',
+      minimum: 0,
+      maximum: 100,
+      description: 'Açúcares adicionados (g por 100 g), a linha "Açúcares adicionados" do rótulo brasileiro. Conta no limite diário de açúcar do app.',
+    },
+    transFat: { type: 'number', minimum: 0, maximum: 100, description: 'Gorduras trans (g por 100 g)' },
+    saturatedFat: { type: 'number', minimum: 0, maximum: 100, description: 'Gorduras saturadas (g por 100 g)' },
     sodium: { type: 'number', minimum: 0, maximum: 40000, description: 'mg por 100 g' },
     // Demais vitaminas, minerais e ômegas, na unidade do app (mg, µg ou g por 100 g).
     ...Object.fromEntries(
@@ -1098,7 +1115,7 @@ const TOOLS: ToolDef[] = [
           name: f.name,
           brand: f.brand,
           source: f.source,
-          per100g: { ...macros(f.per100g), sodium_mg: r0(f.per100g.sodium) },
+          per100g: labelOut(f.per100g),
           editable: Boolean(state.customFoods?.[f.id]),
           ...(macroKcalCheck(f.per100g).warning ? { warning: macroKcalCheck(f.per100g).warning } : {}),
           serving: f.servingGrams ? { grams: f.servingGrams, description: f.servingDescription } : undefined,
@@ -1131,7 +1148,7 @@ const TOOLS: ToolDef[] = [
       const key = code.replace(/^0+/, '');
       const mine = (Object.values(state.customFoods ?? {}) as Json[]).find((f) => f.barcode && !f.archived && String(f.barcode).replace(/^0+/, '') === key);
       if (mine) {
-        return { found: true, where: 'conta', food: { id: mine.id, name: mine.name, brand: mine.brand, per100g: { ...macros(mine.per100g), sodium_mg: r0(mine.per100g.sodium) }, editable: true, serving: mine.servingGrams ? { grams: mine.servingGrams, description: mine.servingDescription } : undefined } };
+        return { found: true, where: 'conta', food: { id: mine.id, name: mine.name, brand: mine.brand, per100g: labelOut(mine.per100g), editable: true, serving: mine.servingGrams ? { grams: mine.servingGrams, description: mine.servingDescription } : undefined } };
       }
       if (ctx.prefetched === undefined) return { found: false, note: 'A base de alimentos do HeavyFactor não respondeu agora. Tente de novo ou cadastre com create_food.' };
       const hits = ctx.prefetched as CatalogHit[];
@@ -1194,7 +1211,7 @@ const TOOLS: ToolDef[] = [
     name: 'log_foods',
     title: 'Registrar refeição',
     description:
-      'Adiciona alimentos ao diário numa refeição (breakfast=café da manhã, lunch=almoço, snack=lanche, dinner=jantar, supper=ceia). Para cada item, informe food_id (de search_foods) e gramas; se o alimento não existir na base, informe name e per100g (kcal, protein, carbs, fat e, se souber, fibra, sódio em mg e micronutrientes do rótulo) para cadastrá-lo. Peso cru × pronto: pesou o prato pronto (airfryer, grelhado, cozido)? Informe preparation e os gramas da balança; o app converte para o peso de referência do alimento. Receita (food_id recipe-…): grams são gramas prontos, ou use servings (porções da receita). Confirme com o usuário antes de registrar.',
+      'Adiciona alimentos ao diário numa refeição (breakfast=café da manhã, lunch=almoço, snack=lanche, dinner=jantar, supper=ceia). Para cada item, informe food_id (de search_foods) e gramas; se o alimento não existir na base, informe name e per100g (kcal, protein, carbs, fat e, se souber, fibra, açúcares totais e adicionados, sódio em mg e micronutrientes do rótulo) para cadastrá-lo. Peso cru × pronto: pesou o prato pronto (airfryer, grelhado, cozido)? Informe preparation e os gramas da balança; o app converte para o peso de referência do alimento. Receita (food_id recipe-…): grams são gramas prontos, ou use servings (porções da receita). Confirme com o usuário antes de registrar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1551,7 +1568,7 @@ const TOOLS: ToolDef[] = [
     name: 'update_food',
     title: 'Corrigir alimento cadastrado',
     description:
-      'Corrige um alimento (nome, marca, valores por 100 g, incluindo micronutrientes do rótulo como calcium, vitaminD, magnesium, iron e potassium, porção). Só os campos informados mudam; o diário passa a usar os valores novos em todos os dias. Alimento da TACO ou da base do HeavyFactor vira uma cópia do usuário com o mesmo id, como no app (a base de todos não muda). Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
+      'Corrige um alimento (nome, marca, valores por 100 g, incluindo açúcares totais (sugars) e adicionados (addedSugars), gorduras saturadas/trans, sódio e os micronutrientes do rótulo como calcium, vitaminD, magnesium, iron e potassium, porção). Só os campos informados mudam (para completar um alimento, informe só o que falta, ex.: per100g: { addedSugars: 12 }); o diário passa a usar os valores novos em todos os dias. Alimento da TACO ou da base do HeavyFactor vira uma cópia do usuário com o mesmo id, como no app (a base de todos não muda). Avisa quando as kcal não batem com 4×proteína + 4×carboidrato + 9×gordura. Confirme com o usuário antes de gravar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1872,7 +1889,7 @@ const TOOLS: ToolDef[] = [
     name: 'create_food',
     title: 'Cadastrar alimento',
     description:
-      'Cadastra um alimento novo (ex.: de um rótulo) sem registrar no diário. Valores por 100 g: kcal e macros obrigatórios; também aceita fibra, açúcares, gorduras saturadas/trans, sódio (mg) e os micronutrientes do rótulo com as chaves do app (calcium, iron, magnesium, potassium, zinc, vitaminA, vitaminC, vitaminD, vitaminB12, phosphorus…, cada uma na unidade indicada). Eles entram nos totais e no resumo do dia. Avisa quando as kcal não batem com os macros. Confira antes com search_foods se ele já existe.',
+      'Cadastra um alimento novo (ex.: de um rótulo) sem registrar no diário. Valores por 100 g: kcal e macros obrigatórios; também aceita fibra, açúcares totais (sugars) e adicionados (addedSugars), gorduras saturadas/trans, sódio (mg) e os micronutrientes do rótulo com as chaves do app (calcium, iron, magnesium, potassium, zinc, vitaminA, vitaminC, vitaminD, vitaminB12, phosphorus…, cada uma na unidade indicada). Eles entram nos totais e no resumo do dia. Avisa quando as kcal não batem com os macros. Confira antes com search_foods se ele já existe.',
     inputSchema: {
       type: 'object',
       properties: {
