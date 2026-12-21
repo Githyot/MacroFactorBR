@@ -9,6 +9,7 @@ struct DiaryView: View {
     @State private var editing: DiaryEntry?
     @State private var newCombo: SavedMeal?
     @State private var showSodium = false
+    @State private var showAlerts = false
     @AppStorage("sugarLimitPct") private var sugarLimitPct = 10
     /// Relógio da tela: o aviso de proteína aparece no horário mesmo com o Diário aberto.
     @State private var now = Date.now
@@ -25,16 +26,6 @@ struct DiaryView: View {
                         .listRowBackground(Color.clear)
                 }
                 .listRowSeparator(.hidden)
-
-                // Whey de reserva: aparece no horário da checagem ou com o jantar/ceia registrado.
-                if let top = store.proteinTopUp(on: date, now: now), top.result.status != .met, top.result.status != .small {
-                    Section {
-                        ProteinTopUpCard(date: date, r: top.result, whey: top.whey)
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                    .listRowSeparator(.hidden)
-                }
 
                 if let imported = store.importedTotals(on: date) {
                     ImportedDaySection(totals: imported)
@@ -59,6 +50,25 @@ struct DiaryView: View {
             .toolbar {
                 // Troca Dieta/Treino fixa no canto esquerdo de todas as abas.
                 ToolbarItem(placement: .topBarLeading) { ModeMenu() }
+                // Avisos do dia (whey de reserva, alimentos sem sódio) num botão só, para o resumo ficar limpo.
+                ToolbarItem(placement: .topBarTrailing) {
+                    let n = alertCount
+                    Button { showAlerts = true } label: {
+                        Image(systemName: n > 0 ? "bell.badge.fill" : "bell")
+                            .symbolRenderingMode(n > 0 ? SymbolRenderingMode.multicolor : SymbolRenderingMode.monochrome)
+                            .overlay(alignment: .topTrailing) {
+                                if n > 0 {
+                                    Text("\(n)").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                                        .padding(.horizontal, 4).background(Capsule().fill(.red))
+                                        .offset(x: 6, y: -4)
+                                }
+                            }
+                    }
+                    .accessibilityLabel(n > 0 ? "Avisos do dia, \(n)" : "Avisos do dia")
+                }
+            }
+            .sheet(isPresented: $showAlerts) {
+                NavigationStack { DayAlertsView(date: date, now: now) }
             }
             .sheet(item: $addingMeal) { meal in
                 NavigationStack { FoodSearchList(date: date, meal: meal, dismissOnAdd: true) }
@@ -89,13 +99,10 @@ struct DiaryView: View {
         let day = store.dayTargets(on: date)
         let foods = store.foodsById
         let sugar = store.entries(on: date).reduce(0.0) { $0 + ($1.nutrients(foods[$1.foodId])[.addedSugars] ?? 0) }
-        let sugarTotal = store.entries(on: date).reduce(0.0) { acc, e in
-            let n = e.nutrients(foods[e.foodId])
-            return acc + (n[.sugars] ?? n[.addedSugars] ?? 0)
-        }
         let kcal = n[.kcal] ?? 0
         let kcalGoal = Double(day?.kcal ?? 0)
         let sugarLimit = kcalGoal * Double(sugarLimitPct) / 100 / 4
+        let na = store.sodium(on: date)
         // Resumo compacto: calorias numa linha, macros numa linha e fibra/açúcar noutra (três colunas iguais).
         // VStack/HStack em vez de Grid: dentro de uma linha de List o Grid calculava a largura errada.
         return VStack(alignment: .leading, spacing: 10) {
@@ -121,11 +128,18 @@ struct DiaryView: View {
             HStack(alignment: .top, spacing: 12) {
                 // Fibra: 14 g a cada 1.000 kcal.
                 MiniMacro(label: "Fibra", value: n[.fiber] ?? 0, goal: FiberGoal.grams(kcal: kcalGoal), color: MacroColor.carbs)
-                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado conta; o total é informação.
-                MiniMacro(label: "Aç. adicionado", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
-                MiniMacro(label: "Aç. total", value: sugarTotal, goal: 0, color: MacroColor.sugarNatural)
+                // Açúcar livre é teto (OMS: 5% ou 10% das calorias), não meta. Só o adicionado aparece: o natural não entra.
+                MiniMacro(label: "Açúcar", value: sugar, goal: sugarLimit, color: MacroColor.sugar, isLimit: true)
+                // Sódio é teto (padrão 2.000 mg, OMS/ANVISA); o sal equivalente vai embaixo. Toque abre os detalhes.
+                Button { showSodium = true } label: {
+                    MiniMacro(label: "Sódio", value: na.mg, goal: Double(na.limitMg), unit: "mg", color: MacroColor.sodium, isLimit: true,
+                              note: "\(formatNumber(na.saltG, digits: 1)) g de sal")
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .tint(.primary)
+                .accessibilityHint("Abre o sódio do dia")
             }
-            sodiumRow
             if store.profile?.carbCycling == true {
                 Group {
                     // Ciclo de carboidrato: o dia de treino tem mais carbo e kcal; descanso, menos (a média da semana não muda).
@@ -153,33 +167,14 @@ struct DiaryView: View {
         .padding(.vertical, 4)
     }
 
-    /// Sódio é teto (padrão 2.000 mg, OMS/ANVISA): valor/limite, sal equivalente e a maior fonte. Toque abre os detalhes.
-    private var sodiumRow: some View {
-        let na = store.sodium(on: date)
-        return Button { showSodium = true } label: {
-            HStack(alignment: .top, spacing: 12) {
-                MiniMacro(label: "Sódio", value: na.mg, goal: Double(na.limitMg), unit: "mg", color: MacroColor.sodium, isLimit: true)
-                MiniMacro(label: "Sal", value: na.saltG, goal: 0, color: MacroColor.sodium, digits: 1)
-                VStack(alignment: .leading, spacing: 3) {
-                    if !na.missing.isEmpty {
-                        Label("\(na.missing.count) sem dado", systemImage: "exclamationmark.circle")
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.orange)
-                        Text("total pode ser maior").font(.caption2).foregroundStyle(.secondary)
-                    } else if let top = na.sources.first {
-                        Text("Maior fonte").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                        Text(top.name).font(.caption2).lineLimit(2)
-                    } else {
-                        Text("Detalhes").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fitting(2, scale: 0.7)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .tint(.primary)
-        .accessibilityHint("Abre o sódio do dia")
+    /// Whey de reserva pendente (no horário da checagem ou com o jantar/ceia registrado).
+    private var pendingTopUp: Bool {
+        guard let top = store.proteinTopUp(on: date, now: now) else { return false }
+        return top.result.status != .met && top.result.status != .small
+    }
+
+    private var alertCount: Int {
+        (pendingTopUp ? 1 : 0) + (store.sodium(on: date).missing.isEmpty ? 0 : 1)
     }
 
     @ViewBuilder
@@ -298,6 +293,8 @@ struct MiniMacro: View {
     var color: Color
     var isLimit = false
     var digits = 0
+    /// Linha pequena embaixo da barra (ex.: "total 45 g" no açúcar, "1,8 g de sal" no sódio).
+    var note: String? = nil
 
     private var over: Bool { isLimit && goal > 0 && value > goal }
     private var barColor: Color {
@@ -328,6 +325,9 @@ struct MiniMacro: View {
                 ProgressBar(value: value, goal: goal, color: barColor, height: 4)
             } else {
                 Color.clear.frame(height: 4)
+            }
+            if let note {
+                Text(note).font(.caption2).foregroundStyle(.secondary).fitting(1, scale: 0.7)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -465,5 +465,60 @@ struct SodiumView: View {
         .sheet(item: $editingFood) { f in
             FoodEditorView(editing: f) { _ in editingFood = nil }
         }
+    }
+}
+
+/// Avisos do dia num lugar só (botão do sino no Diário): whey de reserva e alimentos sem dado de sódio.
+struct DayAlertsView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var date: String
+    var now: Date
+    @State private var showSodium = false
+
+    var body: some View {
+        let top = store.proteinTopUp(on: date, now: now)
+        let whey = top.flatMap { $0.result.status != .met && $0.result.status != .small ? $0 : nil }
+        let na = store.sodium(on: date)
+        List {
+            if let whey {
+                Section {
+                    ProteinTopUpCard(date: date, r: whey.result, whey: whey.whey)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                .listRowSeparator(.hidden)
+            }
+            if !na.missing.isEmpty {
+                Section {
+                    Button { showSodium = true } label: {
+                        LabeledContent {
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        } label: {
+                            Label(na.missing.count == 1 ? "1 alimento sem dado de sódio" : "\(na.missing.count) alimentos sem dado de sódio",
+                                  systemImage: "exclamationmark.circle")
+                                .foregroundStyle(.orange)
+                            Text(na.missing.map(\.name).joined(separator: ", ")).lineLimit(2)
+                        }
+                    }
+                    .tint(.primary)
+                } footer: {
+                    Text("O sódio do dia (\(formatNumber(na.mg)) mg) pode estar abaixo do real. Toque para completar o rótulo desses alimentos.")
+                }
+            }
+            if whey == nil && na.missing.isEmpty {
+                ContentUnavailableView("Nada pendente", systemImage: "checkmark.circle",
+                                       description: Text("Quando faltar proteína no fim do dia ou algum alimento vier sem sódio, o aviso aparece aqui."))
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Avisos do dia")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+        }
+        .navigationDestination(isPresented: $showSodium) { SodiumView(date: date) }
     }
 }
