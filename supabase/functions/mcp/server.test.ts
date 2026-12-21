@@ -821,3 +821,25 @@ Deno.test('whey de reserva nos dois formatos: falta de proteína, dose, configur
 function r1(n: number) {
   return Math.round(n * 10) / 10;
 }
+
+Deno.test('açúcar adicionado: create_food e update_food gravam addedSugars e a busca mostra, nos dois formatos', async () => {
+  for (const state of [expoState(), swiftState()]) {
+    const { call, row } = setup(state as any);
+    const f = (await call('create_food', {
+      name: 'Panettone gotas',
+      per100g: { kcal: 335, protein: 7, carbs: 51, fat: 11, sugars: 22, addedSugars: 18, saturatedFat: 5.4, calcium: 40 },
+    })).structuredContent;
+    let saved = (row()!.data as any).customFoods[f.created.id].per100g;
+    assertEquals(saved.addedSugars, 18);
+    assertEquals(saved.calcium, 40);
+    await call('update_food', { food_id: f.created.id, per100g: { addedSugars: 20, iron: 1.1 } });
+    saved = (row()!.data as any).customFoods[f.created.id].per100g;
+    assertEquals(saved.addedSugars, 20);
+    assertEquals(saved.iron, 1.1);
+    assertEquals(saved.sugars, 22);
+    const hit = (await call('search_foods', { query: 'panettone gotas' })).structuredContent.foods.find((x: any) => x.id === f.created.id);
+    assertEquals(hit.per100g.added_sugars, 20);
+    assertEquals(hit.per100g.sugars, 22);
+    assertEquals(hit.per100g.saturated_fat, 5.4);
+  }
+});
