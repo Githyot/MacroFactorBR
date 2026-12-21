@@ -821,3 +821,38 @@ Deno.test('whey de reserva nos dois formatos: falta de proteína, dose, configur
 function r1(n: number) {
   return Math.round(n * 10) / 10;
 }
+
+Deno.test('iPhone: as metas do conector são as do último check-in, como na tela', async () => {
+  const st: any = swiftState();
+  Object.assign(st.profile, { goal: 'cut', weightKg: 71, bodyFatPct: 22.9, goalWeightKg: 63, weeklyRatePct: 0.75, mealsPerDay: 3, sex: 'male' });
+  st.checkIns = [
+    { date: '2026-12-10', goal: 'cut', kcal: 1700, tdee: 2150, carbs: 160, protein: 141, fat: 57, bodyFatPct: 23, bodyFatSource: 'measured', trendWeightKg: 70.5, weeklyRatePct: -0.75, weeklyChangeKg: 0, targetWeeklyChangeKg: -0.53, goalReached: false, macroProgram: 'balanced', calibrated: true, loggedDays: 8 },
+    { date: '2026-12-17', goal: 'cut', kcal: 1528, tdee: 2108, carbs: 127, protein: 141, fat: 51, avgIntake: 1684, bodyFatPct: 23, bodyFatSource: 'measured', trendWeightKg: 70.27, weeklyRatePct: -0.75, weeklyChangeKg: 0.35, targetWeeklyChangeKg: -0.527, goalReached: false, macroProgram: 'balanced', calibrated: true, loggedDays: 8 },
+  ];
+  const { call } = setup(st);
+  const t = (await call('get_overview')).structuredContent.targets;
+  assertEquals([t.kcal, t.protein, t.fat, t.carbs], [1528, 141, 51, 127]);
+  assertEquals([t.today.kcal, t.today.carbs], [1528, 127]);
+  assertEquals(t.from_check_in.date, '2026-12-17');
+  assertEquals((await call('get_diary', { start_date: '2026-12-18', end_date: '2026-12-18' })).structuredContent.days[0].target.kcal, 1528);
+
+  // Mudou o ritmo depois do check-in: recalcula com o gasto do check-in (2108), como Coach.targets.
+  const after = (await call('update_profile', { weekly_rate_pct: 0.5 })).structuredContent.targets_after;
+  assertEquals(after.tdee, 2108);
+  // 2108 − 0,5% × 70,27 kg × 7700 / 7 ≈ 1722 kcal; proteína 2 g × 70,27 = 141 g.
+  assert(Math.abs(after.kcal - 1722) <= 2, String(after.kcal));
+  assertEquals(after.protein, 141);
+});
+
+Deno.test('iPhone sem check-in: metas pelo coach (gasto da fórmula e ritmo do perfil), não pela conta do Expo', async () => {
+  const st: any = swiftState();
+  Object.assign(st.profile, { goal: 'cut', weightKg: 80, bodyFatPct: 20, weeklyRatePct: 0.5, mealsPerDay: 4 });
+  const { call } = setup(st);
+  const t = (await call('get_overview')).structuredContent.targets;
+  // Katch-McArdle: 370 + 21,6 × 64 = 1752,4 × 1,55 = 2716; tendência 79,8 kg (média das 2 pesagens).
+  assertEquals(t.tdee, 2716);
+  assertEquals(t.tdeeSource, 'formula');
+  // Gordura 30% (programa equilibrado do iPhone), não 25% como no Expo.
+  assertEquals(t.fat, Math.round((t.kcal * 0.3) / 9));
+  assertEquals(t.kcal, 2716 - Math.round((0.005 * 79.8 * 7700) / 7));
+});
