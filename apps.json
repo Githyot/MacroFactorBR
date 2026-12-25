@@ -1,0 +1,47 @@
+{
+  "name": "HeavyFactor",
+  "identifier": "br.heavyfactor.source",
+  "subtitle": "Dieta e treino no iPhone",
+  "iconURL": "https://raw.githubusercontent.com/Githyot/MacroFactorBR/ios-source/icon.png",
+  "website": "https://github.com/Githyot/MacroFactorBR",
+  "tintColor": "#4085F5",
+  "apps": [
+    {
+      "name": "HeavyFactor",
+      "bundleIdentifier": "br.heavyfactor.app",
+      "developerName": "HeavyFactor",
+      "subtitle": "Dieta estilo MacroFactor e treino estilo Hevy",
+      "localizedDescription": "Diário de dieta com metas adaptativas, base TACO e produtos do Brasil, e modo Treino.",
+      "iconURL": "https://raw.githubusercontent.com/Githyot/MacroFactorBR/ios-source/icon.png",
+      "tintColor": "#4085F5",
+      "category": "health",
+      "version": "1.1.177",
+      "versionDate": "2026-12-25T13:15:19Z",
+      "downloadURL": "https://github.com/Githyot/MacroFactorBR/releases/download/ios-v1.1.177/HeavyFactor-1.1.177.ipa",
+      "size": 7662075,
+      "versions": [
+        {
+          "version": "1.1.177",
+          "buildVersion": "177",
+          "date": "2026-12-25T13:15:19Z",
+          "downloadURL": "https://github.com/Githyot/MacroFactorBR/releases/download/ios-v1.1.177/HeavyFactor-1.1.177.ipa",
+          "size": 7662075,
+          "minOSVersion": "26.0",
+          "localizedDescription": "Build automático da main."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.developer.healthkit",
+          "com.apple.developer.healthkit.access",
+          "com.apple.developer.healthkit.background-delivery"
+        ],
+        "privacy": {
+          "NSHealthShareUsageDescription": "Lê peso, % de gordura e passos do Apple Saúde.",
+          "NSHealthUpdateUsageDescription": "Grava pesagens e treinos no Apple Saúde."
+        }
+      }
+    }
+  ],
+  "news": []
+}
