@@ -182,8 +182,8 @@ struct ActiveWorkoutView: View {
         }
         summary = done
         if store.state.workoutsToHealth, store.state.healthSync {
-            let kcal = TrainingMath.estimateKcal(durationMin: done.durationMin(), bodyWeightKg: store.profile?.weightKg ?? 75)
-            Task { try? await health.saveWorkout(done, kcal: kcal) }
+            // Manda este treino (e algum que tenha ficado para trás) ao Apple Saúde, como o Hevy faz.
+            Task { await health.sendWorkouts(from: store) }
         }
     }
 }
@@ -637,6 +637,7 @@ struct PlateCalculatorView: View {
 
 struct WorkoutSummaryView: View {
     @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
     var workout: Workout
     var onClose: () -> Void
 
@@ -665,7 +666,13 @@ struct WorkoutSummaryView: View {
                     .glassCard()
                 }
                 if store.state.workoutsToHealth, store.state.healthSync {
-                    Label("Salvo no Apple Saúde", systemImage: "heart.fill").font(.footnote).foregroundStyle(.pink)
+                    if health.isSendingWorkouts {
+                        Label("Enviando ao Apple Saúde…", systemImage: "heart").font(.footnote).foregroundStyle(.secondary)
+                    } else if let err = health.workoutsError {
+                        Label(err, systemImage: "heart.slash").font(.footnote).foregroundStyle(.red)
+                    } else {
+                        Label("Salvo no Apple Saúde (app Fitness)", systemImage: "heart.fill").font(.footnote).foregroundStyle(.pink)
+                    }
                 }
                 Button("Fechar", action: onClose)
                     .buttonStyle(.glassProminent)

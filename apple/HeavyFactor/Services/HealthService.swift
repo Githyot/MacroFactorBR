@@ -168,13 +168,36 @@ final class HealthService {
 
     // MARK: - Treinos
 
-    /// Grava o treino de musculação concluído no Saúde (aparece em Fitness e conta nas calorias ativas).
-    func saveWorkout(_ w: Workout, kcal: Int) async throws {
-        guard isAvailable, let end = w.endDate else { return }
+    /// Ids dos treinos que o app já mandou ao Saúde (só neste aparelho). Um treino mandado não volta
+    /// a ser mandado, mesmo que a pessoa o apague no Saúde.
+    private static let sentKey = "health.sentWorkouts"
+    private var sentWorkouts: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.sentKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Self.sentKey) }
+    }
+    var isSendingWorkouts = false
+    /// Resultado do último envio, para a tela de Perfil.
+    var workoutsStatus: String?
+    /// Por que o último envio de treinos falhou (nil quando deu certo).
+    var workoutsError: String?
+
+    private var canWriteWorkouts: Bool {
+        store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+    }
+
+    /// Pede a permissão de gravar treinos se ela ainda não foi pedida. Falso se a pessoa negou.
+    private func ensureWorkoutPermission() async -> Bool {
+        guard isAvailable else { return false }
         if store.authorizationStatus(for: HKObjectType.workoutType()) == .notDetermined {
             _ = await requestAuthorization()
         }
-        guard store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else { return }
+        return canWriteWorkouts
+    }
+
+    /// Grava um treino de musculação no Saúde, como o Hevy: aparece no app Fitness com o nome da rotina
+    /// (ex.: "B1"), a duração e as calorias, e conta no anel de Movimento.
+    func saveWorkout(_ w: Workout, kcal: Int) async throws {
+        guard let end = w.endDate else { return }
         let config = HKWorkoutConfiguration()
         config.activityType = .traditionalStrengthTraining
         config.locationType = .indoor
@@ -186,9 +209,89 @@ final class HealthService {
                                           start: w.startDate, end: end)
             try await builder.addSamples([sample])
         }
-        try await builder.addMetadata([HKMetadataKeyIndoorWorkout: true])
+        var meta: [String: Any] = [HKMetadataKeyIndoorWorkout: true, HKMetadataKeyExternalUUID: w.id]
+        let name = w.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // O Fitness usa este campo como título do treino de apps de terceiros (é assim que o "B1" do Hevy aparece).
+        if !name.isEmpty { meta[HKMetadataKeyWorkoutBrandName] = name }
+        try await builder.addMetadata(meta)
         try await builder.endCollection(at: end)
         _ = try await builder.finishWorkout()
+        sentWorkouts.insert(w.id)
+    }
+
+    /// Treinos que este app gravou no Saúde desde `start`: ids (dos gravados com id) e inícios.
+    private func ownWorkouts(since start: Date?) async throws -> (ids: Set<String>, starts: [Date]) {
+        var preds = [HKQuery.predicateForObjects(from: HKSource.default())]
+        if let start { preds.append(HKQuery.predicateForSamples(withStart: start, end: nil)) }
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.workout(NSCompoundPredicate(andPredicateWithSubpredicates: preds))],
+            sortDescriptors: [SortDescriptor(\.startDate, order: .forward)]
+        )
+        let found = try await descriptor.result(for: store)
+        return (Set(found.compactMap { $0.metadata?[HKMetadataKeyExternalUUID] as? String }), found.map(\.startDate))
+    }
+
+    private func kcal(for w: Workout, app: AppStore) -> Int {
+        TrainingMath.estimateKcal(durationMin: w.durationMin(), bodyWeightKg: app.profile?.weightKg ?? 75)
+    }
+
+    /// Manda ao Saúde os treinos do app que ainda não estão lá: o que acabou de terminar, os que vieram do
+    /// Claude ou de outro aparelho e os que falharam antes. `days`: só os dos últimos dias (nil = todos).
+    /// Os importados do Hevy ficam de fora (o Hevy já os mandou). Devolve quantos foram gravados.
+    @discardableResult
+    func sendWorkouts(from app: AppStore, days: Int? = 30, askPermission: Bool = true) async -> Int {
+        guard isAvailable, app.state.healthSync, app.state.workoutsToHealth, !isSendingWorkouts else { return 0 }
+        if askPermission {
+            guard await ensureWorkoutPermission() else {
+                workoutsError = "O Saúde não deu permissão para gravar treinos. Libere em Ajustes › Saúde › Acesso a Dados e Dispositivos › HeavyFactor."
+                return 0
+            }
+        } else if !canWriteWorkouts { return 0 }
+        isSendingWorkouts = true
+        defer { isSendingWorkouts = false }
+        let since = days.flatMap { Calendar.current.date(byAdding: .day, value: -$0, to: .now) }
+        do {
+            let existing = try await ownWorkouts(since: since.map { $0.addingTimeInterval(-86_400) })
+            let todo = HealthWorkouts.pending(app.state.workouts, sent: sentWorkouts, inHealthIds: existing.ids,
+                                              inHealthStarts: existing.starts, since: since)
+            workoutsError = nil
+            var saved = 0
+            for w in todo {
+                try await saveWorkout(w, kcal: kcal(for: w, app: app))
+                saved += 1
+            }
+            if saved > 0 || days == nil {
+                workoutsStatus = saved == 0 ? "Nenhum treino novo para enviar."
+                    : saved == 1 ? "1 treino enviado ao Apple Saúde." : "\(saved) treinos enviados ao Apple Saúde."
+            }
+            return saved
+        } catch {
+            workoutsError = Self.explain(error)
+            return 0
+        }
+    }
+
+    /// Apaga do Saúde o treino que este app gravou com aquele id (nunca treinos de outros apps).
+    func deleteWorkout(id: String) async {
+        guard isAvailable, canWriteWorkouts else { return }
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: HKSource.default()),
+            HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [id]),
+        ])
+        _ = try? await withCheckedThrowingContinuation { (cont: CheckedContinuation<Int, Error>) in
+            store.deleteObjects(of: HKObjectType.workoutType(), predicate: predicate) { _, count, error in
+                if let error { cont.resume(throwing: error) } else { cont.resume(returning: count) }
+            }
+        }
+    }
+
+    /// Treino editado no app: troca o que está no Saúde (nome, horário, duração, calorias).
+    func replaceWorkout(_ w: Workout, app: AppStore) async {
+        guard sentWorkouts.contains(w.id), isAvailable, canWriteWorkouts else { return }
+        await deleteWorkout(id: w.id)
+        do { try await saveWorkout(w, kcal: kcal(for: w, app: app)) } catch {
+            workoutsError = Self.explain(error)
+        }
     }
 
     // MARK: - Perfil
@@ -255,6 +358,8 @@ final class HealthService {
             let firstTime = app.state.stepsLog.isEmpty
             app.mergeHealthSteps(await readSteps(days: firstTime ? 365 : 45))
             lastError = nil
+            // Treinos do app que ainda não estão no Saúde (vindos do Claude, de outro aparelho ou que falharam).
+            await sendWorkouts(from: app, askPermission: false)
         } catch {
             lastError = error.localizedDescription
         }

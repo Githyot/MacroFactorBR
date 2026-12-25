@@ -5,6 +5,7 @@ import SwiftUI
 /// Aba "Início" do modo Treino: sequência semanal, gráfico das semanas e histórico de treinos.
 struct WorkoutHistoryView: View {
     @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
     @State private var metric: Metric = .volume
 
     enum Metric: String, CaseIterable { case volume = "Volume", duration = "Duração", sets = "Séries" }
@@ -68,7 +69,10 @@ struct WorkoutHistoryView: View {
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible) {
                 Button("Apagar treino", role: .destructive) {
-                    if let w = deleting { withAnimation { store.deleteWorkout(w.id) } }
+                    if let w = deleting {
+                        withAnimation { store.deleteWorkout(w.id) }
+                        Task { await health.deleteWorkout(id: w.id) }
+                    }
                     deleting = nil
                 }
             }
@@ -145,6 +149,7 @@ struct WorkoutRow: View {
 
 struct WorkoutDetailView: View {
     @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
     @Environment(\.dismiss) private var dismiss
     var workout: Workout
     @State private var confirmDelete = false
@@ -182,6 +187,8 @@ struct WorkoutDetailView: View {
         .confirmationDialog("Apagar este treino do histórico?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Apagar", role: .destructive) {
                 store.deleteWorkout(workout.id)
+                let id = workout.id
+                Task { await health.deleteWorkout(id: id) }
                 dismiss()
             }
         }
@@ -267,6 +274,7 @@ struct AthleteView: View {
 /// Editar um treino já concluído: nome, data, duração e as séries.
 struct WorkoutEditView: View {
     @Environment(AppStore.self) private var store
+    @Environment(HealthService.self) private var health
     @Environment(\.dismiss) private var dismiss
     @State var workout: Workout
     @State private var start = Date()
@@ -313,6 +321,7 @@ struct WorkoutEditView: View {
                     w.endedAt = ISODate.string(start.addingTimeInterval(TimeInterval(minutes * 60)))
                     w.exercises.removeAll { $0.sets.isEmpty }
                     store.updateWorkout(w)
+                    Task { await health.replaceWorkout(w, app: store) }
                     dismiss()
                 }
             }
