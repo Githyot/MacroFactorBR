@@ -80,6 +80,27 @@ struct ProfileView: View {
                         Toggle(isOn: Binding(get: { store.state.workoutsToHealth }, set: { v in store.update { $0.workoutsToHealth = v } })) {
                             Label("Gravar treinos no Saúde", systemImage: "figure.strengthtraining.traditional")
                         }
+                        if store.state.workoutsToHealth {
+                            Button {
+                                Task { await health.sendWorkouts(from: store, days: nil) }
+                            } label: {
+                                HStack {
+                                    Label("Enviar treinos do app agora", systemImage: "arrow.up.heart")
+                                    Spacer()
+                                    if health.isSendingWorkouts { ProgressView() }
+                                }
+                            }
+                            .disabled(health.isSendingWorkouts)
+                            if let err = health.workoutsError {
+                                Text(err).font(.footnote).foregroundStyle(.red)
+                            } else if let msg = health.workoutsStatus {
+                                Text(msg).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } footer: {
+                    if store.state.healthSync, store.state.workoutsToHealth {
+                        Text("Cada treino concluído vai para o Apple Saúde com o nome da rotina, a duração e as calorias, e aparece no app Fitness. Os importados do Hevy ficam de fora, porque o Hevy já os mandou.")
                     }
                 }
 
